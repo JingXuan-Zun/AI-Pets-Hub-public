@@ -126,7 +126,7 @@ ${input.detail}`) };
       const seconds = Math.round((Date.now() - started.busy.startedAt) / 1000);
       return { ok: false, text: `还在做上一件：${started.busy.title}（已经 ${seconds} 秒）。一次只做一件；要换的话先停掉它，再重新开始。` };
     }
-    return { ok: true, text: `已经在后台开始了：${job.title}。要等一会儿（画图一般 1～3 分钟），好了会自动发出来，你到时再告诉用户。现在照常聊天就好。` };
+    return { ok: true, text: `已经在后台开始了：${job.title}。${job.expect ? `大概要${job.expect}。` : '要等一会儿。'}好了会自动发出来，到时你会再告诉用户。现在用你自己的语气跟用户说一声要等多久，可以陪他聊点别的；不要说已经做好了。` };
   };
   return {
     configRef,

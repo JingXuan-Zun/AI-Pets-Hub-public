@@ -54,11 +54,34 @@ export interface ConversationTool {
   definition: ConversationToolDefinition;
   /** Returns the confirmation text when the call changes something; null runs it directly. */
   confirmation: (args: Record<string, unknown>) => string | null;
+  /**
+   * Whether the confirmed step can NOT be taken back (sending, deleting, paying, anything from an
+   * extension that does not say otherwise). The tool decides, not words in its title (audit 12-01):
+   * true asks every time even after "今天都允许"; false is covered by it; undefined falls back to
+   * the title words (which can only make it stricter).
+   */
+  irreversible?: (args: Record<string, unknown>) => boolean | undefined;
   /** Loads what `confirmation` needs to decide (e.g. which MCP tools are read-only) before it is asked. */
   prepare?: (args: Record<string, unknown>) => Promise<void>;
-  run: (runtime: ConversationToolRuntime, args: Record<string, unknown>) => Promise<string | { compact?: string; content: string; endsReply?: string; verification?: GoalVerification }>;
+  run: (runtime: ConversationToolRuntime, args: Record<string, unknown>) => Promise<string | ConversationToolOutput>;
   /** Runs one at a time in call order (desktop actions depend on what the previous one did). */
   sequential?: boolean;
+}
+
+/**
+ * What a tool hands back. `ok` and `stopAndAsk` are the tool's own word (audit 12-01, item 5): the
+ * loop used to guess them from how the text began, so "没有找到窗口「…」" counted as a success.
+ * A plain string (older tools) is still read by its opening words, as a fallback.
+ */
+export interface ConversationToolOutput {
+  compact?: string;
+  content: string;
+  endsReply?: string;
+  /** false: the step did not work (not counted as done, nothing changed). Unset: read from the text. */
+  ok?: boolean;
+  /** Stop here and ask the user (too many failed steps, a sign-in wall, a step limit). */
+  stopAndAsk?: boolean;
+  verification?: GoalVerification;
 }
 
 export interface ConversationToolResult {
@@ -69,6 +92,8 @@ export interface ConversationToolResult {
   content: string;
   /** Words that end the reply here, with no further round (the next round would go to another model). */
   endsReply?: string;
+  /** The tool says: stop here and ask the user. */
+  stopAndAsk?: boolean;
   id: string;
   name: string;
   ok: boolean;
@@ -90,6 +115,7 @@ function capabilityTool(capability: PlatformCapability): ConversationTool {
   }]));
   return {
     confirmation: (args) => (capability.risk === 'change' && (capability.confirmWhen?.(args) ?? true) ? capability.describe(args) : null),
+    ...(capability.irreversible ? { irreversible: capability.irreversible } : {}),
     definition: {
       function: {
         description: `【${capability.group}】${capability.title}。${capability.description}`,
@@ -112,6 +138,8 @@ function capabilityTool(capability: PlatformCapability): ConversationTool {
 
 const memoryTool: ConversationTool = {
   confirmation: (args) => (args.action === 'forget' ? `让所有角色忘掉「关于你」里和“${String(args.query ?? '')}”有关的记忆` : null),
+  // Forgetting cannot be taken back.
+  irreversible: (args) => args.action === 'forget',
   definition: {
     function: {
       description: '「关于你」共享记忆：所有角色都知道的、关于用户本人的事实。recall 查询；remember 提议记住（用户在侧栏批准后才写入）；forget 删除。用户只是闲聊时不要调用。',
@@ -209,8 +237,15 @@ function parseArgs(raw: string): Record<string, unknown> | null {
   }
 }
 
-// Tools report most failures as text rather than throwing ("结果：失败，…").
-const FAILED_OUTPUT = /^(?:失败|结果：失败|不能用|用户没有同意|用户拒绝)/u;
+// Older tools report failures only as text ("结果：失败，…"): read from the opening words when a
+// tool does not say ok itself. One list (the desktop dead-end check had its own copy).
+export const FAILED_OUTPUT = /^(?:失败|结果：失败|不能用|用户没有同意|用户拒绝|没有找到窗口|最新清单里没有|看不懂位置|还不知道在哪个窗口)/u;
+
+/** Whether a tool's output means it worked: its own ok, else the opening words. */
+export function toolOutputOk(output: string | ConversationToolOutput) {
+  if (typeof output !== 'string' && typeof output.ok === 'boolean') return output.ok;
+  return !FAILED_OUTPUT.test(typeof output === 'string' ? output : output.content);
+}
 const PREPARE_TIMEOUT_MS = 10_000;
 
 async function runOne(tools: Map<string, ConversationTool>, runtime: ConversationToolRuntime, call: ConversationToolCall): Promise<ConversationToolResult> {
@@ -219,7 +254,7 @@ async function runOne(tools: Map<string, ConversationTool>, runtime: Conversatio
   const result = await runOneStep(tools, runtime, call);
   const shown = 'compact' in result && typeof result.compact === 'string' ? result.compact : result.content;
   const trace = `${call.arguments.slice(0, 200)} → ${shown.replace(/\s+/gu, ' ').slice(0, 300)}`;
-  runtime.progress?.stepFinished(call.id, result.ok && !FAILED_OUTPUT.test(result.content), trace);
+  runtime.progress?.stepFinished(call.id, result.ok, trace);
   return result;
 }
 
@@ -234,18 +269,18 @@ async function runOneStep(tools: Map<string, ConversationTool>, runtime: Convers
   // twice stacked two identical cards in the chat).
   const approvedSteps = approvedStepsByRuntime.get(runtime) ?? new Set<string>();
   if (confirmation && !approvedSteps.has(confirmation)) {
-    const approved = await runtime.requestApproval({ detail: confirmation, title: confirmation });
+    const approved = await runtime.requestApproval({ detail: confirmation, irreversible: tool.irreversible?.(args), title: confirmation });
     if (!approved) return fail('用户没有同意，这一步没有执行。不要再重复请求，直接告诉用户。');
     approvedSteps.add(confirmation);
     approvedStepsByRuntime.set(runtime, approvedSteps);
   }
   try {
     const output = await tool.run(runtime, args);
-    const content = typeof output === 'string' ? output : output.content;
-    const changedState = Boolean(tool.changesState?.(args)) && !FAILED_OUTPUT.test(content);
+    const ok = toolOutputOk(output);
+    const changedState = Boolean(tool.changesState?.(args)) && ok;
     return typeof output === 'string'
-      ? { changedState, content: output, id: call.id, name: call.name, ok: true }
-      : { ...output, changedState, id: call.id, name: call.name, ok: true };
+      ? { changedState, content: output, id: call.id, name: call.name, ok }
+      : { ...output, changedState, id: call.id, name: call.name, ok };
   } catch (error) {
     return fail(`执行出错：${error instanceof Error ? error.message : String(error)}`);
   }

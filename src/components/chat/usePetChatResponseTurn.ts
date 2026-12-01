@@ -18,6 +18,7 @@ import {
   buildVisibleCharacterReplyText,
   extractCharacterToolInvocations,
 } from './characterToolProtocol';
+import { cleanReplyTics } from './replyTicCleanup';
 import {
   resolveCharacterAnimationToolOptionId,
   resolveDirectCharacterAnimationTriggerMatches,
@@ -619,6 +620,21 @@ export function usePetChatResponseTurn({
           desktopPetChatStore.removeMessage(modelMessageId);
         }
         throw new Error('模型只输出了内部推理，没有生成最终回复。');
+      }
+
+      // Her own copied sentences and pledge clauses do not go into what she reads back next time.
+      if (currentChatMode !== 'story') {
+        const personality = targetSlot.personality;
+        const tidied = cleanReplyTics(visibleFinalResponse, {
+          earlierReplies: desktopPetChatStore.getState().messages
+            .filter((message) => message.role === 'model' && message.petId === targetSlot.id && message.id !== modelMessageId)
+            .map((message) => message.text ?? ''),
+          persona: [personality.systemInstruction, personality.greeting, personality.traits, personality.neuralPersonaSourceText, personality.knowledgeBase, JSON.stringify(personality.beginDialogs ?? [])].join(' '),
+        });
+        if (tidied.text !== visibleFinalResponse) {
+          pushFrontendRuntimeLog('口癖整理', '去掉了重复的句子', { petId: targetSlot.id, pledgeDropped: tidied.pledgeDropped, repeatDropped: tidied.repeatDropped });
+          visibleFinalResponse = tidied.text;
+        }
       }
 
       finalizeStreamingReplyMessage({

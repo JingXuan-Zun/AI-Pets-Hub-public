@@ -1,6 +1,7 @@
 import { readPluginZip } from '../../electron/pluginZipRules.cjs';
 import { REVIEW_PAGE_HTML } from './reviewPage.mjs';
 import { routeIncidents } from './incidents.mjs';
+import { refreshDshCatalog, routeDsh } from './dsh.mjs';
 
 // The plugin market (docs/plugin-system-design-20261028.md §6). Files live in R2 (binding PLUGINS):
 //   catalog/index.json            published plugins, newest version of each
@@ -88,6 +89,8 @@ function catalogEntry(manifest, meta) {
     author: manifest.author, description: manifest.description, examples: manifest.examples, homepage: manifest.homepage,
     id: manifest.id, kind: manifest.kind, name: manifest.name, permissions: manifest.permissions, publishedAt: meta.publishedAt,
     requires: manifest.requires, sha256: meta.sha256, size: meta.size, useWhen: manifest.useWhen, version: manifest.version,
+    ...(manifest.api ? { apiHost: new URL(manifest.api.baseUrl).hostname, apiTools: manifest.api.tools.map((tool) => tool.name) } : {}),
+    ...(manifest.basedOn ? { basedOn: manifest.basedOn } : {}),
   };
 }
 
@@ -168,7 +171,7 @@ async function review(env, uploadId, decision, now) {
   return json({ decision, ok: true, uploadId });
 }
 
-async function route(request, env, now) {
+async function route(request, env, now, fetchImpl) {
   const url = new URL(request.url);
   const path = url.pathname;
   if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: PUBLIC_HEADERS });
@@ -189,6 +192,9 @@ async function route(request, env, now) {
   }
   const incidentResponse = await routeIncidents(request, env, now, { MarketError, enforceQuota, json, requireAdmin, requireConfig, sha256Hex });
   if (incidentResponse) return incidentResponse;
+  // DeepSeek Harness plugins (dsh.mjs): the catalog, a package's skills, a skill as our plugin zip.
+  const dshResponse = await routeDsh(request, env, now, { MarketError, PUBLIC_HEADERS, enforceQuota, json, requireConfig, sha256Hex }, fetchImpl ? { fetchImpl } : {});
+  if (dshResponse) return dshResponse;
   if (request.method === 'GET' && path === '/review') {
     return new Response(REVIEW_PAGE_HTML, { headers: { 'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'", 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY' } });
   }
@@ -226,11 +232,18 @@ async function route(request, env, now) {
   throw new MarketError(404, 'not-found');
 }
 
-export function createPluginMarketWorker({ now = Date.now } = {}) {
+export function createPluginMarketWorker({ now = Date.now, fetchImpl } = {}) {
   return {
+    // Every 15 minutes (wrangler.toml [triggers]): the next few dsh packages of the catalog refresh.
+    async scheduled(_event, env, ctx) {
+      const step = refreshDshCatalog(env, { now: now(), ...(fetchImpl ? { fetchImpl } : {}) })
+        .then((result) => console.log('dsh catalog step', JSON.stringify(result)))
+        .catch((error) => console.error('dsh catalog step failed', String(error?.message ?? error).slice(0, 200)));
+      if (ctx?.waitUntil) ctx.waitUntil(step); else await step;
+    },
     async fetch(request, env) {
       try {
-        return await route(request, env, now());
+        return await route(request, env, now(), fetchImpl);
       } catch (error) {
         // Never echo R2/D1 errors, tokens or stack traces.
         const known = error instanceof MarketError;

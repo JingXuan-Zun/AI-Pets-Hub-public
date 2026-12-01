@@ -7,12 +7,13 @@
 
 装好的插件放在桌宠数据目录的 `plugins/<id>/` 下。重装同一个 id 会覆盖，上一个版本留在 `plugins/.previous/<id>/`。
 
-## 两种插件
+## 三种插件
 
 | kind | 是什么 | 文件夹里要有 |
 |---|---|---|
 | `skill` | 技能：一份写给角色看的说明（怎么教画画、怎么写周报……），不运行代码 | `SKILL.md` |
 | `mcp` | 工具服务器：一个 [MCP](https://modelcontextprotocol.io) 程序，任何语言都可以写，角色通过它调用工具 | 启动它需要的文件 |
+| `api` | API 工具：只调用一个网上公开接口（天气、翻译、搜索……），用数据写成，不运行任何程序；角色在聊天里就能做 | 只要 `plugin.json` |
 
 **只有 `SKILL.md`、没有 `plugin.json` 的文件夹也能直接装**（为 Claude Code 等工具写的技能原样可用）：名字和说明取自 SKILL.md 开头的 `name` / `description`。
 
@@ -108,7 +109,44 @@ MCP 插件把 `skill` 换成 `mcp`：
 
 技能插件读不到环境变量，值会以“用户的设置：…”附在 SKILL.md 后面交给角色。
 
-**不能放密钥、令牌、密码**：名字里带 key / token / secret / password / 密钥 / 令牌 / 密码 的设置会被丢掉。需要密钥的插件请在 `setup` 里写清楚用户自己在哪里填。
+**不能放密钥、令牌、密码**：名字里带 key / token / secret / password / 密钥 / 令牌 / 密码 的设置会被丢掉。需要密钥的插件请在 `setup` 里写清楚用户自己在哪里填（`api` 插件用下面的 `secrets`）。
+
+## API 工具插件（kind: api，2026-11-21）
+
+只调用网上公开接口的工具，不用写代码。请求由桌宠的主进程发出：只能访问 `baseUrl` 这一个 https 地址（不能是本机或局域网），不跟随跳转，15 秒超时，回答最多取 1 MB、给角色看前 6000 字。
+
+```json
+{
+  "id": "weather-cn", "kind": "api", "name": "天气查询", "description": "查城市天气", "version": "0.1.0",
+  "useWhen": "用户问天气时",
+  "basedOn": { "name": "dsh-weather", "url": "https://www.npmjs.com/package/dsh-weather", "license": "MIT" },
+  "api": {
+    "baseUrl": "https://api.example.com/v1",
+    "secrets": [{ "key": "apiKey", "label": "API Key", "getUrl": "https://example.com/keys", "help": "注册后在控制台复制" }],
+    "auth": { "in": "header", "name": "Authorization", "value": "Bearer {{secret.apiKey}}" },
+    "tools": [{
+      "name": "now", "description": "查一个城市的实时天气", "method": "GET",
+      "path": "/weather/{{city}}", "query": { "lang": "zh" },
+      "args": [{ "key": "city", "description": "城市名", "required": true, "type": "string" }],
+      "pick": "data.current"
+    }]
+  }
+}
+```
+
+| 字段 | 说明 |
+|---|---|
+| `baseUrl` | https 地址；所有调用都留在这个主机和路径下 |
+| `tools[].name` | 小写英文、数字、下划线；最多 20 个工具 |
+| `tools[].method` | `GET`（默认）或 `POST`；POST 的工具角色每次调用前先问用户 |
+| `tools[].path` / `query` / `headers` / `body` | `{{参数名}}` 换成调用时的参数（接口文档常见的 `{city}` 也认）；path 里的值会被转义；body 里整段是 `"{{n}}"` 时保留数字 / 布尔类型 |
+| `tools[].args` | 参数：`key`、`description`、`required`、`type`（string / number / boolean） |
+| `tools[].pick` | 只取回答里的这一部分（`a.b.0.c`），省得角色读一大堆 |
+| `secrets` | 要用户填的密钥：名字、去哪申请（`getUrl`）。用户在插件页面的**密钥框**里填，加密保存在本机，角色看不到，不会随插件发布 |
+| `auth` | 密钥放哪：请求头（`in: header`）或网址参数（`in: query`）；`value` 里只能用 `{{secret.名字}}`。密钥不能出现在 path、query、body 里 |
+| `basedOn` | 照着谁的插件做的（例如 DeepSeek Harness 插件）：名字、链接、原许可证，显示在插件页和审核页 |
+
+权限自动定为“联网”（有 `secrets` 时加“使用账号或密钥”），写别的也会被改正。卸载插件时它的密钥一起删除。
 
 ## 装好以后
 

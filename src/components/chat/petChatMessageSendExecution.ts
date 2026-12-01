@@ -3,6 +3,9 @@ import { createConversationChatRuntime, createConversationToolActorGate } from '
 import { beginDelegatedScope, resolveDelegatedSlotId } from './runController/chatDelegation';
 import { createChatMessageId, resolveChatTargetSlots } from './chatTargetResolutionUtils';
 import { latestPendingAgentLoopApprovalId } from './runController/agentLoopApprovalRegistry';
+import { replyWhileApprovalWaits } from './approvalExplain';
+import { judgeApprovalAnswerWithModel, resolvePendingApprovalBySpeech } from './voiceApproval';
+import { getDesktopPetSlot } from '../../multiPetRoster';
 import { desktopPetChatStore } from '../../chatStore';
 import type { DesktopPetChatSendOptions } from '../../chatState';
 import { pushFrontendRuntimeLog } from '../../frontendRuntimeLogger';
@@ -85,6 +88,35 @@ async function tryResolveTextApproval(context: PetChatMessageSenderContext, inpu
   return true;
 }
 
+/**
+ * Anything but a yes/no while a card waits (a question about it, another topic, a new request):
+ * she answers it in character, without tools, and the card keeps waiting. Sent as a new turn it
+ * used to stop the task (= "no") and the new turn asked the same card again.
+ */
+async function tryReplyWhileApprovalWaits(context: PetChatMessageSenderContext, input: SendInput) {
+  if (!latestPendingAgentLoopApprovalId() || (!input.outgoingText && !input.hasImageAttachments)) return false;
+  const state = desktopPetChatStore.getState();
+  const petId = state.chatMode === 'single' ? state.activePetId : null;
+  resetVoiceInputSession(context.voiceInputSessionRef, context.voiceTranscriptRef);
+  desktopPetChatStore.setInputValue('');
+  desktopPetChatStore.addMessage({ attachments: input.outgoingAttachments.length ? input.outgoingAttachments : undefined, chatMode: state.chatMode, createdAt: Date.now(), id: createChatMessageId('user'), petId, role: 'user', text: input.outgoingText });
+  // A free-form yes or no ("去吧没事", "先别了") still answers the card, the same as by voice or phone.
+  if (!input.hasImageAttachments && await resolvePendingApprovalBySpeech(input.outgoingText, judgeApprovalAnswerWithModel(context.configRef.current.settings), () => false)) {
+    pushFrontendRuntimeLog('agent-run', 'free-form answer resolved the waiting approval card', { textLength: input.outgoingText.length });
+    return true;
+  }
+  const slot = getDesktopPetSlot(context.configRef.current, state.activePetId);
+  const explained = await replyWhileApprovalWaits(context.configRef.current, input.outgoingText, input.outgoingAttachments);
+  // The card was answered elsewhere meanwhile: the message is already in the chat, nothing more to say.
+  if (!explained) return true;
+  desktopPetChatStore.addMessage({
+    chatMode: state.chatMode, createdAt: Date.now(), id: createChatMessageId('approval-explain'),
+    petId: state.activePetId, petName: slot?.personality.name, role: 'model', text: explained,
+  });
+  pushFrontendRuntimeLog('agent-run', 'answered while an approval card waits', { textLength: input.outgoingText.length });
+  return true;
+}
+
 async function prepareSendRequest(context: PetChatMessageSenderContext, input: SendInput) {
   let currentChatState = desktopPetChatStore.getState();
   const precheck = resolveChatSendPrecheck(
@@ -105,6 +137,7 @@ async function prepareSendRequest(context: PetChatMessageSenderContext, input: S
     return null;
   }
   if (await tryResolveTextApproval(context, input)) return null;
+  if (await tryReplyWhileApprovalWaits(context, input)) return null;
   const storyDefinitionSource = currentChatState.chatMode === 'story'
     ? resolveStoryDefinitionForSend(currentChatState.messages, input.options?.storyDefinition)
     : null;

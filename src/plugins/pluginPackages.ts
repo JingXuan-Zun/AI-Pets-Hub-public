@@ -1,6 +1,7 @@
 import { parseAgentExternalSkillImport, parseAgentExternalSkillLibraryJson, removeAgentExternalSkillFromLibrary, serializeAgentExternalSkillLibrary } from '../agent/agentExternalSkillLibrary';
 import { installAgentImportedSkills } from '../agent/agentSkillImportInstallation';
 import { forgetPluginRoleAccess } from './pluginRoleAccess';
+import type { ApiPluginSection, PluginBasedOn } from './apiPlugins';
 import type { PluginPermission } from './pluginTypes';
 
 // Installed plugin packages (userData/plugins/<id>/plugin.json, see docs/plugin-format.md). The
@@ -22,13 +23,16 @@ export interface PluginPackageSetting {
 }
 
 export interface PluginPackageManifest {
+  /** kind "api": the web API it calls and its tools (electron/pluginApiRules.cjs). */
+  api?: ApiPluginSection | null;
   author: string;
+  basedOn?: PluginBasedOn | null;
   description: string;
   examples: string[];
   folder: string;
   homepage: string;
   id: string;
-  kind: 'skill' | 'mcp';
+  kind: 'skill' | 'mcp' | 'api';
   mcp: { args: string[]; command: string; env: Record<string, string>; url: string } | null;
   name: string;
   permissions: PluginPermission[];
@@ -116,7 +120,9 @@ export async function activatePluginPackage(result: PackageResult | undefined | 
   if ('error' in result) return result;
   try {
     if (result.manifest.kind === 'skill') await registerSkill(result.manifest, petId);
-    else await registerMcpServer(result.manifest, origin);
+    else if (result.manifest.kind === 'mcp') await registerMcpServer(result.manifest, origin);
+    // An api plugin needs nothing registered: its tools are read from the package (apiPlugins.ts).
+    else await (await import('./apiPlugins')).refreshApiPlugins();
     // Its settings (defaults or what the user chose before a reinstall) reach it right away.
     const { applyPluginSettings } = await import('./pluginPackageSettings');
     await applyPluginSettings(result.manifest);
@@ -142,6 +148,9 @@ export async function uninstallPluginPackage(manifest: Pick<PluginPackageManifes
       window.localStorage.setItem(SKILL_LIBRARY_KEY, serializeAgentExternalSkillLibrary(removeAgentExternalSkillFromLibrary(library, skill.id)));
       forgetPluginRoleAccess(`skill:${skill.id}`);
     }
+  } else if (manifest.kind === 'api') {
+    forgetPluginRoleAccess(`api:${manifest.id}`);
+    await bridge()?.clearSecrets?.(manifest.id);
   } else {
     await updateMcpServers((servers) => servers.filter((item) => item.id !== manifest.id));
     forgetPluginRoleAccess(`mcp:${manifest.id}`);

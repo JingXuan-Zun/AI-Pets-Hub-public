@@ -9,6 +9,7 @@ import {
 import { readAgentSkillMarkdownMetadata } from '../agent/agentSkillMarkdownMetadata';
 import type { PetConfig } from '../types';
 import { forgetPluginRoleAccess } from './pluginRoleAccess';
+import { isOfficialPluginId, isOfficialPluginInstalled } from './officialPlugins';
 import { listPluginPackages, packageIdFromSkillSource, type PluginPackageManifest } from './pluginPackages';
 import type { SettingsControlCenterPageId } from '../components/settings/settingsControlCenterNavigation';
 import type { PluginManifest, PluginPermission } from './pluginTypes';
@@ -17,6 +18,7 @@ import qqBridgePlugin from './builtin/qq-bridge.plugin.json';
 import devAgentPlugin from './builtin/dev-agent.plugin.json';
 import weixinBridgePlugin from './builtin/weixin-bridge.plugin.json';
 import taskReportPlugin from './builtin/task-report.plugin.json';
+import webLearningPlugin from './builtin/web-learning.plugin.json';
 
 // Every installed plugin as one list: imported skills, the user's MCP servers and the features
 // built into the pet that work like plugins. Each source keeps its own storage; this only
@@ -130,6 +132,7 @@ function describeBuiltin(file: BuiltinPluginFile, status: PluginManifest['status
     status,
     troubleshooting: file.troubleshooting,
     useWhen: file.useWhen,
+    ...(isOfficialPluginId(file.id) ? { official: { installed: isOfficialPluginInstalled(file.id) } } : {}),
   };
 }
 
@@ -149,6 +152,9 @@ function describeNativePlugins(settings: PetConfig['settings']): PluginManifest[
       ? { ready: true }
       : { ready: false, note: settings.devAgent.enabled ? '还没添加项目文件夹。' : '还没开启：在下面打开开发助手并添加项目。' }),
     describeBuiltin(taskReportPlugin as BuiltinPluginFile, { ready: true }),
+    describeBuiltin(webLearningPlugin as BuiltinPluginFile, settings.llmProvider === 'openai' && settings.customApiUrl.trim() && settings.customModelName.trim()
+      ? { ready: true }
+      : { ready: false, note: '要用 OpenAI 兼容接口的聊天模型（设置 → 模型）。' }),
   ];
 }
 
@@ -173,14 +179,16 @@ export function withPackage(plugin: PluginManifest, pack: PluginPackageManifest 
 }
 
 export async function listInstalledPlugins(settings: PetConfig['settings']): Promise<PluginManifest[]> {
-  const packages = new Map((await listPluginPackages()).map((pack) => [pack.id, pack]));
+  const packageList = await listPluginPackages();
+  const packages = new Map(packageList.map((pack) => [pack.id, pack]));
   const skills = readSkillLibrary().skills.map((skill) => {
     const packageId = packageIdFromSkillSource(skill.sourceName);
     return withPackage(describeSkill(skill), packageId ? packages.get(packageId) : undefined);
   });
   const mcp = readMcpServers(await loadExternalAgentMcpConfig().catch(() => ({})))
     .map((server) => withPackage(describeMcpServer(server, herBrowserPort(settings)), packages.get(server.id)?.kind === 'mcp' ? packages.get(server.id) : undefined));
-  return [...describeNativePlugins(settings), ...skills, ...mcp];
+  const { describeApiPackages } = await import('./apiPlugins');
+  return [...describeNativePlugins(settings), ...skills, ...mcp, ...await describeApiPackages(packageList)];
 }
 
 /** Built-in plugins, synchronously, for checks on every chat turn. */

@@ -3,6 +3,8 @@ import type { PlatformCapability, PlatformCapabilityContext } from '../platform-
 import { getSettingsControlCenterPage } from '../components/settings/settingsControlCenterNavigation';
 import { listInstalledPlugins } from './pluginCatalog';
 import { fetchMarketPlugins, installMarketPlugin, matchesMarketQuery } from './pluginMarketApi';
+import { API_PLUGIN_CAPABILITIES } from './apiPlugins';
+import { OFFICIAL_PLUGIN_CAPABILITIES } from './officialPluginCapabilities';
 import { PLUGIN_CREATION_CAPABILITIES } from './pluginCreationCapabilities';
 import { PLUGIN_LINK_CAPABILITIES } from './pluginLinkCapabilities';
 import { isPluginEnabledForPet, setPluginEnabledForPet } from './pluginRoleAccess';
@@ -43,7 +45,12 @@ const listPlugins: PlatformCapability = {
   id: 'plugins.list',
   risk: 'read',
   run: async (context, args) => {
-    const plugins = await findPlugins(context, stringArg(args, 'query'));
+    const found = await findPlugins(context, stringArg(args, 'query'));
+    // Official plugins not installed yet are listed apart: she can offer to install them.
+    const plugins = found.filter((plugin) => !plugin.official || plugin.official.installed);
+    const installable = found.filter((plugin) => plugin.official && !plugin.official.installed);
+    const installableLine = installable.length ? `\n还没装的官方插件（用户同意后可以用 plugins.install_official 装上）：${installable.map((plugin) => `「${plugin.name}」${plugin.useWhen ?? plugin.description}`).join(' ')}` : '';
+    if (!plugins.length && installableLine) return { ok: true, text: `没有已装的相关插件。${installableLine}` };
     if (!plugins.length) {
       return { ok: true, text: '没有找到相关的已装插件。在线插件市场还在准备中；可以请用户在 设置 → 扩展 → 插件市场 安装技能文件，或在 MCP 管理里接入工具。' };
     }
@@ -51,7 +58,7 @@ const listPlugins: PlatformCapability = {
       ok: true,
       text: plugins.map((plugin) => [
         `- ${plugin.name}（${PLUGIN_KIND_LABELS[plugin.kind]}，${availability(plugin, context.petId)}，${plugin.status.ready ? '可用' : '待设置'}）：${plugin.description}`,
-      ].join('')).join('\n'),
+      ].join('')).join('\n') + installableLine,
     };
   },
   title: '查看已装插件',
@@ -122,7 +129,7 @@ const searchMarket: PlatformCapability = {
     if (!found.length) return { ok: true, text: '插件市场里没有找到合适的。可以和用户一起做一个：问清楚它要做什么、什么时候用、举个例子，复述一遍等用户同意，再用 plugins.create_skill（不用写代码）或 plugins.create_tool（需要代码）。' };
     return {
       ok: true,
-      text: found.map((plugin) => `- ${plugin.name}（${plugin.kind === 'mcp' ? 'MCP 工具' : '技能'} v${plugin.version}，需要：${plugin.permissions.map((permission) => PLUGIN_PERMISSION_LABELS[permission]).join('、')}${plugin.requires.length ? `；要先装 ${plugin.requires.map((item) => item.name).join('、')}` : ''}）：${plugin.description}`).join('\n'),
+      text: found.map((plugin) => `- ${plugin.name}（${plugin.kind === 'mcp' ? 'MCP 工具' : plugin.kind === 'api' ? 'API 工具' : '技能'} v${plugin.version}，需要：${plugin.permissions.map((permission) => PLUGIN_PERMISSION_LABELS[permission]).join('、')}${plugin.requires.length ? `；要先装 ${plugin.requires.map((item) => item.name).join('、')}` : ''}）：${plugin.description}`).join('\n'),
     };
   },
   title: '在插件市场找插件',
@@ -150,4 +157,4 @@ const installFromMarket: PlatformCapability = {
   title: '从插件市场安装',
 };
 
-export const PLUGIN_CAPABILITIES: PlatformCapability[] = [listPlugins, describePlugin, setPluginEnabled, searchMarket, installFromMarket, ...PLUGIN_LINK_CAPABILITIES, ...PLUGIN_CREATION_CAPABILITIES];
+export const PLUGIN_CAPABILITIES: PlatformCapability[] = [listPlugins, describePlugin, setPluginEnabled, searchMarket, installFromMarket, ...OFFICIAL_PLUGIN_CAPABILITIES, ...PLUGIN_LINK_CAPABILITIES, ...PLUGIN_CREATION_CAPABILITIES, ...API_PLUGIN_CAPABILITIES];

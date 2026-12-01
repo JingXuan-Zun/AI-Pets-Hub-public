@@ -149,7 +149,7 @@ export function SettingsDesktopActivityAwarenessTab(props: {
         label="主动找你聊天"
         onChange={(checked) => update({ proactiveEnabled: checked })}
         title="主动找你聊天"
-        footer={lifeCompanion.proactiveEnabled ? <SettingsProactiveSpeechStatus /> : null}
+        footer={lifeCompanion.proactiveEnabled ? <SettingsProactiveSpeechStatus config={props.config} /> : null}
       >
         <span className="block">角色心里惦记的事攒够了，才会主动来找你说（用她自己的语气，说的就是她惦记的那件事）；没有想说的就不打扰。需要先打开上面的“角色的心里活动”。</span>
         <span className="block">每个角色每小时最多 1 次，全部加起来每小时最多 2 次、两次至少隔 20 分钟；你说完话 10 分钟内、安静时段、你不在电脑前时都不会开口；每天最多 8 次。你离开一阵子回来时，只有最想说话的那一个会跟你打招呼。</span>

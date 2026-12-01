@@ -1,3 +1,4 @@
+import { WebLearningDiaryCard } from './WebLearningDiaryCard';
 import { useEffect, useState } from 'react';
 import {
   BookOpen,
@@ -70,7 +71,7 @@ export interface ChatHubInfoColumnProps {
   onQuickAction: (id: ChatHubQuickActionId) => void;
 }
 
-/** 聊天 Hub 右栏：时间天气、角色状态、当前模式、快捷操作。 */
+/** 聊天 Hub 右栏：时间天气、角色状态、当前模式、快捷操作、上网日记。 */
 export function ChatHubInfoColumn({ activeSlot, chatMode, voiceEnabled, onQuickAction }: ChatHubInfoColumnProps) {
   const now = useNow(10_000);
   const weather = useHubWeather();
@@ -85,7 +86,7 @@ export function ChatHubInfoColumn({ activeSlot, chatMode, voiceEnabled, onQuickA
   ];
 
   return (
-    <aside className="relative z-10 flex w-[300px] shrink-0 flex-col gap-3">
+    <aside className="relative z-10 flex min-h-0 w-[300px] flex-1 shrink-0 flex-col gap-3 pb-6">
       {/* 时间 + 天气 */}
       <section className={CARD_CLASS}>
         <div className="flex items-start justify-between gap-2">
@@ -168,6 +169,9 @@ export function ChatHubInfoColumn({ activeSlot, chatMode, voiceEnabled, onQuickA
           })}
         </div>
       </section>
+
+      {/* 上网日记 */}
+      <WebLearningDiaryCard />
     </aside>
   );
 }

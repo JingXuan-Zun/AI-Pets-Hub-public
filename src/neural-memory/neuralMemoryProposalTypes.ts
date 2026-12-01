@@ -43,6 +43,19 @@ export interface NeuralMemoryProposal {
   sourceExcerpt: string;
   sourceMessageIds: string[];
   type: NeuralMemoryProposalType;
+  /** Short topic that groups it (memoryTopics.ts), given by the model when it proposed it. */
+  topic?: string;
+  /**
+   * An old memory this one contradicts (memoryConflict.ts, 12-01): approving rewrites that
+   * memory with the new content instead of adding a second, opposite one.
+   */
+  replacesNodeId?: string;
+  /** Transient: the known memory the judging model says this one replaces (matched to a node right after). */
+  replacesHint?: string;
+  /** The old memory's text, shown on the card. */
+  replacesText?: string;
+  /** The rewrite gives a past plan its ending (planOutcome.ts): the plan's day, e.g. 12月2日. */
+  outcomeOfPlanDay?: string;
   /** A change she grew from her memories (src/character-growth): approved = part of her at once. */
   growth?: { evidenceNodeIds: string[]; kind: GrowthKind };
 }
@@ -82,6 +95,9 @@ function normalizeProposal(value: unknown): NeuralMemoryProposal | null {
       ? item.sourceMessageIds.filter((entry): entry is string => typeof entry === 'string').slice(0, 8)
       : [],
     type: isNeuralMemoryProposalType(item.type) ? item.type : 'experience',
+    // Kept through the config (until 12-01 these were dropped here, so a topic given on proposal was lost).
+    ...(text(item.topic, 16) ? { topic: text(item.topic, 16) } : {}),
+    ...(text(item.replacesNodeId, 256) ? { replacesNodeId: text(item.replacesNodeId, 256), replacesText: text(item.replacesText, NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH), ...(text(item.outcomeOfPlanDay, 20) ? { outcomeOfPlanDay: text(item.outcomeOfPlanDay, 20) } : {}) } : {}),
     ...normalizeGrowth(item.growth),
   };
 }

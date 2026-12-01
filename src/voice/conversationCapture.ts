@@ -1,5 +1,9 @@
 import { createConversationVad, type ConversationVadEvent } from './conversationVad';
 import { encodeWavBase64, resampleAudio } from './stt';
+import { judgeSpeakerEcho, loudnessCurve, SPEAKER_ECHO } from './speakerEchoRules';
+import { realNowMs } from './loopbackCapture';
+import { acquireSpeakerSoundMonitor, releaseSpeakerSoundMonitor, speakerLoudness } from './speakerSoundMonitor';
+import { pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
 
 const STT_SAMPLE_RATE = 16000;
 // ~21 ms frames at 48 kHz keep onset/offset detection responsive.
@@ -11,6 +15,24 @@ export interface ConversationCaptureHandlers {
   onSpeechDiscarded?: () => void;
   /** A finished utterance as 16 kHz mono WAV (base64), ready for local STT. */
   onUtterance: (audioBase64: string, durationMs: number) => void;
+  /** What the mic heard matched the speakers (a video, music): dropped, not the user. */
+  onSpeakerSoundIgnored?: () => void;
+}
+
+/** Was this utterance just the speakers? (speakerEchoRules.ts) Logged either way when speakers play. */
+function isSpeakerSound(samples: Float32Array, sampleRate: number, endedAt: number) {
+  const mic = loudnessCurve(samples, sampleRate);
+  const startedAt = endedAt - (samples.length / sampleRate) * 1000;
+  const lead = Math.round(SPEAKER_ECHO.maxLagMs / SPEAKER_ECHO.frameMs);
+  const tail = Math.round(-SPEAKER_ECHO.minLagMs / SPEAKER_ECHO.frameMs);
+  const speaker = speakerLoudness(startedAt - SPEAKER_ECHO.maxLagMs, mic.length + lead + tail);
+  const verdict = judgeSpeakerEcho(mic, speaker);
+  if (verdict.speakerActiveShare >= SPEAKER_ECHO.minSpeakerActiveShare) {
+    pushFrontendRuntimeLog('语音输入', verdict.echo ? '听到的是扬声器里的声音，没当成你说的话' : '扬声器在响，但这句是你说的', {
+      correlation: Math.round(verdict.correlation * 100) / 100, lagMs: verdict.lagMs, speakerActive: Math.round(verdict.speakerActiveShare * 100) / 100,
+    });
+  }
+  return verdict.echo;
 }
 
 export interface ConversationCapture {
@@ -28,6 +50,11 @@ function handleVadEvent(event: ConversationVadEvent | null, sampleRate: number, 
   } else if (event.type === 'discarded') {
     handlers.onSpeechDiscarded?.();
   } else if (event.type === 'utterance') {
+    if (isSpeakerSound(event.samples, sampleRate, realNowMs())) {
+      handlers.onSpeakerSoundIgnored?.();
+      handlers.onSpeechDiscarded?.();
+      return;
+    }
     const resampled = resampleAudio(event.samples, sampleRate, STT_SAMPLE_RATE);
     handlers.onUtterance(encodeWavBase64(resampled, STT_SAMPLE_RATE), Math.round(event.durationMs));
   }
@@ -39,6 +66,8 @@ export async function startConversationCapture(handlers: ConversationCaptureHand
   const mediaStream = await navigator.mediaDevices.getUserMedia({
     audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
+  // Following the speakers too (best effort: without system sound everything works as before).
+  void acquireSpeakerSoundMonitor();
   const audioContext = new AudioContext();
   const sourceNode = audioContext.createMediaStreamSource(mediaStream);
   const processorNode = audioContext.createScriptProcessor(CAPTURE_FRAME_SIZE, 1, 1);
@@ -77,6 +106,7 @@ export async function startConversationCapture(handlers: ConversationCaptureHand
         // Already disconnected.
       }
       mediaStream.getTracks().forEach((track) => track.stop());
+      releaseSpeakerSoundMonitor();
       await audioContext.close().catch(() => undefined);
     },
   };

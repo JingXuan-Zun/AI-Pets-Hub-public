@@ -33,7 +33,7 @@ const STOP_AND_ASK = /【注意】|先停下/u;
 // card either. So when the user's message reads like a request to do or look up something and the
 // reply used no tool, she is asked once more, out of the user's sight: act now, or say 不用.
 // The words only decide whether to ask again; what to do stays her decision.
-const ACTION_REQUEST = /(?:打开|关掉|关闭|关了|启动|运行|安装|卸载|搜索|搜一下|搜搜|查一下|查查|查询|上网|网上|浏览器|截图|截个图|新建|创建|删除|删掉|重命名|改名|整理|移到|挪到|放到|拖到|移动|保存|输入|写上|写进|写入|发给|发送|下载|提醒我|定个|设成|设为|设置成|改成|改回|调成|调到|切换|换成|播放|暂停|看看我|看一下我|读一下|算一下|帮我(?:把|开|关|查|找|搜|建|写|改|设|记|算|截|发|装|看|弄|整|移|挪|放|订|定))/u;
+const ACTION_REQUEST = /(?:打开|关掉|关闭|关了|启动|运行|安装|卸载|搜索|搜一下|搜搜|查一下|查查|查询|上网|网上|浏览器|截图|截个图|新建|创建|删除|删掉|重命名|改名|整理|移到|挪到|放到|拖到|移动|保存|输入|写上|写进|写入|发给|发送|下载|提醒我|定个|设成|设为|设置成|改成|改回|调成|调到|切换|换成|播放|暂停|看看我|看一下我|读一下|算一下|发我|发张|发几张|来张|来几张|找.{0,12}?(?:图|照片|壁纸)|(?:图|照片|壁纸)(?:发|给)我|帮我(?:把|开|关|查|找|搜|建|写|改|设|记|算|截|发|装|看|弄|整|移|挪|放|订|定))/u;
 const SECOND_LOOK = '【系统提示，用户看不到这条】你刚才的回复没有调用任何工具。如果用户这条消息是要你在电脑上做事、查东西、改设置或记东西，那么到现在什么都还没有发生：现在就调用工具真正去做，做完用一两句话如实告诉用户（刚才说早了就直接承认）。如果用户只是在聊天、确实不需要任何工具，只回复两个字：不用。';
 
 /** The message reads like a request to do or look up something (see ACTION_REQUEST). */
@@ -150,7 +150,7 @@ export async function* streamConversationWithTools(options: {
       });
       const results = await runConversationToolCalls(options.runtime, sink.toolCalls);
       anyToolSucceeded ||= results.some((result) => result.ok);
-      toldToStop = results.some((result) => STOP_AND_ASK.test(result.content));
+      toldToStop = results.some((result) => result.stopAndAsk || STOP_AND_ASK.test(result.content));
       // In call order: a check covers the changes made before it, not the ones after it.
       results.forEach((result) => {
         if (result.verification) {
@@ -161,7 +161,7 @@ export async function* streamConversationWithTools(options: {
         }
       });
       const lastChanging = [...results].reverse().find((result) => result.changedState);
-      if (canVerify && uncheckedChange && lastChanging && !STOP_AND_ASK.test(lastChanging.content)) {
+      if (canVerify && uncheckedChange && lastChanging && !lastChanging.stopAndAsk && !STOP_AND_ASK.test(lastChanging.content)) {
         lastChanging.content = `${lastChanging.content}\n${VERIFY_REMINDER}`;
       }
       publishAgentRuntimeWorldProgress({ continuation: { taskState }, stepIndex: round, type: 'tool-result' });

@@ -14,13 +14,15 @@ const REQUEST_TTL_MS = 15_000;
 
 interface SettingsPageRequest {
   pageId: SettingsControlCenterPageId;
+  /** Opens this plugin's own page in the plugin market (e.g. `api:weather`). */
+  pluginId?: string;
   requestedAt: number;
 }
 
-export function openSettingsPage(pageId?: SettingsControlCenterPageId) {
+export function openSettingsPage(pageId?: SettingsControlCenterPageId, pluginId?: string) {
   if (pageId) {
     try {
-      const request: SettingsPageRequest = { pageId, requestedAt: Date.now() };
+      const request: SettingsPageRequest = { pageId, ...(pluginId ? { pluginId } : {}), requestedAt: Date.now() };
       window.localStorage.setItem(SETTINGS_PAGE_REQUEST_KEY, JSON.stringify(request));
     } catch {
       // 存不下就只打开设置窗，停在默认页。
@@ -29,11 +31,20 @@ export function openSettingsPage(pageId?: SettingsControlCenterPageId) {
   desktopPetShellRuntime.openSettingsWindow();
 }
 
+let lastPluginId: string | null = null;
+
+/** The plugin page asked for with the last request read (openSettingsPage's second argument). */
+export function requestedPluginId() {
+  return lastPluginId;
+}
+
 function parseRequest(raw: string | null): SettingsControlCenterPageId | null {
+  lastPluginId = null;
   if (!raw) return null;
   try {
     const request = JSON.parse(raw) as Partial<SettingsPageRequest>;
     if (typeof request.pageId !== 'string' || typeof request.requestedAt !== 'number') return null;
+    lastPluginId = typeof request.pluginId === 'string' ? request.pluginId : null;
     return Date.now() - request.requestedAt <= REQUEST_TTL_MS ? request.pageId : null;
   } catch {
     return null;

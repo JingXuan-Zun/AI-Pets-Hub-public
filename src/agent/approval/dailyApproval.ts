@@ -8,7 +8,9 @@ import { useSyncExternalStore } from 'react';
 
 const STORAGE_KEY = 'desktop-pet.daily-tool-approval.v1';
 
-const IRREVERSIBLE = /(?:发送|发给|发出|回复给|发布|提交|删除|删掉|移除|清空|卸载|覆盖|支付|付款|购买|下单|充值|转账|关闭|关掉|退出程序|退出登录|注销|格式化|忘掉|忘记|send|post|publish|submit|delete|remove|uninstall|overwrite|pay|purchase|buy|checkout|transfer|log\s*out|sign\s*out|format)/iu;
+// Only the fallback for tools that do not say themselves (ConversationTool.irreversible, audit
+// 12-01): words can only make a step stricter, never let one through.
+const IRREVERSIBLE = /(?:发送|发给|发出|发个|发条|发消息|发微信|发邮件|撤回|退款|退订|取关|取消关注|注销账号|回复给|发布|提交|删除|删掉|移除|清空|卸载|覆盖|支付|付款|购买|下单|充值|转账|关闭|关掉|退出程序|退出登录|注销|格式化|忘掉|忘记|send|post|publish|submit|delete|remove|uninstall|overwrite|pay|purchase|buy|checkout|transfer|log\s*out|sign\s*out|format)/iu;
 
 const listeners = new Set<() => void>();
 

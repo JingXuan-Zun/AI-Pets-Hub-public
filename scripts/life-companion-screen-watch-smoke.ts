@@ -1,3 +1,4 @@
+import { frameChangeShare, isFrameUnchanged, SCREEN_WATCH_CHANGE } from '../src/life-companion/screen-watch/screenWatchChange';
 import assert from 'node:assert/strict';
 import {
   classifyLifeCompanionActivity,
@@ -86,5 +87,14 @@ const sources = [screen1, screen2, duplicateTitle, chatgpt, overlay] as DesktopP
 assert.equal(pickScreenWatchSource(sources, { displayId: 'd1', hwnd: 394970, title: 'ChatGPT' })?.id, 'window:394970:0', 'matched by window handle');
 assert.equal(pickScreenWatchSource(sources, { displayId: 'd2', hwnd: 222, title: 'Weixin' })?.id, 'screen:1:0', 'an all-monitor overlay falls back to its screen');
 assert.equal(pickScreenWatchSource(sources, { displayId: 'd2', hwnd: 999, title: '未知' })?.id, 'screen:1:0', 'unknown windows use the screen they are on');
+
+// Wake-on-change: same picture → no vision call; a real change (scrolling, a video) → look.
+const page = new Uint8Array(48 * 48).fill(200);
+const cursor = page.slice(); for (let i = 0; i < 20; i += 1) cursor[1000 + i] = 20;
+const scrolled = page.map((value, index) => (Math.floor(index / 48) % 6 < 3 ? 40 : value));
+assert.equal(isFrameUnchanged(cursor, page), true, 'a blinking cursor is not a change');
+assert.equal(isFrameUnchanged(scrolled, page), false, 'scrolled text is a change');
+assert.equal(isFrameUnchanged(page, null), false, 'no earlier look → look');
+assert.ok(frameChangeShare(scrolled, page) > SCREEN_WATCH_CHANGE.minShare);
 
 console.log('life companion screen watch smoke ok');

@@ -1,0 +1,20 @@
+{
+  "id": "web-learning",
+  "name": "上网学习",
+  "version": "1.0.0",
+  "description": "角色有空时会先问你，你同意了她才用自己的浏览器上网学点东西：新领域、顺着上次没弄明白的、或者她的老爱好；能看文章、帖子，也能静音看 YouTube 视频（读字幕、看画面），不懂的会自己再查。学完用她自己的话跟你讲并附链接，想记住的要你认可；还可以叫上别的角色一起去。所有角色每天合计一个花费上限，默认 ¥3，可以自己改。首页右边有上网日记。",
+  "author": "AI Pets Hub",
+  "kind": "native",
+  "permissions": ["network", "send-messages"],
+  "capabilityIds": ["web_learning.go", "web_learning.status", "web_learning.diary_delete"],
+  "settingsPageId": "platform-web-learning",
+  "roleScoped": true,
+  "useWhen": "角色有空、你一段时间没聊天时，她会问你能不能去网上学点东西；你也可以直接叫她去。",
+  "examples": ["你去 YouTube 学点你感兴趣的东西吧", "把昨天看 B站那条日记删了", "今天学习花了多少？"],
+  "troubleshooting": [
+    "她一直不问：要你 10 分钟没说话、离上次问至少 90 分钟（你说“不用了”后 3 小时），而且今天的额度还没用完。",
+    "某个网站总是打不开（比如 B站）：她会记住 24 小时不去，改去别的网站或 YouTube。",
+    "要用 OpenAI 兼容接口的聊天模型；看视频画面要开着视觉识别。",
+    "发到微信 / QQ：只有你离开电脑 10 分钟以上，而且微信或 QQ 连接开着时才发。"
+  ]
+}

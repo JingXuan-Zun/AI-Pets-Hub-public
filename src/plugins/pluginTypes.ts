@@ -4,7 +4,7 @@ import type { SettingsControlCenterPageId } from '../components/settings/setting
 // feature built into the pet). The plugin market lists these, and characters read the same
 // text when they recommend or explain a plugin. See docs/plugin-system-design-20261028.md §2.
 
-export type PluginKind = 'skill' | 'mcp' | 'native';
+export type PluginKind = 'skill' | 'mcp' | 'native' | 'api';
 
 export type PluginPermission =
   | 'read-instructions'
@@ -44,11 +44,16 @@ export interface PluginManifest {
   capabilityIds?: string[];
   /** Ready to use, or what is missing. */
   status: { ready: boolean; note?: string };
+  /** An official plugin (dev assistant, QQ, WeChat, ComfyUI): not installed by default (11-21). */
+  official?: { installed: boolean };
   /** Works on her browser (an MCP plugin connected to it): its page offers to open it for signing in. */
   usesHerBrowser?: boolean;
+  /** Made after someone else's plugin (e.g. a DeepSeek Harness one): credited on its page. */
+  basedOn?: { license: string; name: string; url: string };
 }
 
 export const PLUGIN_KIND_LABELS: Record<PluginKind, string> = {
+  api: 'API 工具',
   mcp: 'MCP 工具',
   native: '内置',
   skill: '技能',

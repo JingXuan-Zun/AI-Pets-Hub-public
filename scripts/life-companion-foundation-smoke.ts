@@ -52,7 +52,8 @@ assert.match(normalizationSource, /lifeCompanion: normalizeLifeCompanionSettings
 assert.match(controlsSource, /SettingsLifeCompanionPanel/u);
 assert.match(controlsSource, /settings=\{lifeCompanion\}/u);
 assert.match(controlsSource, /title="主动找你聊天"/u);
-assert.match(controlsSource, /<SettingsProactiveSpeechStatus \/>/u);
+// It takes the config (the status shows per character).
+assert.match(controlsSource, /<SettingsProactiveSpeechStatus\b[^>]*\/>/u);
 assert.match(statusSource, /setManualSuspended/u, 'the user can pause proactive speech');
 assert.match(statusSource, /现在没开口/u, 'the panel says why nobody is speaking');
 assert.match(settingsPanelSource, /noDragRegionStyle,/u);

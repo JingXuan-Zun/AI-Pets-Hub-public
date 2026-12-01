@@ -1,5 +1,5 @@
 import type { AgentChatCommand, AgentChatCommandResult, AgentToolCallName } from '../agentChatCommand';
-import { ensureMcpToolsListed, isReadOnlyMcpCall } from '../agentMcpRegistry';
+import { ensureMcpToolsListed, isDeclaredUndoableMcpTool, isReadOnlyMcpCall } from '../agentMcpRegistry';
 import { describeChromeDevtoolsTips, describeHerBrowserAccounts, describeMcpServersForPet, isChromeDevtoolsServer, isUnreviewedMcpServer, refreshMcpServerDirectory } from '../../plugins/mcpServerDirectory';
 import { herBrowserPort } from '../../plugins/herBrowser';
 import { HER_BROWSER_REQUEST } from './conversationRequestHints';
@@ -43,6 +43,8 @@ interface BridgeSpec {
   name: string;
   /** True when the call only reads (e.g. loading a skill's instructions), whatever the old policy says. */
   readOnly?: (args: Record<string, unknown>) => boolean;
+  /** See ConversationTool.irreversible. */
+  irreversible?: (args: Record<string, unknown>) => boolean | undefined;
   /** The call changes something on the computer (see ConversationTool.changesState). */
   changesState?: (args: Record<string, unknown>) => boolean;
   /** Loads what readOnly needs before the confirmation is decided. */
@@ -106,6 +108,8 @@ const BRIDGE_SPECS: BridgeSpec[] = [
     description: '在电脑上运行一条简单命令（默认 PowerShell），返回输出。打开文件、写文本文件不要用命令，用 files 的 open_file / write。只查询信息的命令（Get-Process、Get-ChildItem、Test-Path、tasklist、ipconfig 等）直接运行；会改动东西的命令会请用户确认。查信息时命令往往比点界面更快更稳。限制：一次一条，不能用管道 |、重定向、分号或 && 连接；不能删除、关机、结束进程。',
     describe: (args) => `运行命令：${clip(str(args, 'command'), 120)}`,
     changesState: (args) => !isReadOnlyCommand(str(args, 'command')),
+    // A command can do anything once it runs: asked every time, not covered by "今天都允许".
+    irreversible: (args) => !isReadOnlyCommand(str(args, 'command')),
     name: 'run_command',
     readOnly: (args) => isReadOnlyCommand(str(args, 'command')),
     properties: {
@@ -191,6 +195,8 @@ const BRIDGE_SPECS: BridgeSpec[] = [
     describe: (args) => `调用${isUnreviewedMcpServer(str(args, 'server_id')) ? '未审核插件的' : ''}扩展工具 ${str(args, 'server_id')}/${str(args, 'tool_name')}`,
     changesState: (args) => str(args, 'action') === 'call' && !trustedReadOnlyMcpCall(args) && !isReadOnlyMcpCall(str(args, 'server_id'), str(args, 'tool_name'), jsonText(args, 'arguments_json'), isChromeDevtoolsServer(str(args, 'server_id'))),
     name: 'mcp',
+    // An extension's tool can be undone only when its server says so (destructiveHint: false).
+    irreversible: (args) => str(args, 'action') === 'call' && !isDeclaredUndoableMcpTool(str(args, 'server_id'), str(args, 'tool_name')),
     // Listing only reads; a call skips the card when the server declares that tool read-only
     // (its tools are listed first if she calls one straight away).
     prepare: async (args) => { if (str(args, 'action') === 'call') await ensureMcpToolsListed(str(args, 'server_id')); },
@@ -254,6 +260,7 @@ function bridgeTool(spec: BridgeSpec, petId: string | null | undefined, herBrows
   return {
     ...(spec.prepare ? { prepare: spec.prepare } : {}),
     ...(spec.changesState ? { changesState: spec.changesState } : {}),
+    ...(spec.irreversible ? { irreversible: spec.irreversible } : {}),
     confirmation: (args) => {
       const call = spec.call(args);
       if (typeof call === 'string' || spec.readOnly?.(args)) return null;
@@ -266,13 +273,14 @@ function bridgeTool(spec: BridgeSpec, petId: string | null | undefined, herBrows
     },
     run: async (runtime, args) => {
       const call = spec.call(args);
-      if (typeof call === 'string') return call;
-      if (!runtime.executeAgentCommand) return '失败：当前不能使用这个工具。';
+      // A string from call() is what was wrong with the arguments: the step did not run.
+      if (typeof call === 'string') return { content: call, ok: false };
+      if (!runtime.executeAgentCommand) return { content: '失败：当前不能使用这个工具。', ok: false };
       const route = buildAgentPermissionRoute(toCommand(call));
-      if (route.blockedStep) return `失败：权限策略不允许这一步（${route.blockedStep.decision.reason}）。`;
+      if (route.blockedStep) return { content: `失败：权限策略不允许这一步（${route.blockedStep.decision.reason}）。`, ok: false };
       const result = await runtime.executeAgentCommand(toCommand(call), { petId: runtime.petId, signal: runtime.signal ?? null });
       if (result.images?.length) runtime.presentImages?.(result.images, '');
-      return formatResult(result);
+      return { content: formatResult(result), ok: result.ok !== false };
     },
   };
 }

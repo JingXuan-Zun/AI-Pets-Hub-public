@@ -104,7 +104,7 @@ const generateImage: PlatformCapability = {
     };
     // In a chat it runs in the background: she keeps talking, the picture comes when it is ready.
     if (context.runInBackground) {
-      return context.runInBackground({ kind: 'drawing', run: draw, title: `画图：${prompt ? prompt.slice(0, 40) : '按 ComfyUI 里的设置随便画'}` });
+      return context.runInBackground({ expect: '1～3 分钟', kind: 'drawing', run: draw, title: `画图：${prompt ? prompt.slice(0, 40) : '按 ComfyUI 里的设置随便画'}` });
     }
     const drawn = await draw();
     if (drawn.images) context.presentImages?.(drawn.images, '');

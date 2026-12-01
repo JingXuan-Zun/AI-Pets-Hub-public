@@ -91,6 +91,19 @@ assert.equal(
 );
 assert.equal(parseAutoMemoryOperations('不是 JSON', existing, { tidy: false }), null);
 
+// 11-25 memory test: a check that was skipped must not lose what was said meanwhile.
+const longChat = Array.from({ length: 30 }, (_entry, index) => chat(index + 1));
+const firstCheck = buildAutoMemoryExtractionPrompt({ items: [], messages: longChat, roleName: '铃音' });
+assert.equal(firstCheck.dialogue.length, 8, 'with nothing checked yet, the last few messages are read');
+assert.equal(firstCheck.newestAt, 1_030, 'and the newest one is reported, to remember what was checked');
+const sinceCheck = buildAutoMemoryExtractionPrompt({ checkedUntil: 1_014, items: [], messages: longChat, roleName: '铃音' });
+assert.equal(sinceCheck.dialogue.length, 16, 'everything after the last check is read, not only the last few');
+const longGap = buildAutoMemoryExtractionPrompt({ checkedUntil: 1_000, items: [], messages: longChat, roleName: '铃音' });
+assert.equal(longGap.dialogue.length, 24, 'but never more than 24 at once');
+const recentCheck = buildAutoMemoryExtractionPrompt({ checkedUntil: 1_029, items: [], messages: longChat, roleName: '铃音' });
+assert.equal(recentCheck.dialogue.length, 8, 'a few messages of context are always included');
+assert.ok(firstCheck.systemInstruction.includes('绝不能让旧说法留着'), 'a changed fact must replace the old one');
+
 const manyItems = Array.from({ length: 70 }, (_entry, index): CharacterMemoryItem => ({
   createdAt: index, id: `i${index}`, kind: 'other', source: 'auto', text: `记忆 ${index}`, updatedAt: index,
 }));

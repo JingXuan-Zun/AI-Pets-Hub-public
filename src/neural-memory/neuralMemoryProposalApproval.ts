@@ -3,7 +3,11 @@ import { applyGrowthProposal } from '../character-growth/growthApply';
 import type { PetConfig } from '../types';
 import { removeNeuralMemoryProposal } from './neuralMemoryProposalConfig';
 import type { NeuralMemoryProposal } from './neuralMemoryProposalTypes';
-import { stageNeuralMemoryProposal } from './neuralMemoryStaging';
+import { createNeuralMemoryRepository, stageNeuralMemoryProposal } from './neuralMemoryStaging';
+import { isGrowthNode } from '../character-growth/growthRules';
+import { recordMemoryEvent } from './memoryLedger';
+import { withoutFollowUpConcern } from './memoryFollowUp';
+import { readCharacterCognition, updateCharacterCognition } from '../character-cognition/characterCognitionStore';
 
 // Approving a memory proposal — the same whether the user clicks 记住 in the chat window or
 // answers her spoken question ("好" / "记住吧", 2026-11-20). Returns the config without the
@@ -29,14 +33,43 @@ export async function approveNeuralMemoryProposal(config: PetConfig, proposal: N
   const result = proposal.growth ? await applyGrowthProposal(proposal, content) : await stageNeuralMemoryProposal(proposal, content);
   // A repeated approval (another window, a retried click) already wrote this proposal.
   const alreadyThere = result.status === 'invalid' && result.reason === 'node-already-exists';
+  if (result.status === 'ok' && !proposal.growth) {
+    // Its history (memoryLedger.ts): the user's own word is the evidence behind a memory.
+    if (proposal.replacesNodeId) recordMemoryEvent(proposal.roleId, proposal.replacesNodeId, { at: Date.now(), from: proposal.replacesText ?? '', kind: 'corrected' });
+    // The ending is known: she stops wanting to ask how it went.
+    if (proposal.replacesNodeId && proposal.outcomeOfPlanDay && readCharacterCognition(proposal.roleId)) {
+      updateCharacterCognition(proposal.roleId, (current) => withoutFollowUpConcern(current, proposal.replacesNodeId as string, Date.now()));
+    }
+    else recordMemoryEvent(proposal.roleId, `memory-${proposal.id}`, { at: Date.now(), kind: 'approved' });
+  }
   if (result.status === 'ok' || alreadyThere) {
     return {
       config: removeNeuralMemoryProposal(config, proposal.id),
       message: proposal.growth
         ? '已经是她的一部分了。在设置 → 知识记忆人格 → 人格节点的“成长日记”里能看到、改或删。'
-        : '记住了，聊天时她就会用上。在设置 → 知识记忆人格的记忆列表里能改或删。',
+        : proposal.replacesNodeId
+          ? proposal.outcomeOfPlanDay
+            ? `记好了：那件安排（${proposal.outcomeOfPlanDay}）已经改成结果，原来的说法留在“来历”里。`
+            : (await growthsResting(proposal.roleId, proposal.replacesNodeId)) + '改好了：以前那条已经改成新的说法，不会两条都留着。'
+          : '记住了，聊天时她就会用上。在设置 → 知识记忆人格的记忆列表里能改或删。',
       ok: true,
     };
   }
   return { config: null, message: result.status === 'conflict' ? '图谱刚被修改过，请再点一次“记住”。' : `记录失败：${'reason' in result ? String(result.reason) : '未知原因'}`, ok: false };
+}
+
+/** A corrected memory that a growth grew from: say so, so the user can look at that growth too (memoryDependencies.ts). */
+async function growthsResting(roleId: string, nodeId: string) {
+  try {
+    const loaded = await createNeuralMemoryRepository().load(roleId);
+    if (loaded.status !== 'ok') return '';
+    const graph = loaded.record.graph;
+    const growths = graph.edges
+      .filter((edge) => edge.sourceNodeId === nodeId && edge.relationType === 'supports')
+      .map((edge) => graph.nodes.find((node) => node.nodeId === edge.targetNodeId))
+      .filter((node) => node && node.status !== 'deleted' && isGrowthNode(node));
+    return growths.length ? `（她有 ${growths.length} 条成长是从这条得出的，成长日记里标了“依据改过了”，可以去看看还对不对）` : '';
+  } catch {
+    return '';
+  }
 }

@@ -32,6 +32,7 @@ async function resolveSingleChatNeuralContribution(options: {
   promptText: string;
   roleId: string;
   settings: PetConfig['settings'];
+  contestedNodeIds?: string[];
 }) {
   const requestId = `single-chat:${options.roleId}:${Date.now()}`;
   const semantic = options.settings.neuralPersonaSemanticRetrievalEnabled
@@ -91,6 +92,8 @@ export async function requestPetResponseStream(options: {
     promptText,
     roleId: targetSlot.id,
     settings: config.settings,
+    // A rewrite waiting for approval: the old memory is contested until the user decides.
+    contestedNodeIds: (config.neuralMemoryProposals ?? []).filter((proposal) => proposal.roleId === targetSlot.id && proposal.replacesNodeId).map((proposal) => proposal.replacesNodeId as string),
   });
   const inputPersonality = resolveChatInputPersonality(
     targetSlot.personality,

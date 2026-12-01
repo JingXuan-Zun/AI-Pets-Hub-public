@@ -53,6 +53,10 @@ async function run(action, sessionMode, pageMode, requestMode, stage, original) 
       if (id.endsWith('browserSearchOpenPage.cjs')) return { openBrowserControlPage: open };
       if (id.endsWith('browserSearchFocusPage.cjs')) return { focusBrowserControlPage: focus };
       if (id.endsWith('browserSearchReadPage.cjs')) return { readBrowserControlPage: read };
+      // Video actions (web learning, 11-20) are not among the actions this smoke drives.
+      if (id.endsWith('browserSearchVideo.cjs')) return { controlBrowserVideo: async () => { throw Error('video action not expected here'); } };
+      // Image search results (12-01) are not among the actions this smoke drives.
+      if (id.endsWith('browserSearchImages.cjs')) return { readImageResults: async () => { throw Error('image action not expected here'); } };
       throw Error('Unexpected dependency ' + id);
     }, module);
     control = module.exports.createBrowserPageController(dependencies);

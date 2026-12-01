@@ -52,7 +52,11 @@ export interface MemoryNoteGroup {
   staged: boolean;
 }
 
-export function groupMemoryNotes(notes: NeuralPersonaNode[], query: string): MemoryNoteGroup[] {
+/**
+ * Groups for the list: staged first, then by topic when `topicOf` is given (biggest topics first,
+ * 未分组 last; 2026-11-26), otherwise by memory kind.
+ */
+export function groupMemoryNotes(notes: NeuralPersonaNode[], query: string, topicOf?: (node: NeuralPersonaNode) => string): MemoryNoteGroup[] {
   const needle = query.trim().toLocaleLowerCase();
   const matches = needle
     ? notes.filter((node) => `${node.influenceSummary} ${node.tags.map((tag) => tag.label).join(' ')}`
@@ -63,6 +67,17 @@ export function groupMemoryNotes(notes: NeuralPersonaNode[], query: string): Mem
   const groups: MemoryNoteGroup[] = staged.length
     ? [{ key: 'staged', label: '暂存', notes: staged, staged: true }] : [];
   const rest = matches.filter((node) => !isNeuralMemoryStagedNode(node));
+  if (topicOf) {
+    const byTopic = new Map<string, NeuralPersonaNode[]>();
+    rest.forEach((node) => {
+      const topic = topicOf(node) || '';
+      byTopic.set(topic, [...(byTopic.get(topic) ?? []), node]);
+    });
+    [...byTopic.entries()]
+      .sort(([leftTopic, left], [rightTopic, right]) => (leftTopic ? 0 : 1) - (rightTopic ? 0 : 1) || right.length - left.length || leftTopic.localeCompare(rightTopic))
+      .forEach(([topic, list]) => groups.push({ key: `topic:${topic}`, label: topic || '未分组', notes: list.sort(byNewest), staged: false }));
+    return groups;
+  }
   const types = [...new Set(rest.map((node) => node.type))]
     .sort((left, right) => MEMORY_NOTE_TYPES.indexOf(left) - MEMORY_NOTE_TYPES.indexOf(right));
   types.forEach((type) => groups.push({

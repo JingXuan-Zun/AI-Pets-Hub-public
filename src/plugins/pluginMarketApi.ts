@@ -14,7 +14,7 @@ export interface MarketPlugin {
   examples: string[];
   homepage: string;
   id: string;
-  kind: 'skill' | 'mcp';
+  kind: 'skill' | 'mcp' | 'api';
   name: string;
   permissions: PluginPermission[];
   publishedAt: string;

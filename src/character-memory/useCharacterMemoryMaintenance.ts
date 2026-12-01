@@ -89,6 +89,13 @@ export function useCharacterMemoryMaintenance(options: {
 }) {
   const triggerRef = useRef(createAutoMemoryExtractionTrigger());
   const runningRolesRef = useRef(new Set<string>());
+  /**
+   * A check that was due but could not run (upkeep still busy) or failed: done at the next reply.
+   * Used to be lost, with the trigger's count already reset (found by the 11-25 memory test).
+   */
+  const owedExtractionRef = useRef(new Set<string>());
+  /** Per role: the newest message the last successful check covered. */
+  const checkedUntilRef = useRef(new Map<string, number>());
   const historyCheckedRef = useRef(new Set<string>());
   const { configRef, onUpdateConfig } = options;
 
@@ -113,8 +120,11 @@ export function useCharacterMemoryMaintenance(options: {
     }
     // Neural roles keep their own propose-and-approve memory flow.
     const shouldExtract = !event.neuralPersonaEnabled
-      && triggerRef.current.recordTurn(event.roleId, event.userText);
-    if (runningRolesRef.current.has(event.roleId)) return;
+      && (triggerRef.current.recordTurn(event.roleId, event.userText) || owedExtractionRef.current.has(event.roleId));
+    if (runningRolesRef.current.has(event.roleId)) {
+      if (shouldExtract) owedExtractionRef.current.add(event.roleId);
+      return;
+    }
     runningRolesRef.current.add(event.roleId);
 
     const commit = (update: (state: CharacterMemoryState) => CharacterMemoryState) => {
@@ -185,7 +195,11 @@ export function useCharacterMemoryMaintenance(options: {
             messages: roleHistory(),
             roleName: event.roleName,
             sharedMemories: listSharedUserMemory(configRef.current).map((item) => item.text),
+            checkedUntil: checkedUntilRef.current.get(event.roleId),
           });
+          // Owed until it succeeds: a failure below leaves it owed for the next reply.
+          owedExtractionRef.current.add(event.roleId);
+          if (!prompt.dialogue.length) owedExtractionRef.current.delete(event.roleId);
           if (prompt.dialogue.length) {
             const output = await getConfiguredCognitionResponse(
               prompt.payload, prompt.systemInstruction, configRef.current.settings, {
@@ -196,6 +210,10 @@ export function useCharacterMemoryMaintenance(options: {
               },
             );
             const operations = parseAutoMemoryOperations(output, state.items, { tidy: prompt.tidy });
+            if (operations) {
+              owedExtractionRef.current.delete(event.roleId);
+              checkedUntilRef.current.set(event.roleId, prompt.newestAt);
+            }
             if (operations && (operations.add.length || operations.update.length || operations.remove.length)) {
               commit((current) => applyAutoMemoryOperations(current, operations));
               pushFrontendRuntimeLog('角色记忆', '自动记忆已更新', {

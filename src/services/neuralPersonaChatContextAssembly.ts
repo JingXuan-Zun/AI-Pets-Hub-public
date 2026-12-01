@@ -1,7 +1,28 @@
 import type { NeuralContextContribution } from '../character-graph/neural-persona';
 import type { PetPersonality } from '../types';
 
-export const NEURAL_PERSONA_CHAT_INSTRUCTION_VERSION = 'neural-persona-chat-instruction.v4';
+export const NEURAL_PERSONA_CHAT_INSTRUCTION_VERSION = 'neural-persona-chat-instruction.v5';
+
+/**
+ * Where a recalled memory came from, in plain words (2026-12-01, learned from Lingshu: recall
+ * should say what is directly relevant and what is only associated or still on her mind, so a
+ * warm leftover or a link is not taken as what the user just said).
+ */
+export function describeInfluenceSource(reasons: string[]) {
+  const source = reasons.some((reason) => /keyword|tag|semantic/u.test(reason)) ? '和这句话直接相关'
+    : reasons.some((reason) => reason.startsWith('propagated')) ? '由相关的记忆联想到'
+      : reasons.includes('warm') ? '刚才聊到过、还记着' : '相关';
+  // The memory lifecycle (12-01): a plan whose day is over is past, not still ahead.
+  const past = reasons.find((reason) => reason.startsWith('past-plan:'));
+  const old = reasons.find((reason) => reason.startsWith('old-update:'));
+  const notes = [
+    past ? `这是以前的安排（${past.slice('past-plan:'.length)}），那天已经过了，可以问问后来怎么样，别当成还没发生` : '',
+    old ? `这是${old.slice('old-update:'.length)}记的近况，之后没再提过，可能已经变了，合适时可以顺口问问，别当成一定还是这样` : '',
+    reasons.includes('contested') ? '用户最近说的和这条不一样（还没确认改），别把这条说得太肯定' : '',
+    reasons.includes('shaky-basis') ? '这是你从几段经历里得出的，但那些经历后来有的改了或不太确定了，别把这条说得太肯定' : '',
+  ].filter(Boolean);
+  return notes.length ? `${source}；${notes.join('；')}` : source;
+}
 
 function finalBoundary(influenceCount: number) {
   return influenceCount > 0
@@ -19,8 +40,7 @@ function formatInfluence(
   influence: NeuralContextContribution['influences'][number],
   index: number,
 ) {
-  const reasons = influence.reason.length ? `；依据：${influence.reason.join('、')}` : '';
-  return `${index + 1}. ${influence.summary}（强度 ${influence.intensity.toFixed(3)}；置信度 ${influence.confidence.toFixed(3)}${reasons}）`;
+  return `${index + 1}. ${influence.summary}（${describeInfluenceSource(influence.reason)}）`;
 }
 
 export function buildNeuralPersonaChatInstruction(
@@ -37,6 +57,7 @@ export function buildNeuralPersonaChatInstruction(
     '- “适度、轻微、克制”等强度限定是上限；风格不能压过问题相关性和有效内容。',
     '- 不要根据人格影响补造过去经历、既往习惯、关系、记忆、物理能力、动作或环境变化。',
     '- 不要提到节点、图谱、权重、检索、Trace 或内部系统。',
+    '- 每条后面写了它是怎么想起来的：“直接相关”的可以用；“联想到的”“刚才聊到过”的只作背景，不要当成用户这句话说的内容。',
     influences.length ? influences.join('\n') : '- 可用人格影响：无。',
     ...finalBoundary(influences.length),
   ].join('\n');

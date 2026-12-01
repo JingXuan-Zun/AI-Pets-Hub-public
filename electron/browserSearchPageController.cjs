@@ -2,6 +2,8 @@ const { listDevToolsPages, selectBrowserPage, formatBrowserPage } = require('./b
 const { openBrowserControlPage } = require('./browserSearchOpenPage.cjs');
 const { focusBrowserControlPage } = require('./browserSearchFocusPage.cjs');
 const { readBrowserControlPage } = require('./browserSearchReadPage.cjs');
+const { controlBrowserVideo } = require('./browserSearchVideo.cjs');
+const { readImageResults } = require('./browserSearchImages.cjs');
 
 async function controlSelectedBrowserPage(action, request, port, browserLabel, pages) {
   if (action === 'list_tabs') {
@@ -27,6 +29,12 @@ async function controlSelectedBrowserPage(action, request, port, browserLabel, p
 
   if (action === 'focus_tab') {
     return focusBrowserControlPage(action, browserLabel, port, page, pages);
+  }
+  if (action === 'image_results') {
+    return readImageResults(action, browserLabel, page, pages);
+  }
+  if (action === 'video_state' || action === 'video_control' || action === 'video_frame' || action === 'video_links') {
+    return controlBrowserVideo(action, request, browserLabel, page, pages);
   }
 
   return readBrowserControlPage(action, browserLabel, page, pages);

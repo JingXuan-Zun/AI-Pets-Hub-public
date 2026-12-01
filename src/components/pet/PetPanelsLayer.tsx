@@ -7,6 +7,7 @@ import { type ChatAgentApprovalDecision, type ChatMessage, type DesktopPetChatMo
 import { type ChatMemorySaveHandler } from '../chat/chatMemorySaveUtils';
 import { LifeCompanionScreenWatchPill } from './LifeCompanionScreenWatchPill';
 import { LiveWatchPill } from './LiveWatchPill';
+import { WebLearningAskPill } from './WebLearningAskPill';
 import { BackgroundTaskPill } from './BackgroundTaskPill';
 import { DailyApprovalPill } from './DailyApprovalPill';
 import { VoiceMicStatusPill } from './VoiceMicStatusPill';
@@ -437,6 +438,11 @@ export const PetPanelsLayer = memo(function PetPanelsLayer({
 
       {/* Under the model, below the game companion badge when both are shown. */}
       <LifeCompanionScreenWatchPill
+        centerShift={primaryPillCenterShift}
+        offsetBelowCenter={primaryPillOffsetBelowCenter}
+        ownerId="primary"
+      />
+      <WebLearningAskPill
         centerShift={primaryPillCenterShift}
         offsetBelowCenter={primaryPillOffsetBelowCenter}
         ownerId="primary"

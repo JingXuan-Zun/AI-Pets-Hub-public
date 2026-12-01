@@ -13,6 +13,7 @@ import { NeuralMemoryLinkPicker } from './NeuralMemoryLinkPicker';
 import { NeuralMemoryNoteAdvanced } from './NeuralMemoryNoteAdvanced';
 import { NeuralMemoryNoteContent } from './NeuralMemoryNoteContent';
 import { NeuralMemoryNoteTags } from './NeuralMemoryNoteTags';
+import type { MemoryHistory } from '../../../neural-memory/memoryLedger';
 import type { MemoryTagFilter } from './neuralMemoryTags';
 import { usePopoverDismiss } from './usePopoverDismiss';
 import {
@@ -72,6 +73,11 @@ export function NeuralMemoryNoteEditor(props: {
   onFilterTag: (filter: MemoryTagFilter) => void;
   onSelect: (nodeId: string) => void;
   onUpdate: (patch: NeuralPersonaNodePatch) => Promise<MemoryCommandResult>;
+  /** Its history (memoryLedger.ts) and, for a plan whose day is over, that day. */
+  history?: MemoryHistory;
+  pastPlanDay?: string;
+  oldUpdateSince?: string;
+  fadedDays?: number;
 }) {
   const { graph, node } = props;
   const [status, setStatus] = useState('');
@@ -195,8 +201,29 @@ export function NeuralMemoryNoteEditor(props: {
           onFilter={props.onFilterTag}
           onSave={(patch) => void run(() => props.onUpdate(patch), '已保存')}
         />
+        <MemoryHistoryLine createdAt={node.createdAt} history={props.history} fadedDays={props.fadedDays} oldUpdateSince={props.oldUpdateSince} pastPlanDay={props.pastPlanDay} />
         <div className="text-[11px] text-muted-foreground/70">提示：把左边的记忆拖进正文会在那里插入关联；按住 Ctrl 点击彩色文字可跳转</div>
       </footer>
     </article>
   );
+}
+
+const dayOf = (ms: number) => new Date(ms).toLocaleDateString('zh-CN', { day: 'numeric', month: 'numeric' });
+
+/** 来历: when the user approved it, what changed it, how often it comes up, whether its day is past (12-01). */
+function MemoryHistoryLine(props: { createdAt: number; fadedDays?: number; history?: MemoryHistory; oldUpdateSince?: string; pastPlanDay?: string }) {
+  const events = props.history?.events ?? [];
+  const approved = events.find((event) => event.kind === 'approved');
+  const corrections = events.filter((event): event is Extract<typeof event, { kind: 'corrected' }> => event.kind === 'corrected');
+  const parts = [
+    approved ? `${dayOf(approved.at)} 你批准记下` : `${dayOf(props.createdAt)} 记下`,
+    corrections.length ? `改过 ${corrections.length} 次（上一次以前是：“${corrections[corrections.length - 1].from || '…'}”）` : '',
+    props.history?.mentions ? `你提起过 ${props.history.mentions} 次${props.history.lastMentionAt ? `（最近 ${dayOf(props.history.lastMentionAt)}）` : ''}` : '',
+    props.pastPlanDay ? `这件事的日子（${props.pastPlanDay}）已经过了` : '',
+    events.some((event) => event.kind === 'follow-up') ? '日子过了以后她惦记着问你后来怎么样' : '',
+    props.oldUpdateSince ? `这是${props.oldUpdateSince}的近况，之后没再提过，可能已经变了` : '',
+    props.fadedDays ? `${props.fadedDays} 天没想起，正在慢慢变淡（设成永久就不会淡）` : '',
+    props.history?.lastRecalledAt ? `上次想起：${dayOf(props.history.lastRecalledAt)}` : '',
+  ].filter(Boolean);
+  return <div data-memory-history className="text-[11px]">来历：{parts.join(' · ')}</div>;
 }

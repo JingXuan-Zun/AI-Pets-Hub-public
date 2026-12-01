@@ -80,6 +80,8 @@ const restoreBackup: PlatformCapability = {
   describe: (args) => `用备份${stringArg(args, 'backup') ? `“${describeBackupName(stringArg(args, 'backup'))}”` : '（最新一份）'}覆盖现在的角色、记忆和设置（会先自动备份当前状态）`,
   group: '数据',
   id: 'data.restore',
+  // Restoring replaces what is there now: cannot be taken back.
+  irreversible: () => true,
   risk: 'change',
   run: async (context, args) => {
     const bridge = backupBridge();

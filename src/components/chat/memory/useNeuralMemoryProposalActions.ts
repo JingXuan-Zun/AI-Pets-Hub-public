@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 import { pushFrontendRuntimeLog } from '../../../frontendRuntimeLogger';
-import { removeNeuralMemoryProposal } from '../../../neural-memory/neuralMemoryProposalConfig';
+import { declineNeuralMemoryProposal } from '../../../neural-memory/neuralMemoryProposalConfig';
 import { approveNeuralMemoryProposal } from '../../../neural-memory/neuralMemoryProposalApproval';
 import type { NeuralMemoryProposal } from '../../../neural-memory/neuralMemoryProposalTypes';
 import type { PetConfig, PetConfigUpdateHandler } from '../../../types';
@@ -14,7 +14,7 @@ export function useNeuralMemoryProposalActions(options: {
   const { config, onUpdateConfig } = options;
 
   const dismiss = useCallback((proposal: NeuralMemoryProposal) => {
-    onUpdateConfig?.(removeNeuralMemoryProposal(config, proposal.id));
+    onUpdateConfig?.(declineNeuralMemoryProposal(config, proposal));
     setMessage('');
   }, [config, onUpdateConfig]);
 

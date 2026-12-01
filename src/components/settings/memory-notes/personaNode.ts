@@ -6,6 +6,7 @@ import {
   type NeuralPersonaGraphSnapshot,
   type NeuralPersonaNode,
 } from '../../../character-graph/neural-persona';
+import type { GrowthBasisVerdict } from '../../../neural-memory/memoryDependencies';
 import { GROWTH_KIND_LABELS, GROWTH_KINDS, GROWTH_NODE_TYPES, isGrowthNode } from '../../../character-growth/growthRules';
 
 // The 人格节点 (2026-11-19, user): a character's knowledge-memory graph always has one node from
@@ -42,13 +43,14 @@ export function graphViewNodes(graph: NeuralPersonaGraphSnapshot) {
 }
 
 /** Her 成长日记: what she grew into, newest first, with how many memories back each one. */
-export function growthDiary(graph: NeuralPersonaGraphSnapshot) {
+export function growthDiary(graph: NeuralPersonaGraphSnapshot, basisOf?: (node: NeuralPersonaGraphSnapshot['nodes'][number]) => { verdict: GrowthBasisVerdict; changedFrom: string[] }) {
   return graph.nodes
     .filter((node) => node.status !== 'deleted' && isGrowthNode(node))
     .sort((left, right) => right.createdAt - left.createdAt)
     .map((node) => ({
       createdAt: node.createdAt,
       evidenceCount: graph.edges.filter((edge) => edge.targetNodeId === node.nodeId && edge.relationType === 'supports').length,
+      ...(basisOf ? (({ verdict, changedFrom }) => ({ basis: verdict, changedFrom }))(basisOf(node)) : {}),
       kindLabel: GROWTH_KIND_LABELS[GROWTH_KINDS.find((kind) => GROWTH_NODE_TYPES[kind] === node.type) ?? 'preference'],
       nodeId: node.nodeId,
       text: node.influenceSummary,

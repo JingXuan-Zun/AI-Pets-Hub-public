@@ -37,6 +37,8 @@ export type QqOutgoing = {
   speechText: string;
   stickerAssetIds: string[];
   text: string;
+  /** A confirmation question: the bridge asks it in her own words (approvalLines.ts); text is the fallback. */
+  approval?: { detail: string; irreversible?: boolean; title: string };
 };
 
 /** Plain text for QQ: no Markdown bold markers. */
@@ -119,7 +121,11 @@ export function collectQqRelayOutgoing(messages: ChatMessage[], state: QqRelaySt
     }
     if (pending?.id && !state.sentApprovalIds.has(pending.id)) {
       state.sentApprovalIds.add(pending.id);
-      outgoing.push({ imageDataUrls: [], petId: null, speechText: formatApprovalSpeech(pending.title, pending.irreversible), stickerAssetIds: [], text: formatQqApprovalQuestion(pending.title, pending.irreversible) });
+      outgoing.push({
+        approval: { detail: pending.detail, irreversible: pending.irreversible, title: pending.title },
+        imageDataUrls: [], petId: null, speechText: formatApprovalSpeech(pending.title, pending.irreversible), stickerAssetIds: [],
+        text: formatQqApprovalQuestion(pending.title, pending.irreversible),
+      });
     }
   });
   return outgoing;

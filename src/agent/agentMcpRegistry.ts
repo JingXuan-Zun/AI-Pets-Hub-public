@@ -46,6 +46,14 @@ export function isDeclaredReadOnlyMcpTool(serverId: string, toolName: string) {
   return declaredReadOnlyTools.has(`${serverId}/${toolName}`);
 }
 
+// Tools the server declares can be undone (destructiveHint: false, or read-only). Everything else
+// from an extension counts as not undoable: "今天都允许" never covers it (audit 12-01, item 4).
+const declaredUndoableTools = new Set<string>();
+
+export function isDeclaredUndoableMcpTool(serverId: string, toolName: string) {
+  return declaredReadOnlyTools.has(`${serverId}/${toolName}`) || declaredUndoableTools.has(`${serverId}/${toolName}`);
+}
+
 // chrome-devtools marks these two "not read-only" only because they can save to a file
 // (filePath). Without filePath they just look at the page in her own browser.
 const VIEW_ONLY_WITHOUT_FILE = new Set(['take_snapshot', 'take_screenshot']);
@@ -117,6 +125,9 @@ export async function listAvailableAgentMcpTools(serverId?: string | null) {
     const risk = summarizeAgentMcpToolRisk(tool);
     if (risk.risk === 'read' && risk.schemaSignals.includes('annotation:read-only')) declaredReadOnlyTools.add(key);
     else declaredReadOnlyTools.delete(key);
+    const annotations = (tool as { annotations?: { destructiveHint?: unknown } }).annotations;
+    if (annotations?.destructiveHint === false) declaredUndoableTools.add(key);
+    else declaredUndoableTools.delete(key);
   });
   return tools;
 }

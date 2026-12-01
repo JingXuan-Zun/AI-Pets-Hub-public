@@ -132,6 +132,15 @@ function normalizeBrowserControlAction(value) {
     case 'open_browser':
     case 'ensure_open':
       return 'open_browser';
+    // Watching a video while learning (browserSearchVideo.cjs).
+    case 'video_state':
+    case 'video_control':
+    case 'video_frame':
+    case 'video_links':
+    // Finding pictures for the user (browserSearchImages.cjs).
+    case 'image_results':
+    case 'fetch_image':
+      return normalizedValue;
     default:
       return '';
   }

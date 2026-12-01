@@ -44,7 +44,11 @@ async function run(actionMode, forceMode, stage, original) {
   if (original) control = new Function('normalizeBrowserControlAction', 'getSessionState', 'search', 'controlBrowserPage', oldFunction + '\nreturn controlBrowser;')(rules.normalizeBrowserControlAction, dependencies.getSessionState, dependencies.search, dependencies.controlBrowserPage);
   else {
     const module = { exports: {} };
-    new Function('require', 'module', source)(id => { assert.equal(id, './browserSearchRules.cjs'); return rules; }, module);
+    new Function('require', 'module', source)(id => {
+      // Picture downloads (12-01) are not among the actions this smoke drives.
+      if (id === './browserSearchImages.cjs') return { fetchImage: async () => { throw Error('fetch_image not expected here'); } };
+      assert.equal(id, './browserSearchRules.cjs'); return rules;
+    }, module);
     control = module.exports.createBrowserControlDispatcher(dependencies);
     assert.notEqual(control, module.exports.createBrowserControlDispatcher(dependencies));
   }
@@ -67,7 +71,7 @@ async function main() {
       fingerprint.update(JSON.stringify(actual) + '\n'); cases++;
     }
   const hash = fingerprint.digest('hex');
-  assert.equal(hash, '85ab30c1a98633cb3ed10fe7ca0297420274107f3001a7f3598ce376c457b772', 'Reviewed control dispatcher and instance dependency order remain unchanged');
+  assert.equal(hash, /* 12-01: image_results + fetch_image added to the actions */ '3494686310d448c28b4d210c2ce93f2f0c742e080809d1ac41e7c8dd6b079552', 'Reviewed control dispatcher and instance dependency order remain unchanged');
   const api = require('../electron/browserSearchService.cjs');
   let oldApi;
   if (baselineText) {

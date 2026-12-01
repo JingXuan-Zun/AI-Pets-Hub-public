@@ -1,3 +1,4 @@
+import windowsAppAliases from '../../../electron/appLauncher/windowsAppAliases.json';
 import { resolveLoopWindow } from '../loop/loopExecutor';
 import type { LoopWindow } from '../loop/observationTiers';
 
@@ -65,18 +66,24 @@ export const GOAL_CHECK_KINDS: GoalCheckKind[] = ['window_open', 'window_closed'
 const MAX_CHECKS = 6;
 
 // Built-in Windows apps are titled in English ("… - Notepad"); she often names them in Chinese.
-// Same idea as electron/appLauncher/windowsAppChineseAliases.cjs, which the renderer cannot import.
-const WINDOW_WORDS: Record<string, string[]> = {
-  '记事本': ['Notepad'],
-  '计算器': ['Calculator', 'CalculatorApp'],
-  '画图': ['Paint', 'mspaint'],
-  '任务管理器': ['Task Manager', 'Taskmgr'],
-  '资源管理器': ['File Explorer', 'explorer'],
-  '文件资源管理器': ['File Explorer', 'explorer'],
-  '终端': ['Terminal', 'WindowsTerminal'],
-  '命令提示符': ['Command Prompt', 'cmd'],
-  '设置': ['Settings', 'SystemSettings'],
+// The same list the main process launches and finds windows with (one file since audit 12-01).
+const ALIASES = windowsAppAliases as {
+  chineseByApp: Record<string, string[]>;
+  sameAppKeys: Record<string, string>;
+  windowWordsByApp: Record<string, string[]>;
 };
+
+/** English window words for a Chinese app name ("记事本" → Notepad); empty when it is not one. */
+export function windowWordsFor(query: string) {
+  const wanted = query.replace(/\s+/gu, '').toLowerCase();
+  if (!wanted) return [];
+  const words: string[] = [];
+  for (const [key, names] of Object.entries(ALIASES.chineseByApp)) {
+    if (!names.some((name) => name.replace(/\s+/gu, '').toLowerCase() === wanted)) continue;
+    words.push(...(ALIASES.windowWordsByApp[ALIASES.sameAppKeys[key] || key] ?? []));
+  }
+  return [...new Set(words)];
+}
 
 function normalizeText(value: string) {
   // Thousands separators too: Calculator shows "1,624" when she checks for "1624".
@@ -86,7 +93,7 @@ function normalizeText(value: string) {
 export function findGoalWindow(query: string, windows: LoopWindow[]) {
   const direct = resolveLoopWindow(query, windows);
   if (direct) return direct;
-  for (const word of WINDOW_WORDS[query.trim()] ?? []) {
+  for (const word of windowWordsFor(query)) {
     const found = resolveLoopWindow(word, windows);
     if (found) return found;
   }

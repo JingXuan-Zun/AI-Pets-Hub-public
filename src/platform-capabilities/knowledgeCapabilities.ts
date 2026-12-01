@@ -102,6 +102,8 @@ const removeKnowledge: PlatformCapability = {
   describe: (args) => `从${scopeOf(args) === 'global' ? '全局知识库' : '角色知识'}删掉：${stringArg(args, 'match')}`,
   group: GROUP,
   id: 'knowledge.remove',
+  // Removed knowledge is gone.
+  irreversible: () => true,
   risk: 'change',
   run: (context, args) => {
     const kb = target(context, args);

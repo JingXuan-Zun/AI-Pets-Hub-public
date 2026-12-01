@@ -3,10 +3,13 @@ import { desktopPetChatStore } from '../chatStore';
 import { buildScopedChatHistory } from '../components/chat/chatScopedContextUtils';
 import { pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
 import type { DesktopPetChatMode, PetConfig, PetConfigUpdateHandler } from '../types';
-import { appendNeuralMemoryProposals, listNeuralMemoryProposals } from './neuralMemoryProposalConfig';
+import { appendNeuralMemoryProposals, listDeclinedMemoryProposals, listNeuralMemoryProposals } from './neuralMemoryProposalConfig';
 import { buildNeuralMemoryJudgementPrompt, parseNeuralMemoryJudgement } from './neuralMemoryProposalJudge';
 import { createNeuralMemoryJudgementTrigger } from './neuralMemoryProposalTrigger';
-import { loadNeuralMemorySummaries } from './neuralMemoryStaging';
+import { loadNeuralMemoryNotes, loadNeuralMemorySummaries } from './neuralMemoryStaging';
+import { markMemoryConflicts } from './memoryConflictProposal';
+import { readMemoryLedger } from './memoryLedger';
+import { loadMemoryTopics } from './memoryTopicStore';
 import { isSharedRememberRequest, listSharedUserMemory } from '../character-memory/sharedUserMemory';
 
 const JUDGEMENT_TIMEOUT_MS = 45_000;
@@ -57,7 +60,9 @@ export function useNeuralMemoryProposalCapture(options: {
           ...listNeuralMemoryProposals(configRef.current, event.roleId).map((proposal) => proposal.content),
           ...listSharedUserMemory(configRef.current).map((item) => item.text),
         ];
-        const input = { knownMemories, messages, roleId: event.roleId, roleName: event.roleName };
+        const knownTopics = await loadMemoryTopics(event.roleId);
+        const declinedMemories = listDeclinedMemoryProposals(configRef.current, event.roleId).map((item) => item.content);
+        const input = { declinedMemories, knownMemories, knownTopics, messages, roleId: event.roleId, roleName: event.roleName };
         const prompt = buildNeuralMemoryJudgementPrompt(input);
         if (!prompt.lines.length) return;
         const { getConfiguredCognitionResponse } = await import('../services/geminiService');
@@ -69,9 +74,10 @@ export function useNeuralMemoryProposalCapture(options: {
             timeoutMs: JUDGEMENT_TIMEOUT_MS,
           },
         );
-        const proposals = parseNeuralMemoryJudgement(output, input, {
+        const notes = await loadNeuralMemoryNotes(event.roleId);
+        const proposals = markMemoryConflicts(parseNeuralMemoryJudgement(output, input, {
           createId: createProposalId, now: Date.now(),
-        });
+        }), notes, { ledger: readMemoryLedger(event.roleId), now: Date.now() });
         pushFrontendRuntimeLog('角色记忆提议', `判断完成，提议 ${proposals.length} 条`, {
           petId: event.roleId, petName: event.roleName,
         });

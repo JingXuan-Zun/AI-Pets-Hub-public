@@ -9,7 +9,7 @@ import type { DesktopPetChatMode, PetConfig } from '../../types';
 // says so in her own words, like a reminder that comes due: bubble, voice and a chat line.
 // The chat line also reaches QQ / WeChat when the user is talking from the phone.
 
-const LINE_TIMEOUT_MS = 15_000;
+const LINE_TIMEOUT_MS = 25_000;
 /** If she is in the middle of saying something, wait for that first, at most this long. */
 const MAX_WAIT_FOR_IDLE_MS = 60_000;
 
@@ -33,14 +33,20 @@ async function composeLine(config: PetConfig, petId: string, title: string, outc
       : '用你平时的语气，一两句话告诉用户结果：结果里写了接下来要用户做什么，就照着请用户去做；否则说没做成的原因，问要不要再试。',
     '不要提到系统、工具、后台任务这些词。',
   ].join('\n');
-  try {
-    const { getPetResponseStrict } = await import('../../services/geminiService');
-    const response = await getPetResponseStrict([], prompt, personality, { ...config.settings, webSearchEnabled: false }, 'block', [], AbortSignal.timeout(LINE_TIMEOUT_MS));
-    return response.trim();
-  } catch (error) {
-    pushFrontendRuntimeLog('后台任务', '用角色口吻说结果失败，改用固定句子', { error: error instanceof Error ? error.message : String(error) });
-    return '';
+  // The model now and then answers with nothing ("没有读取到可用的回复文本", 12-01): one more try
+  // before the fixed sentence.
+  let lastError = '';
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      const { getPetResponseStrict } = await import('../../services/geminiService');
+      const response = (await getPetResponseStrict([], prompt, personality, { ...config.settings, webSearchEnabled: false }, 'block', [], AbortSignal.timeout(LINE_TIMEOUT_MS))).trim();
+      if (response) return response;
+    } catch (error) {
+      lastError = error instanceof Error ? error.message : String(error);
+    }
   }
+  pushFrontendRuntimeLog('后台任务', '用角色口吻说结果失败，改用固定句子', { error: lastError || 'empty reply' });
+  return '';
 }
 
 export async function announceBackgroundOutcome(options: {

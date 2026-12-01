@@ -53,10 +53,22 @@ export function setProactiveWaitingReason(reason: string, now = Date.now()) {
   publish({ ...snapshot, checkedAt: now, waitingReason: reason });
 }
 
+// The settings window stays loaded while hidden: it follows what the pet window writes, or its
+// count stayed at what it read when it first opened (found 2026-11-25).
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== STORAGE_KEY) return;
+    snapshot = { ...snapshot, log: readLog() };
+    listener();
+  };
+  window.addEventListener('storage', onStorage);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
 export function useProactiveSpeechSnapshot() {
-  return useSyncExternalStore(
-    (listener) => { listeners.add(listener); return () => listeners.delete(listener); },
-    () => snapshot,
-    () => snapshot,
-  );
+  return useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
 }

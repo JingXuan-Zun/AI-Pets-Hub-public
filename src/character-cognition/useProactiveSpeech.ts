@@ -14,15 +14,22 @@ import {
   buildProactiveLineInstruction,
   decideProactiveSpeech,
   spendConcern,
+  strongestConcern,
+  talkBlockedBy,
   trackPresence,
+  wakeBlockedBy,
   type ProactiveCandidate,
   type ProactiveSpeechDecision,
 } from './proactiveSpeechRules';
 import { readProactiveSpeechLog, recordProactiveSpeech, setProactiveWaitingReason } from './proactiveSpeechStore';
+import { applyWakeAnswer, buildWakeInstruction, newSelfWakeState, parseWakeAnswer, pickWaker, soonestWake, type SelfWakeState } from './selfWakeRules';
+import { readSelfWake, saveSelfWake } from './selfWakeStore';
 
-// The character speaks first when something on her mind has built up (cognition layer phase 2).
-// A heartbeat checks once a minute; the line comes from her own persona and recent private chat,
-// with the concern as the reason. No fixed lines: if the model gives nothing, she stays quiet.
+// The character speaks first (cognition layer phase 2). A heartbeat checks once a minute without
+// the model. Since 2026-11-25 she schedules herself (selfWakeRules): when her own wake time comes,
+// or a concern builds up enough to wake her early, she decides to talk, stay quiet or write in her
+// notebook, and when to wake next. Coming back after being away still gets the one hello. Lines
+// come from her own persona and recent private chat; no fixed lines.
 
 const HEARTBEAT_MS = 60_000;
 const FIRST_CHECK_DELAY_MS = 90_000;
@@ -54,7 +61,7 @@ async function readIdleMs() {
   }
 }
 
-async function composeLine(config: PetConfig, slot: DesktopPetSlot, instruction: string) {
+async function composeLine(config: PetConfig, slot: DesktopPetSlot, instruction: string, keepLines = false) {
   const history = buildScopedChatHistory(desktopPetChatStore.getState().messages, 'single', slot.id).slice(-RECENT_PRIVATE_MESSAGES);
   const { getPetResponseStrict } = await import('../services/geminiService');
   const reply = await getPetResponseStrict(
@@ -66,7 +73,7 @@ async function composeLine(config: PetConfig, slot: DesktopPetSlot, instruction:
     [],
     AbortSignal.timeout(LINE_TIMEOUT_MS),
   );
-  return reply.replace(/\s+/gu, ' ').trim();
+  return keepLines ? reply.trim() : reply.replace(/\s+/gu, ' ').trim();
 }
 
 function postLine(slot: DesktopPetSlot, text: string) {
@@ -107,6 +114,58 @@ export async function deliverProactiveLine(
   return 'spoken';
 }
 
+/** Her plan, started (staggered) when she has none or it went stale while the app was closed. */
+function wakePlanFor(roleId: string, now: number, index: number) {
+  const stored = readSelfWake(roleId);
+  if (stored && now - stored.nextWakeAt < STALE_WAKE_MS) return stored;
+  const fresh = stored
+    ? { ...stored, nextWakeAt: newSelfWakeState(roleId, now, index).nextWakeAt }
+    : newSelfWakeState(roleId, now, index);
+  saveSelfWake(fresh);
+  return fresh;
+}
+
+const STALE_WAKE_MS = 60 * 60_000;
+const WAKE_CHOICE_LABELS = { own: '写了小本子', quiet: '醒了，没说话', talk: '主动开口' } as const;
+
+/** One wake: she decides what to do and when to wake next. */
+async function wakeCharacter(config: PetConfig, slot: DesktopPetSlot, candidate: ProactiveCandidate, state: SelfWakeState, early: boolean) {
+  const now = Date.now();
+  const cognition = candidate.cognition;
+  const noTalkReason = talkBlockedBy({ justCameBack: false, lastUserMessageAt: lastUserMessageAt(), log: readProactiveSpeechLog(now), now, roleId: slot.id });
+  const best = strongestConcern(cognition, now);
+  const instruction = buildWakeInstruction({
+    earlyBecause: early ? best?.concern.text : undefined,
+    mindText: describeCognitionForReply(cognition, now),
+    notebook: state.notebook,
+    noTalkReason,
+    now,
+    ownSkipped: state.ownSkipped,
+  });
+  let raw = '';
+  try {
+    raw = await composeLine(config, slot, instruction, true);
+  } catch (error) {
+    // A failed call still uses up this wake (as quiet, an hour later), so a model
+    // that keeps failing is not asked again every minute.
+    pushFrontendRuntimeLog('主动说话', `${slot.personality.name} 醒来时生成失败`, { error: error instanceof Error ? error.message : String(error) });
+  }
+  const answer = parseWakeAnswer(raw, !noTalkReason);
+  if (answer.choice === 'talk') {
+    if (postLine(slot, answer.text)) {
+      const spokenAt = Date.now();
+      if (best && best.charge >= 15) updateCharacterCognition(slot.id, (current) => spendConcern(current, best.concern.id, spokenAt));
+      recordProactiveSpeech({ at: spokenAt, concernText: best && best.charge >= 15 ? best.concern.text : '醒来时想跟你说说话', kind: 'self-wake', name: slot.personality.name, roleId: slot.id });
+    } else {
+      answer.choice = 'quiet';
+      answer.text = '';
+    }
+  }
+  saveSelfWake(applyWakeAnswer(readSelfWake(slot.id) ?? state, answer, Date.now()));
+  if (answer.choice !== 'talk') setProactiveWaitingReason(`${slot.personality.name}${WAKE_CHOICE_LABELS[answer.choice]}，${answer.nextMinutes} 分钟后再醒`, Date.now());
+  pushFrontendRuntimeLog('主动说话', `${slot.personality.name} 醒来：${WAKE_CHOICE_LABELS[answer.choice]}`, { early, nextMinutes: answer.nextMinutes, petId: slot.id });
+}
+
 export function useProactiveSpeech({ configRef }: { configRef: MutableRefObject<PetConfig> }) {
   const presence = useRef<{ awaySince: number | null }>({ awaySince: null });
   const running = useRef(false);
@@ -129,16 +188,42 @@ export function useProactiveSpeech({ configRef }: { configRef: MutableRefObject<
           const cognition = readCharacterCognition(slot.id);
           return cognition ? [{ cognition, name: slot.personality.name, roleId: slot.id }] : [];
         });
-        const decision = decideProactiveSpeech({
-          candidates,
+        const floors = {
           chatBusy: chat.isTyping || chat.isSpeaking || chat.chatMode !== 'single',
           enabled: isEnabled(config),
           idleMs,
-          justCameBack: tracked.justCameBack,
+          quietHours: isLifeCompanionQuietHour(config.settings.lifeCompanion, new Date(now)),
+        };
+        const notNow = wakeBlockedBy(floors);
+        if (notNow) {
+          setProactiveWaitingReason(notNow, now);
+          return;
+        }
+        if (!tracked.justCameBack) {
+          const awake = slots.filter((slot) => slot.enabled).flatMap((slot, index) => {
+            const candidate = candidates.find((item) => item.roleId === slot.id);
+            if (!candidate) return [];
+            return [{ candidate, charge: strongestConcern(candidate.cognition, now)?.charge ?? 0, name: slot.personality.name, roleId: slot.id, slot, state: wakePlanFor(slot.id, now, index) }];
+          });
+          const pick = pickWaker(now, awake);
+          const waker = pick ? awake.find((item) => item.roleId === pick.roleId) : null;
+          if (!pick || !waker) {
+            const next = soonestWake(awake);
+            setProactiveWaitingReason(next ? `还没到谁醒来的时候（下一个：${next}）` : '还没有谁有自己的作息', now);
+            return;
+          }
+          if (disposed) return;
+          await wakeCharacter(config, waker.slot, waker.candidate, waker.state, pick.early);
+          return;
+        }
+        // Back after being away: the one hello, as before.
+        const decision = decideProactiveSpeech({
+          ...floors,
+          candidates,
+          justCameBack: true,
           lastUserMessageAt: lastUserMessageAt(),
           log: readProactiveSpeechLog(now),
           now,
-          quietHours: isLifeCompanionQuietHour(config.settings.lifeCompanion, new Date(now)),
         });
         if ('reason' in decision) {
           setProactiveWaitingReason(decision.reason, now);

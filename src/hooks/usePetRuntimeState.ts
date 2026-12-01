@@ -1,3 +1,4 @@
+import { ensureOfficialPluginsRecorded } from '../plugins/officialPlugins';
 import { useLiveWatch } from '../live-watch/useLiveWatch';
 import { getDesktopPetSlots } from '../multiPetRoster';
 import { useCompanionNeedSpeech } from './useCompanionNeedSpeech';
@@ -117,6 +118,8 @@ export function usePetRuntimeState() {
     lowEnergyLoggedRef,
   });
   useDesktopActivityAwareness(configRef);
+  // Official plugins (11-21): on the first start after the update, what was set up counts as installed.
+  useEffect(() => { ensureOfficialPluginsRecorded(configRef.current.settings); }, [configRef]);
   useLifeCompanionScreenWatch({
     applyConfig: applyConfigStateUpdate,
     configRef,

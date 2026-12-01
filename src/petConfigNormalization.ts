@@ -23,6 +23,7 @@ import { normalizeProductivitySettings } from './productivity/productivitySettin
 import { normalizeComfyUiSettings } from './comfyui/comfyUiSettings';
 import { normalizeQqBridgeSettings } from './qq-bridge/qqBridgeSettings';
 import { normalizeWeixinBridgeSettings } from './weixin-bridge/weixinBridgeSettings';
+import { normalizeWebLearningSettings } from './web-learning/webLearningSettings';
 import { normalizeWorkTaskSettings } from './work-tasks/workTaskSettings';
 import { normalizeDevAgentSettings } from './dev-agent/devAgentSettings';
 import {
@@ -707,6 +708,7 @@ export function normalizePetConfig(input: Partial<PetConfig> | PetConfig | null 
       comfyUiApiKey: typeof rawSettings.comfyUiApiKey === 'string' ? rawSettings.comfyUiApiKey : '',
       qqBridge: normalizeQqBridgeSettings(rawSettings.qqBridge),
       weixinBridge: normalizeWeixinBridgeSettings(rawSettings.weixinBridge),
+      webLearning: normalizeWebLearningSettings(rawSettings.webLearning),
       qqBridgeAccessToken: typeof rawSettings.qqBridgeAccessToken === 'string' ? rawSettings.qqBridgeAccessToken : '',
       geminiApiKey: normalizeTrimmedSettingString(
         rawSettings.geminiApiKey,

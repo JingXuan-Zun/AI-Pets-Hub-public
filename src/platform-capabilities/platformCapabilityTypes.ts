@@ -45,6 +45,8 @@ export interface BackgroundJob {
   run: (signal: AbortSignal) => Promise<{ images?: PresentedImage[]; ok: boolean; text: string }>;
   /** Shown while it runs and in her prompt, e.g. “画图：海边的小桃”. */
   title: string;
+  /** About how long it takes, in words she can pass on ("1～3 分钟"). */
+  expect?: string;
 }
 
 export interface PresentedImage {
@@ -71,6 +73,8 @@ export interface PlatformCapability {
    * (e.g. “开启看屏幕陪伴”). Also used as the plan step text for reads.
    */
   describe: (args: PlatformCapabilityArgs) => string;
+  /** For risk 'change': true when the change cannot be taken back (asked every time); see ConversationTool.irreversible. */
+  irreversible?: (args: PlatformCapabilityArgs) => boolean | undefined;
   /** Section the capability belongs to, e.g. “生活陪伴”. */
   group: string;
   id: string;

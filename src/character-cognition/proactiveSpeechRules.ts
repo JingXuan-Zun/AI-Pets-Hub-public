@@ -30,7 +30,7 @@ export interface ProactiveSpeechEntry {
   at: number;
   roleId: string;
   name: string;
-  kind: 'concern' | 'welcome-back';
+  kind: 'concern' | 'welcome-back' | 'self-wake';
   /** The concern she brought up (shown in the settings panel so it is clear why she spoke). */
   concernText: string;
 }
@@ -76,14 +76,19 @@ export function strongestConcern(cognition: CharacterCognition, now: number) {
   return best;
 }
 
-/** Why nobody may speak right now (the hard limits), or null when someone may. */
-function blockedBy(input: ProactiveSpeechInput) {
-  const { now, log } = input;
-  const limits = PROACTIVE_LIMITS;
+/** Why nobody may wake or speak right now (she is not even asked), or null. */
+export function wakeBlockedBy(input: Pick<ProactiveSpeechInput, 'enabled' | 'quietHours' | 'chatBusy' | 'idleMs'>) {
   if (!input.enabled) return '主动聊天关着';
   if (input.quietHours) return '现在是安静时段';
   if (input.chatBusy) return '正在聊天或说话，等一下';
-  if (input.idleMs !== null && input.idleMs >= limits.awayAfterMs) return '你不在电脑前，等你回来';
+  if (input.idleMs !== null && input.idleMs >= PROACTIVE_LIMITS.awayAfterMs) return '你不在电脑前，等你回来';
+  return null;
+}
+
+/** The user's limits on speaking first (2026-11-06), or null when she may. With roleId, also her own 1/h. */
+export function talkBlockedBy(input: Pick<ProactiveSpeechInput, 'now' | 'log' | 'lastUserMessageAt' | 'justCameBack'> & { roleId?: string }) {
+  const { now, log } = input;
+  const limits = PROACTIVE_LIMITS;
   if (!input.justCameBack && input.lastUserMessageAt !== null && now - input.lastUserMessageAt < limits.afterUserMessageMs) {
     return '你刚说过话（10 分钟内不主动打扰）';
   }
@@ -93,7 +98,12 @@ function blockedBy(input: ProactiveSpeechInput) {
   if (lastHour.length >= limits.totalPerHour) return '这一小时已经主动说了 2 次';
   const last = log.reduce((max, entry) => Math.max(max, entry.at), 0);
   if (last && now - last < limits.minGapMs) return '离上一次主动说话还不到 20 分钟';
+  if (input.roleId && lastHour.some((entry) => entry.roleId === input.roleId)) return '她这一小时已经主动说过了';
   return null;
+}
+
+function blockedBy(input: ProactiveSpeechInput) {
+  return wakeBlockedBy(input) ?? talkBlockedBy(input);
 }
 
 export function decideProactiveSpeech(input: ProactiveSpeechInput): ProactiveSpeechDecision {

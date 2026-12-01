@@ -183,7 +183,7 @@ export const LIVE_PASS = 'PASS';
 
 export function buildLookPrompt(previous: string) {
   return [
-    `这是用户正在看的视频此刻的画面。上一张画面是：${previous || '（第一张）'}`,
+    `这是正在播放的视频此刻的画面。上一张画面是：${previous || '（第一张）'}`,
     '用一两句中文写这张画面有什么（和上一张比变了什么）。说出具体是什么东西（比如货轮和吊车、飞机、沙发、人在干什么），不要只说“一个场景”。画面上的大字和字幕照抄，小字跳过。只写看得到的。',
     // 11-20 game video: five kinds of numbers on one screen; unnamed numbers made her say the score fell.
     '画面上有数字时（游戏界面、比分、计时），每个数字都要说清是哪一个：照抄它旁边的标签，没有标签就说位置和样子，比如“右上 Score 131/6,000”“左上连击 03、1664 PTS”“右上倒计时 02:41”“中间飘出来的伤害数字 10457”。只有同一个标签的数字和上一张比才说涨了还是少了；倒计时变少是时间在走，飘出来的伤害数字每张都不一样，不算涨跌。',

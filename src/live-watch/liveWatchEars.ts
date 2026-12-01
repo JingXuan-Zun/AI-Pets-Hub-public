@@ -2,6 +2,8 @@ import { isPetAudible } from '../components/chat/voiceConversationBusy';
 import { desktopPetShellRuntime } from '../desktopShellRuntime';
 import type { PetConfig } from '../types';
 import { resolveConversationSttSettings } from '../voice/conversationSttModel';
+import { openLoopbackCapture, realNowMs } from '../voice/loopbackCapture';
+import { createSampleTimeline } from '../voice/loopbackWatchRules';
 import { encodeWavBase64 } from '../voice/stt';
 import { findHeardCut, isSongLikely, isUsefulHeard, normalizeHeardLanguage, type LiveHeard } from './liveWatchRules';
 
@@ -39,42 +41,35 @@ export async function startLiveWatchEars(options: {
 }): Promise<LiveWatchEars | null> {
   const stt = await resolveConversationSttSettings(options.config().settings);
   if ('error' in stt) return null;
-  let stream: MediaStream;
-  try {
-    stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: true });
-  } catch {
-    return null;
-  }
-  stream.getVideoTracks().forEach((track) => track.stop());
-  if (!stream.getAudioTracks().length) return null;
-  const context = new AudioContext({ sampleRate: RATE });
-  const source = context.createMediaStreamSource(stream);
-  const processor = context.createScriptProcessor(4096, 1, 1);
-  const mute = context.createGain();
-  mute.gain.value = 0; // keeps the graph running without playing the sound twice
   let buffer = new Float32Array(RATE * 30);
   let length = 0;
-  processor.onaudioprocess = (event) => {
-    const input = event.inputBuffer.getChannelData(0);
-    if (length + input.length > buffer.length) {
-      const grown = new Float32Array(buffer.length * 2);
-      grown.set(buffer.subarray(0, length));
-      buffer = grown;
-    }
-    if (isPetAudible()) buffer.fill(0, length, length + input.length);
-    else buffer.set(input, length);
-    length += input.length;
-  };
-  source.connect(processor);
-  processor.connect(mute);
-  mute.connect(context.destination);
-
+  // When each block of samples arrived (real time): the buffer may have gaps (the capture
+  // reopened after a stall), so times are never worked out by counting samples back from now.
+  const timeline = createSampleTimeline(RATE);
+  const ears = await openLoopbackCapture({
+    who: '一起看（听声音）',
+    sampleRate: RATE,
+    bufferSize: 4096,
+    onSamples(input, endAt) {
+      if (length + input.length > buffer.length) {
+        const grown = new Float32Array(buffer.length * 2);
+        grown.set(buffer.subarray(0, length));
+        buffer = grown;
+      }
+      if (isPetAudible()) buffer.fill(0, length, length + input.length);
+      else buffer.set(input, length);
+      length += input.length;
+      timeline.add(length, endAt);
+    },
+  });
+  if (!ears) return null;
   let stopped = false;
   let busy = false;
   const languages: string[] = [];
   const dropUntil = (sample: number) => {
     buffer.copyWithin(0, sample, length);
     length -= sample;
+    timeline.drop(sample);
   };
   const listen = async () => {
     if (busy || stopped) return;
@@ -93,7 +88,7 @@ export async function startLiveWatchEars(options: {
       if (cut === null) return;
       const cutSample = Math.min(end, Math.round(cut * RATE));
       const piece = cutSample >= end ? heard : await recognize(buffer.slice(0, cutSample), stt.settings);
-      const endedAt = options.clock() - (length - cutSample) / RATE;
+      const endedAt = options.clock() - (realNowMs() - timeline.timeOf(cutSample, realNowMs())) / 1000;
       dropUntil(cutSample);
       if (stopped) return;
       const lang = piece.lang || heard.lang || '';
@@ -109,9 +104,7 @@ export async function startLiveWatchEars(options: {
     stop() {
       stopped = true;
       window.clearInterval(timer);
-      processor.onaudioprocess = null;
-      stream.getTracks().forEach((track) => track.stop());
-      void context.close().catch(() => undefined);
+      ears.stop();
     },
   };
 }

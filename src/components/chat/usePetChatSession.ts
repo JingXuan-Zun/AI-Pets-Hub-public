@@ -1,4 +1,6 @@
+import { useWebLearning } from '../../web-learning/useWebLearning';
 import { useIncidentConcern } from '../../incidents/useIncidentConcern';
+import { useMemoryFollowUp } from '../../neural-memory/useMemoryFollowUp';
 import { requestCharacterHandoff } from '../../character-handoff/handoffStore';
 import { useCharacterHandoff } from '../../character-handoff/useCharacterHandoff';
 import { useCharacterGrowth } from '../../character-growth/useCharacterGrowth';
@@ -124,10 +126,13 @@ export function usePetChatSession({
   const reflectCharacterGrowth = useCharacterGrowth({ configRef, onUpdateConfig });
   useProactiveSpeech({ configRef });
   useIncidentConcern({ configRef });
+  useMemoryFollowUp({ configRef });
   // After a switch the new character picks up where things were and speaks first.
   useCharacterHandoff({ configRef });
   // Voice conversation: she asks out loud before remembering; a spoken yes/no answers it.
   useVoiceMemoryAsk({ config, configRef, onUpdateConfig, publishStatusMessage });
+  // Online learning: she asks to go learn something; a yes sends her off in the background.
+  useWebLearning({ configRef, onUpdateConfig });
   useRelationshipSelfReview({ configRef, onUpdateConfig });
   const onReplyCompleted = useCallback((event: NeuralMemoryReplyCompletedEvent) => {
     captureSharedUserMemory(event);

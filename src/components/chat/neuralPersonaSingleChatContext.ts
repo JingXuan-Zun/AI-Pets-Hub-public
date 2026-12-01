@@ -1,9 +1,9 @@
 import {
   DEFAULT_NEURAL_PERSONA_CONFIG,
   DEFAULT_NEURAL_PERSONA_FEATURE_FLAGS,
-  buildNeuralContextContribution,
-  buildNeuralContextContributionWithSemantic,
   createNeuralPersonaDesktopStorage,
+  createNeuralPersonaTagIndex,
+  retrieveNeuralPersonaCandidatesWithSemantic,
   createNeuralPersonaGraphRepository,
   createReadonlyNeuralPersonaGraphStore,
   resolveNeuralPersonaMode,
@@ -18,6 +18,12 @@ import {
   type NeuralPersonaTrace,
 } from '../../character-graph/neural-persona';
 import type { DesktopPetChatMode } from '../../types';
+import { buildLivingNeuralContext, directRecalls, emptyNeuralActivity, noteNeuralRecall, recallToNote, storeWithLearnedLinks } from '../../neural-memory/neuralActivity';
+import { readNeuralActivity, saveNeuralActivity } from '../../neural-memory/neuralActivityStore';
+import { readMemoryLedger, recordMemoryRecall } from '../../neural-memory/memoryLedger';
+import { growthBasis, growthBasisVerdict } from '../../neural-memory/memoryDependencies';
+import { isGrowthNode } from '../../character-growth/growthRules';
+import { lifecycleReasons, memoryStatus, recallWeight, type MemoryStatus } from '../../neural-memory/memoryLifecycle';
 
 export type SingleChatNeuralContextResult =
   | { reason: string; status: 'classic' | 'unavailable' }
@@ -41,6 +47,10 @@ interface LoadSingleChatNeuralContextOptions {
   requestId: string;
   requestedMode?: NeuralPersonaMode;
   roleId: string;
+  /** false = plain recall, nothing remembered between turns (tests, diagnostics). */
+  activity?: boolean;
+  /** Memories a pending "rewrite" proposal contradicts (the user said otherwise, not yet approved). */
+  contestedNodeIds?: string[];
   semantic?: {
     dataPolicy: NeuralPersonaProviderDataPolicy;
     provider: NeuralPersonaSemanticRetrievalProvider;
@@ -59,23 +69,76 @@ function createContextInput(
   };
 }
 
-function buildContext(
+// The living brain (2026-12-01, neuralActivity.ts): what is still warm and the links she learned
+// take part in recall; afterwards the memories that came up get warmer and wire together.
+async function buildContext(
   options: LoadSingleChatNeuralContextOptions,
   input: NeuralPersonaContextInput,
   store: ReadonlyNeuralPersonaGraphStore,
 ) {
-  return options.semantic
-    ? buildNeuralContextContributionWithSemantic({
+  const now = input.now;
+  const state = options.activity === false ? emptyNeuralActivity() : readNeuralActivity(options.roleId);
+  // The memory lifecycle (memoryLifecycle.ts): contested and outdated memories count less.
+  const ledger = readMemoryLedger(options.roleId);
+  const contested = new Set(options.contestedNodeIds ?? []);
+  const plainStatusOf = (nodeId: string) => {
+    const node = store.getNode(nodeId);
+    return node ? memoryStatus({ contested: contested.has(nodeId), createdAt: node.createdAt, history: ledger[nodeId], now, protected: node.protected, text: node.influenceSummary }) : null;
+  };
+  // A growth also looks at the memories it grew from (memoryDependencies.ts). Asked many times per turn: cached.
+  const statusCache = new Map<string, MemoryStatus | null>();
+  const statusOf = (nodeId: string) => {
+    if (statusCache.has(nodeId)) return statusCache.get(nodeId)!;
+    const node = store.getNode(nodeId);
+    let status = plainStatusOf(nodeId);
+    if (status && node && isGrowthNode(node)) {
+      const basis = growthBasis({ alive: (id) => { const other = store.getNode(id); return Boolean(other && other.status !== 'deleted'); }, edges: store.listEdges(), growth: node, ledger, statusOf: plainStatusOf });
+      const verdict = growthBasisVerdict(basis);
+      if (verdict === 'changed' || verdict === 'weak') status = { ...status, shakyBasis: true };
+    }
+    statusCache.set(nodeId, status);
+    return status;
+  };
+  const seedWeight = (nodeId: string) => { const status = statusOf(nodeId); return status ? recallWeight(status) : 1; };
+  let built: ReturnType<typeof buildLivingNeuralContext> & { semantic?: NeuralPersonaSemanticRetrievalDiagnostic };
+  if (options.semantic) {
+    const learnedStore = storeWithLearnedLinks(store, state, now);
+    const retrieval = await retrieveNeuralPersonaCandidatesWithSemantic({
       config: DEFAULT_NEURAL_PERSONA_CONFIG,
       dataPolicy: options.semantic.dataPolicy,
       input,
       semanticProvider: options.semantic.provider,
       signal: options.semantic.signal,
-      store,
-    })
-    : Promise.resolve(buildNeuralContextContribution({
-      config: DEFAULT_NEURAL_PERSONA_CONFIG, input, store,
-    }));
+      store: learnedStore,
+      tagIndex: createNeuralPersonaTagIndex(learnedStore),
+    });
+    built = { ...buildLivingNeuralContext({ config: DEFAULT_NEURAL_PERSONA_CONFIG, input, now, seedWeight, seeds: retrieval.candidates, state, store }), semantic: retrieval.semantic };
+  } else {
+    built = buildLivingNeuralContext({ config: DEFAULT_NEURAL_PERSONA_CONFIG, input, now, seedWeight, state, store });
+  }
+  if (options.activity !== false) saveNeuralActivity(options.roleId, noteNeuralRecall(state, recallToNote(built), now, directRecalls(built)));
+  return withMemoryLifecycle(built, statusOf, options.roleId, now, options.activity !== false);
+}
+
+/**
+ * The memory lifecycle (12-01): a plan whose day is over is labelled as past (she may ask how it
+ * went, never treat it as still ahead), and memories the user brought up directly are counted.
+ */
+function withMemoryLifecycle<T extends { contribution: NeuralContextContribution }>(built: T, statusOf: (nodeId: string) => MemoryStatus | null, roleId: string, now: number, record: boolean): T {
+  const influences = built.contribution.influences.map((influence) => {
+    const status = statusOf(influence.nodeId);
+    const reasons = status ? lifecycleReasons(status) : [];
+    return reasons.length ? { ...influence, reason: [...influence.reason, ...reasons] } : influence;
+  });
+  if (record) {
+    recordMemoryRecall(
+      roleId,
+      built.contribution.influences.map((influence) => influence.nodeId),
+      built.contribution.influences.filter((influence) => influence.reason.some((reason) => /keyword|tag|semantic/u.test(reason))).map((influence) => influence.nodeId),
+      now,
+    );
+  }
+  return { ...built, contribution: { ...built.contribution, influences } };
 }
 
 export async function loadSingleChatNeuralContext(

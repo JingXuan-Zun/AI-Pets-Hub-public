@@ -1,8 +1,9 @@
-import { useEffect, useState, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { BookOpen, Settings2, X } from 'lucide-react';
 import type {
   NeuralPersonaEdgeDraft,
+  NeuralPersonaNode,
   NeuralPersonaNodeDraft,
   NeuralPersonaNodePatch,
   NeuralPersonaPersistedRecord,
@@ -13,10 +14,18 @@ import { requestNeuralMemoryTags } from '../../../neural-memory/neuralMemoryTagS
 import type { PetConfig } from '../../../types';
 import { useStandaloneWindowDrag } from '../../../standaloneWindowDrag';
 import { useStandaloneWindowFrame } from '../../../standaloneWindowFrame';
-import { NeuralMemoryGraphView } from './NeuralMemoryGraphView';
+import { BrainMemoryView } from './BrainMemoryView';
 import { NeuralMemoryNoteEditor, type MemoryCommandResult } from './NeuralMemoryNoteEditor';
 import { NeuralMemoryNoteList } from './NeuralMemoryNoteList';
 import { groupMemoryNotes, memoryNotes } from './neuralMemoryNotes';
+import { memoryTopicOf, ungroupedMemories } from '../../../neural-memory/memoryTopics';
+import { deleteMemories, tidyMemoryTopics } from '../../../neural-memory/memoryTopicStore';
+import { recordMemoryEvent, useMemoryLedger } from '../../../neural-memory/memoryLedger';
+import { memoryCheckup } from '../../../neural-memory/memoryCheckup';
+import { MemoryCheckupPanel } from './MemoryCheckupPanel';
+import { clamp, LIST_WIDTH, PANE_MIN, useWorkspaceLayout, WorkspaceDivider } from './workspaceLayout';
+import { growthBasis, growthBasisVerdict } from '../../../neural-memory/memoryDependencies';
+import { memoryStatus } from '../../../neural-memory/memoryLifecycle';
 import { PersonaNodeAvatar, PersonaNodeEditor } from './PersonaNodeEditor';
 import { growthDiary, personaNodeId, withPersonaNode } from './personaNode';
 import { memoryHasTag, type MemoryTagFilter } from './neuralMemoryTags';
@@ -85,7 +94,20 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
   const personaId = personaNodeId(props.record.roleId);
   const [selectedId, setSelectedId] = useState<string>();
   const [showTools, setShowTools] = useState(false);
+  const [showCheckup, setShowCheckup] = useState(false);
+  const { layout, update: updateLayout } = useWorkspaceLayout();
+  const panesRef = useRef<HTMLDivElement>(null);
+  const panesWidth = () => panesRef.current?.clientWidth ?? window.innerWidth;
+  // The pane right after the list has the chosen width; the other takes the rest.
+  const paneStyle = (order: number) => (order === 2 && layout.firstWidth !== null
+    ? { flex: `0 0 ${layout.firstWidth}px`, order }
+    : { flex: '1 1 0', minWidth: PANE_MIN, order });
+  const firstPaneWidth = () => (panesRef.current?.querySelector<HTMLElement>(layout.viewFirst ? '[data-workspace-view]' : '[data-workspace-editor]')?.offsetWidth ?? PANE_MIN);
   const [activating, setActivating] = useState(false);
+  // The memory lifecycle (12-01): each memory's history, and plans whose day is over.
+  const ledger = useMemoryLedger(props.record.roleId);
+  const [tidying, setTidying] = useState('');
+  const [tidyNote, setTidyNote] = useState('');
   const [tagFilter, setTagFilter] = useState<MemoryTagFilter | null>(null);
   // The workspace covers the settings title bar, so its own header moves the window instead.
   const inOwnWindow = new URLSearchParams(window.location.search).get('panel') === 'settings';
@@ -97,7 +119,8 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
   useEffect(() => {
     if (!selected && !personaSelected) setSelectedId(groupMemoryNotes(notes, '')[0]?.notes[0]?.nodeId ?? personaId);
   }, [selected, personaSelected, notes.length]);
-  const graphProps = { personaAvatarUrl: props.personaAvatarUrl, personaName: props.roleName, roleId: props.record.roleId };
+  // 11-25: the 3D brain replaces the 2D graph (her persona prompt is engraved on its core).
+  const graphProps = { personaName: props.roleName, personaPrompt: props.personaPrompt, roleId: props.record.roleId };
 
   if (!props.open) {
     return (
@@ -107,7 +130,7 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
           <div className="absolute left-3 top-3 z-10">
             <WorkspaceSummary onOpen={props.onOpen} record={props.record} roleName={props.roleName} />
           </div>
-          <NeuralMemoryGraphView
+          <BrainMemoryView
             {...graphProps}
             graph={viewGraph}
             onSelect={(nodeId) => { setSelectedId(nodeId); props.onOpen(); }}
@@ -120,6 +143,48 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
 
   // Memories approved before 11-20 were staged: one click makes them all part of her chats.
   const staged = notes.filter(isNeuralMemoryStagedNode);
+  // Topics (2026-11-26): the list groups by them; the button sorts the ungrouped ones once.
+  const topicOf = (node: NeuralPersonaNode) => memoryTopicOf(graph, node);
+  const statusOf = (node: NeuralPersonaNode) => memoryStatus({ createdAt: node.createdAt, history: ledger[node.nodeId], now: Date.now(), protected: node.protected, text: node.influenceSummary });
+  const fadedDays = (node: NeuralPersonaNode) => statusOf(node).fadedDays ?? 0;
+  const pastPlanDay = (node: NeuralPersonaNode) => statusOf(node).pastPlanDay ?? '';
+  const oldUpdateSince = (node: NeuralPersonaNode) => statusOf(node).oldUpdateSince ?? '';
+  const aliveIds = new Set(graph.nodes.filter((item) => item.status !== 'deleted').map((item) => item.nodeId));
+  const basisOf = (node: NeuralPersonaNode) => {
+    const basis = growthBasis({ alive: (id) => aliveIds.has(id), edges: graph.edges, growth: node, ledger, statusOf: (id) => { const memory = graph.nodes.find((item) => item.nodeId === id); return memory ? statusOf(memory) : null; } });
+    return { changedFrom: basis.changed.map((item) => item.from), verdict: growthBasisVerdict(basis) };
+  };
+  // 记忆体检 (12-01, lifecycle step 6): everything the rules flagged, waiting on the user.
+  const growthIds = new Set(growthDiary(graph).map((entry) => entry.nodeId));
+  const checkupItems = memoryCheckup([
+    ...notes.filter((note) => !growthIds.has(note.nodeId)).map((note) => ({ nodeId: note.nodeId, status: statusOf(note), text: note.influenceSummary })),
+    ...graph.nodes.filter((node) => growthIds.has(node.nodeId)).map((node) => ({ growth: basisOf(node), nodeId: node.nodeId, status: null, text: node.influenceSummary })),
+  ]);
+  const deleteMany = async (nodeIds: string[]) => {
+    const result = await deleteMemories(props.record.roleId, nodeIds);
+    setTidyNote(result.ok ? `删掉了 ${result.deleted} 条` : `删除没完成（${result.reason}）`);
+    if (selectedId && nodeIds.includes(selectedId)) setSelectedId(undefined);
+    await props.onRefresh();
+  };
+  const ungroupedCount = ungroupedMemories(graph).length;
+  const tidyTopics = async () => {
+    setTidyNote('');
+    setTidying('整理中…');
+    try {
+      const result = await tidyMemoryTopics({
+        onProgress: (done, total) => setTidying(`整理中 ${done}/${total}…`),
+        roleId: props.record.roleId,
+        roleName: props.roleName,
+        settings: props.settings,
+      });
+      setTidyNote(result.ok ? `分好了 ${result.placed} 条` : `整理没完成（${result.reason}），已分好的 ${result.placed} 条保留`);
+    } catch (error) {
+      setTidyNote(`整理失败：${error instanceof Error ? error.message : String(error)}`);
+    } finally {
+      setTidying('');
+      await props.onRefresh();
+    }
+  };
   const activateStaged = async () => {
     setActivating(true);
     try {
@@ -163,6 +228,17 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
         <span className="font-medium">记忆</span>
         <span className="text-muted-foreground">· {props.roleName || '当前角色'} · {notes.length} 条</span>
         <div className="ml-auto flex items-center gap-1">
+          {ungroupedCount ? (
+            <button type="button" disabled={Boolean(tidying)} onClick={() => void tidyTopics()} title="让她把还没分组的记忆按主题整理好（调用一次模型）" className="mr-1 rounded border border-border px-2 py-1 text-2xs hover:bg-black/5 disabled:opacity-50">
+              {tidying || `整理分组（${ungroupedCount} 条未分组）`}
+            </button>
+          ) : null}
+          {tidyNote ? <span className="mr-1 text-2xs text-muted-foreground">{tidyNote}</span> : null}
+          {checkupItems.length || showCheckup ? (
+            <button type="button" data-memory-checkup-button onClick={() => setShowCheckup(!showCheckup)} title="可能已经不对的记忆：过了日子的安排、可能变了的近况、淡了的记忆、依据变了的成长" className={`mr-1 rounded border px-2 py-1 text-2xs ${showCheckup ? 'border-primary bg-primary/10 text-primary' : 'border-amber-300 text-amber-800 hover:bg-amber-50'}`}>
+              {showCheckup ? '关闭体检' : `体检（${checkupItems.length}）`}
+            </button>
+          ) : null}
           {staged.length ? (
             <button type="button" disabled={activating} onClick={() => void activateStaged()} title="以前认可的记忆是暂存的，点一下全部参与聊天" className="mr-1 rounded bg-primary px-2 py-1 text-2xs font-semibold text-primary-foreground disabled:opacity-50">
               {activating ? '生效中…' : `全部生效（${staged.length} 条）`}
@@ -172,8 +248,9 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
           <button type="button" title="退出（Esc）" aria-label="退出" onClick={props.onClose} className={ICON_BUTTON}><X className="h-4 w-4" /></button>
         </div>
       </header>
-      <div className="relative grid min-h-0 flex-1 grid-cols-[260px_minmax(420px,1fr)_minmax(360px,0.9fr)] grid-rows-[minmax(0,1fr)]">
-        <div className="flex h-full min-h-0 flex-col border-r border-border/70 bg-secondary/40">
+      {/* Layout (12-01): dividers drag, ⇄ swaps the editor and the 3D view; CSS order, so the view is never rebuilt. */}
+      <div ref={panesRef} data-workspace-panes className="relative flex min-h-0 flex-1">
+        <div className="flex h-full min-h-0 shrink-0 flex-col bg-secondary/40" style={{ order: 0, width: layout.listWidth }}>
           <button
             type="button"
             data-persona-node-row
@@ -194,17 +271,38 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
                 if (result.status === 'ok' && nodeId === selectedId) setSelectedId(undefined);
               });
             }}
-            onSelect={setSelectedId}
+            onSelect={(nodeId) => { setShowCheckup(false); setSelectedId(nodeId); }}
             selectedNodeId={selected?.nodeId}
+            onDeleteMany={deleteMany}
             tagFilter={tagFilter}
+            fadedOf={fadedDays}
+            oldOf={oldUpdateSince}
+            pastOf={pastPlanDay}
+            topicOf={topicOf}
           />
           </div>
         </div>
-        <main className="custom-scrollbar min-h-0 overflow-y-auto">
-          {personaSelected ? (
+        <div style={{ order: 1 }} className="flex">
+          <WorkspaceDivider
+            label="记忆列表的宽度"
+            onReset={() => updateLayout({ listWidth: LIST_WIDTH.default })}
+            onResize={(width) => updateLayout({ listWidth: clamp(width, LIST_WIDTH.min, Math.min(LIST_WIDTH.max, panesWidth() - 2 * PANE_MIN)) })}
+            startWidth={() => layout.listWidth}
+          />
+        </div>
+        <main data-workspace-editor className="custom-scrollbar min-h-0 min-w-0 overflow-y-auto" style={paneStyle(layout.viewFirst ? 4 : 2)}>
+          {showCheckup ? (
+            <MemoryCheckupPanel
+              items={checkupItems}
+              onDelete={deleteMany}
+              onMakePermanent={(nodeId) => props.onUpdateNode(nodeId, { protected: true })}
+              onOpen={(nodeId) => { setShowCheckup(false); setSelectedId(growthIds.has(nodeId) && !notes.some((note) => note.nodeId === nodeId) ? personaId : nodeId); }}
+              onStillRight={(nodeId) => recordMemoryEvent(props.record.roleId, nodeId, { at: Date.now(), kind: 'checked' })}
+            />
+          ) : personaSelected ? (
             <PersonaNodeEditor
               avatarUrl={props.personaAvatarUrl}
-              growth={growthDiary(graph)}
+              growth={growthDiary(graph, basisOf)}
               name={props.roleName}
               onOpenNode={setSelectedId}
               onReflect={props.onReflectGrowth}
@@ -215,7 +313,11 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
             <NeuralMemoryNoteEditor
               activeTagFilterId={tagFilter?.id}
               graph={graph}
+              history={ledger[selected.nodeId]}
               node={selected}
+              fadedDays={fadedDays(selected)}
+              oldUpdateSince={oldUpdateSince(selected)}
+              pastPlanDay={pastPlanDay(selected)}
               onCreateEdge={props.onCreateEdge}
               onDelete={async () => {
                 const result = await props.onDeleteNode(selected.nodeId, false);
@@ -233,8 +335,18 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">选择左边的一条记忆，或者新建一条</div>
           )}
         </main>
-        <section className="relative min-h-0 border-l border-border/70 bg-secondary/40 text-foreground/70">
-          <NeuralMemoryGraphView
+        <div style={{ order: 3 }} className="flex">
+          <WorkspaceDivider
+            label={layout.viewFirst ? '视图和编辑区的分界' : '编辑区和视图的分界'}
+            onReset={() => updateLayout({ firstWidth: null })}
+            onResize={(width) => updateLayout({ firstWidth: clamp(width, PANE_MIN, panesWidth() - layout.listWidth - PANE_MIN) })}
+            onSwap={() => updateLayout({ firstWidth: null, viewFirst: !layout.viewFirst })}
+            startWidth={() => firstPaneWidth()}
+            swapTitle={layout.viewFirst ? '把视图换回右边' : '把视图换到中间'}
+          />
+        </div>
+        <section data-workspace-view className="relative min-h-0 min-w-0 bg-secondary/40 text-foreground/70" style={paneStyle(layout.viewFirst ? 2 : 4)}>
+          <BrainMemoryView
             {...graphProps}
             graph={viewGraph}
             highlightNodeIds={tagFilter ? new Set(notes.filter((note) => memoryHasTag(note, tagFilter.id)).map((note) => note.nodeId)) : undefined}

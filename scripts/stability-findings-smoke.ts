@@ -5,7 +5,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { classifyLoopActionRisk } from '../src/agent/loop/loopApproval';
-import { FAILED_RESULT, SIGN_IN_TITLE, SIGN_IN_WALL } from '../src/agent/conversation/desktopDeadEnds';
+import { SIGN_IN_TITLE, SIGN_IN_WALL } from '../src/agent/conversation/desktopDeadEnds';
+// The desktop failure words joined the one fallback list (audit 12-01, item 5).
+import { FAILED_OUTPUT as FAILED_RESULT } from '../src/agent/conversation/conversationTools';
 import { HER_BROWSER_REQUEST } from '../src/agent/conversation/conversationRequestHints';
 
 // "用你的浏览器查" sends web_search back to her own browser (2026-11-06).
@@ -58,7 +60,8 @@ const fakeSpawn = (command: string, args: string[]) => { spawned.push([command, 
   await assert.rejects(service.openFile(shell, script, undefined, fakeSpawn), /程序或脚本/u);
   await assert.rejects(service.openFile(shell, dir, undefined, fakeSpawn), /文件夹/u);
   await assert.rejects(service.openFile(shell, 'relative.txt', undefined, fakeSpawn), /绝对路径/u);
-  await assert.rejects(service.openFile(shell, doc, 'excel', fakeSpawn), /默认程序或记事本/u);
+  // Any program is looked up now; with no program list (this test) Excel is not found, and it says so.
+  await assert.rejects(service.openFile(shell, doc, 'excel', fakeSpawn), /没找到能打开文件的程序「excel」/u);
   assert.deepEqual(opened, [doc]);
   fs.rmSync(dir, { force: true, recursive: true });
   console.log('stability findings smoke ok: 35 checks');

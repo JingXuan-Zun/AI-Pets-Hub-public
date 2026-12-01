@@ -1,3 +1,5 @@
+import { SettingsOfficialPlugins } from './SettingsOfficialPlugins';
+import { setOfficialPluginInstalled, useOfficialPluginsVersion, withOfficialPluginOff } from '../../plugins/officialPlugins';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ensureHerBrowser } from '../../plugins/herBrowser';
 import { ArrowLeft, ChevronRight, ExternalLink, FolderOpen, Github, Package, Trash2, Upload } from 'lucide-react';
@@ -5,6 +7,7 @@ import { readAgentSkillImportFile } from '../../agent/agentSkillArchiveImport';
 import { installAgentImportedSkills } from '../../agent/agentSkillImportInstallation';
 import { getDesktopPetSlot } from '../../multiPetRoster';
 import { listInstalledPlugins, uninstallSkillPlugin } from '../../plugins/pluginCatalog';
+import { SettingsApiPluginKeys } from './SettingsApiPluginKeys';
 import { installPluginFromFolder, installPluginFromGitHub, uninstallPluginPackage, updateMcpServers } from '../../plugins/pluginPackages';
 import { publishPluginPackage } from '../../plugins/pluginMarketApi';
 import { SettingsPluginMarketBrowser } from './SettingsPluginMarketBrowser';
@@ -28,6 +31,8 @@ interface SettingsPluginMarketplaceTabProps {
   installedOnly?: boolean;
   /** Opens this plugin's own page (a link to an old page such as “QQ 连接” lands here). */
   focusedPlugin?: { id: string; nonce: number } | null;
+  /** Saves a config change (uninstalling an official plugin also switches the feature off). */
+  onCommitConfig?: (updater: (config: PetConfig) => PetConfig) => unknown;
 }
 
 interface PluginViewProps {
@@ -107,8 +112,10 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /** One plugin's own page: what it does, what it needs, and its settings in place. */
-function PluginDetail({ onBack, onOpenPage, renderSettings, settings, ...props }: PluginViewProps & {
+function PluginDetail({ onBack, onOpenPage, onUninstallOfficial, renderSettings, settings, ...props }: PluginViewProps & {
   onBack: () => void;
+  /** An installed official plugin: 卸载 switches it off and hides it again. */
+  onUninstallOfficial?: () => void;
   onOpenPage: (pageId: SettingsControlCenterPageId) => void;
   renderSettings?: (pageId: SettingsControlCenterPageId) => ReactNode;
   settings?: PetConfig['settings'];
@@ -124,7 +131,7 @@ function PluginDetail({ onBack, onOpenPage, renderSettings, settings, ...props }
   const uninstall = async () => {
     if (!window.confirm(`卸载「${plugin.name}」？所有角色都会不能再用它。`)) return;
     if (plugin.packageId) {
-      const result = await uninstallPluginPackage({ id: plugin.packageId, kind: plugin.kind === 'mcp' ? 'mcp' : 'skill' });
+      const result = await uninstallPluginPackage({ id: plugin.packageId, kind: plugin.kind === 'mcp' || plugin.kind === 'api' ? plugin.kind : 'skill' });
       if (!result.ok) { onChanged(`卸载失败：${result.error ?? ''}`); return; }
     } else if (plugin.kind === 'mcp') {
       const serverId = plugin.id.replace(/^mcp:/u, '');
@@ -153,6 +160,11 @@ function PluginDetail({ onBack, onOpenPage, renderSettings, settings, ...props }
         <p className="mt-2 text-xs leading-5 text-muted-foreground">{plugin.description}</p>
         {plugin.status.note ? <p className="mt-1 text-2xs leading-5 text-amber-700">{plugin.status.note}</p> : null}
         <div className="mt-3"><Permissions plugin={plugin} /></div>
+        {plugin.basedOn ? (
+          <p className="mt-2 text-2xs text-muted-foreground" data-based-on="">
+            照着 {plugin.basedOn.url ? <a href={plugin.basedOn.url} target="_blank" rel="noreferrer" className="font-semibold text-primary hover:underline">{plugin.basedOn.name}</a> : plugin.basedOn.name} 做的{plugin.basedOn.license ? `（原插件许可证：${plugin.basedOn.license}）` : ''}
+          </p>
+        ) : null}
       </section>
 
       {plugin.useWhen || plugin.examples?.length ? (
@@ -193,10 +205,11 @@ function PluginDetail({ onBack, onOpenPage, renderSettings, settings, ...props }
         </Section>
       ) : null}
 
+      {plugin.kind === 'api' && plugin.packageId ? <SettingsApiPluginKeys packageId={plugin.packageId} onChanged={onChanged} /> : null}
       {plugin.packageId ? <SettingsPluginPackageSettings packageId={plugin.packageId} onChanged={onChanged} /> : null}
 
       {plugin.readme ? (
-        <Section title="技能说明（SKILL.md）">
+        <Section title={plugin.kind === 'api' ? '接口和工具' : '技能说明（SKILL.md）'}>
           <pre className="max-h-80 overflow-auto whitespace-pre-wrap rounded-md bg-muted/30 p-3 font-sans text-2xs leading-5">{plugin.readme}</pre>
         </Section>
       ) : null}
@@ -222,6 +235,11 @@ function PluginDetail({ onBack, onOpenPage, renderSettings, settings, ...props }
           <Trash2 className="h-3.5 w-3.5" />卸载这个插件
         </button>
       ) : null}
+      {onUninstallOfficial ? (
+        <button type="button" onClick={onUninstallOfficial} className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs text-muted-foreground hover:text-red-700" data-official-uninstall="">
+          <Trash2 className="h-3.5 w-3.5" />卸载这个插件
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -231,7 +249,8 @@ function PluginDetail({ onBack, onOpenPage, renderSettings, settings, ...props }
  * servers) in one list, each turned on per character; clicking one opens its own page with its
  * settings. The online market comes later.
  */
-export function SettingsPluginMarketplaceTab({ config, currentPetId, focusedPlugin = null, installedOnly = false, onOpenPage = openSettingsPage, renderSettings }: SettingsPluginMarketplaceTabProps) {
+export function SettingsPluginMarketplaceTab({ config, currentPetId, focusedPlugin = null, installedOnly = false, onCommitConfig, onOpenPage = openSettingsPage, renderSettings }: SettingsPluginMarketplaceTabProps) {
+  const officialVersion = useOfficialPluginsVersion();
   const [plugins, setPlugins] = useState<PluginManifest[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState('');
@@ -248,7 +267,7 @@ export function SettingsPluginMarketplaceTab({ config, currentPetId, focusedPlug
     let active = true;
     void listInstalledPlugins(settings).then((list) => { if (active) setPlugins(list); });
     return () => { active = false; };
-  }, [settings, version]);
+  }, [settings, version, officialVersion]);
 
   useEffect(() => {
     if (focusedPlugin) setSelectedId(focusedPlugin.id);
@@ -295,10 +314,26 @@ export function SettingsPluginMarketplaceTab({ config, currentPetId, focusedPlug
     } finally { setImporting(false); }
   };
 
+  const installedPlugins = plugins.filter((plugin) => !plugin.official || plugin.official.installed);
+  const officialToInstall = plugins.filter((plugin) => plugin.official && !plugin.official.installed);
+  const installOfficial = (plugin: PluginManifest) => {
+    setOfficialPluginInstalled(plugin.id, true);
+    changed(`已安装「${plugin.name}」，下面按步骤设置。`);
+    setSelectedId(plugin.id);
+  };
+  const uninstallOfficial = (plugin: PluginManifest) => {
+    if (!window.confirm(`卸载「${plugin.name}」？它会被关掉，所有角色都不能再用；以后想用可以在这里重新安装（设置会保留）。`)) return;
+    setOfficialPluginInstalled(plugin.id, false);
+    onCommitConfig?.((current) => withOfficialPluginOff(current, plugin.id));
+    changed(`已卸载「${plugin.name}」。`);
+    setSelectedId(null);
+  };
+
   const selected = plugins.find((plugin) => plugin.id === selectedId);
   if (selected) {
     return (
       <PluginDetail
+        onUninstallOfficial={selected.official?.installed && onCommitConfig ? () => uninstallOfficial(selected) : undefined}
         plugin={selected}
         petId={currentPetId}
         petName={petName}
@@ -362,11 +397,13 @@ export function SettingsPluginMarketplaceTab({ config, currentPetId, focusedPlug
         <p className="py-8 text-center text-xs text-muted-foreground">正在读取设置…</p>
       ) : (
         <div className={installedOnly ? 'grid gap-3' : 'grid gap-3 lg:grid-cols-2'}>
-          {plugins.map((plugin) => (
+          {installedPlugins.map((plugin) => (
             <PluginCard key={plugin.id} plugin={plugin} petId={currentPetId} petName={petName} onChanged={changed} onOpen={() => setSelectedId(plugin.id)} />
           ))}
         </div>
       )}
+
+      <SettingsOfficialPlugins plugins={officialToInstall} onInstall={installOfficial} />
 
       {installedOnly ? null : <SettingsPluginMarketBrowser currentPetId={currentPetId} petName={petName} onInstalled={changed} />}
     </div>

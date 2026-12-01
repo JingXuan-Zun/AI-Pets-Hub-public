@@ -61,7 +61,7 @@ export const conversationFileTool: ConversationTool = {
       description: [
         '直接操作电脑上的文件和文件夹（比在资源管理器里点鼠标快且准）：',
         'places 列出常用位置（桌面、下载、文档、各个盘、桌宠程序文件夹、语音包和语音识别模型的文件夹），不需要 path；',
-        'open 在资源管理器里打开文件夹（文件则打开所在文件夹并选中它），只在用户想看里面的内容或位置时用；open_file 用默认程序打开一个文件（app 写“记事本”就用记事本打开），要打开文档、表格、图片时用它，不要用 run_command；把桌面上的东西挪到别的屏幕要用 move_desktop_icon，不要用 open；',
+        'open 在资源管理器里打开文件夹（文件则打开所在文件夹并选中它），只在用户想看里面的内容或位置时用；open_file 用默认程序打开一个文件（app 写程序名就用那个程序打开：记事本、WPS、VS Code、Photoshop……电脑上装了的都行），要打开文档、表格、图片时用它，不要用 run_command；把桌面上的东西挪到别的屏幕要用 move_desktop_icon，不要用 open；',
         'list 列出文件夹内容；search 在文件夹里按名字找（会找子文件夹）；read 读文本文件；',
         'rename 重命名（new_name 只写新名字）；move / copy 到 to 文件夹；create_folder 新建文件夹（path 是新文件夹的完整路径）；trash 移到回收站；',
         'write 写文本文件（path 是文件完整路径，text 是内容；mode 默认 create 只新建，已有文件时用 append 追加到末尾，或 overwrite 覆盖）。新建、写文本文件用 write，不要用 run_command。',
@@ -72,7 +72,7 @@ export const conversationFileTool: ConversationTool = {
       parameters: {
         properties: {
           action: { enum: ['places', 'list', 'search', 'read', 'open', 'open_file', 'rename', 'move', 'copy', 'create_folder', 'trash', 'write'], type: 'string' },
-          app: { description: 'open_file 用什么打开（可选）：不写用默认程序，写“记事本”用记事本', type: 'string' },
+          app: { description: 'open_file 用什么程序打开（可选）：不写用默认程序；写程序名（中文或英文都行，例如 记事本、WPS、VS Code）', type: 'string' },
           mode: { description: 'write 的方式：create 新建（默认，已有同名文件会失败）、append 追加、overwrite 覆盖', enum: ['create', 'append', 'overwrite'], type: 'string' },
           new_name: { description: 'rename 的新名字（含扩展名），例如 “报告.docx”', type: 'string' },
           path: { description: '文件或文件夹的完整路径；search 时是在哪个文件夹里找；places 不需要', type: 'string' },
@@ -109,7 +109,8 @@ export const conversationFileTool: ConversationTool = {
       if (!knownFolders?.openFile) return '失败：现在不能打开文件。';
       const result = await knownFolders.openFile(path, str(args, 'app') || undefined);
       if (!result?.ok) return `失败：${result?.error ?? '打不开'}`;
-      return `已用${result.app === 'notepad' ? '记事本' : '默认程序'}打开：${result.path ?? path}。窗口出现后可以用 list_windows / read_window 继续操作。`;
+      const used = result.app === 'notepad' ? '记事本' : result.app === 'default' || !result.app ? '默认程序' : result.app;
+      return `已用${used}打开：${result.path ?? path}。窗口出现后可以用 list_windows / read_window 继续操作。`;
     }
     if (action === 'list') {
       const result = await call<FileResult>(desktopPetShellRuntime.listDirectory({ limit: LIST_LIMIT, path }));

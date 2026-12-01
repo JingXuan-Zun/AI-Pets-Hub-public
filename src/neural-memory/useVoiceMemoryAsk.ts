@@ -9,7 +9,7 @@ import { getDesktopPetSlot } from '../multiPetRoster';
 import type { PetConfig, PetConfigUpdateHandler } from '../types';
 import { voiceMicStatusStore } from '../voice/voiceMicStatus';
 import { approveNeuralMemoryProposal } from './neuralMemoryProposalApproval';
-import { listNeuralMemoryProposals, removeNeuralMemoryProposal } from './neuralMemoryProposalConfig';
+import { declineNeuralMemoryProposal, listNeuralMemoryProposals } from './neuralMemoryProposalConfig';
 import type { NeuralMemoryProposal } from './neuralMemoryProposalTypes';
 import {
   buildMemoryAskInstruction,
@@ -83,7 +83,7 @@ export function useVoiceMemoryAsk(options: {
     setPendingMemoryAsk(null);
     if (!answer) return false;
     const next = answer === 'deny'
-      ? { config: removeNeuralMemoryProposal(configRef.current, proposal.id), message: '好，这条不记了。' }
+      ? { config: declineNeuralMemoryProposal(configRef.current, proposal), message: '好，这条不记了。' }
       : await approveNeuralMemoryProposal(configRef.current, proposal, proposal.content);
     if (next.config) {
       configRef.current = next.config;

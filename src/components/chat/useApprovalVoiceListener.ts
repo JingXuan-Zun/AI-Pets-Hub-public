@@ -48,7 +48,7 @@ export function useApprovalVoiceListener({ config, conversationActive }: { confi
         const transcript = await transcribeLocalVoice(audioBase64, sttSettings);
         const decision = await resolvePendingApprovalBySpeech(transcript, judgeApprovalAnswerWithModel(settingsRef.current));
         // Local diagnostics: what was heard and whether it answered the question.
-        pushFrontendRuntimeLog('voice', 'approval answer heard', { decision, heard: transcript.slice(0, 40), listener: 'approval' });
+        pushFrontendRuntimeLog('voice', 'approval answer heard', { decision, heardLength: transcript.length, listener: 'approval' });
       } catch (error) {
         pushFrontendRuntimeError('voice', 'approval answer recognition failed', error);
       }

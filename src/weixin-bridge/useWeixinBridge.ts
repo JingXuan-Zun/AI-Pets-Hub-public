@@ -1,8 +1,12 @@
+import { phoneRelayReason, readAway, registerPhoneSender } from '../web-learning/phoneShare';
+import { listBackgroundTasks } from '../agent/background/backgroundTasks';
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { desktopPetChatStore } from '../chatStore';
 import type { DesktopPetChatSendOptions } from '../chatState';
 import { createChatImageAttachmentsFromFiles, MAX_CHAT_IMAGE_ATTACHMENTS } from '../components/chat/chatImageAttachmentUtils';
 import { latestPendingAgentLoopApprovalId } from '../components/chat/runController/agentLoopApprovalRegistry';
+import { findPendingApproval, replyWhileApprovalWaits } from '../components/chat/approvalExplain';
+import { composeApprovalAck, composeApprovalQuestion } from '../components/chat/approvalLines';
 import { judgeApprovalAnswerWithModel, resolvePendingApprovalBySpeech } from '../components/chat/voiceApproval';
 import { pushFrontendRuntimeError, pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
 import { collectQqRelayOutgoing, createQqRelayState, formatQqReplyText, type QqRelayState } from '../qq-bridge/qqBridgeRelay';
@@ -27,8 +31,10 @@ import { normalizeWeixinBridgeSettings, type WeixinInboundMessage } from './weix
 type SendMessage = (textOverride?: string, options?: DesktopPetChatSendOptions) => Promise<void>;
 
 // After this long without a message from the owner's phone, replies stop going to WeChat.
-const RELAY_WINDOW_MS = 10 * 60 * 1000;
 const RELAY_POLL_MS = 1000;
+const AWAY_CHECK_MS = 15_000;
+/** A background job or a waiting confirmation: something started from the phone may still be going. */
+const workOngoing = () => listBackgroundTasks().length > 0 || Boolean(latestPendingAgentLoopApprovalId());
 // Voice goes as a video, which may be longer than a QQ voice message: about two minutes.
 const MAX_VOICE_CHARS = 600;
 
@@ -113,10 +119,17 @@ export function useWeixinBridge({ config, configRef, sendMessage }: {
       lastOwnerMessageAt = Date.now();
       if (latestPendingAgentLoopApprovalId() && message.text) {
         // Typed on the phone, so never her own voice: answered even while she is still asking out loud.
+        const asked = findPendingApproval()?.title ?? '';
         const decision = await resolvePendingApprovalBySpeech(message.text, judgeApprovalAnswerWithModel(configRef.current.settings), () => false);
-        reply(message.accountId, decision === 'deny' ? '好，这一步不做了。'
-          : decision === 'approve-day' ? '好，今天的操作都不再问你了（发送、删除、付款这类还会问）。'
-            : decision ? '好，这就去做。' : '还在等你确认上一步：回复“好”“今天都好”或“不要”就可以。');
+        if (!decision) {
+          // Not a yes/no: she answers it (explains the card, or anything else) and the card keeps waiting.
+          const attachments = message.images.length ? await dataUrlsToAttachments(message.images) : [];
+          const answered = await replyWhileApprovalWaits(configRef.current, message.text, attachments);
+          reply(message.accountId, answered ?? '还在等你确认上一步：回复“好”“今天都好”或“不要”就可以。');
+          return;
+        }
+        // In her own words (approvalLines.ts), the fixed sentence only as a fallback.
+        reply(message.accountId, formatQqReplyText(await composeApprovalAck(configRef.current, desktopPetChatStore.getState().activePetId, decision, asked)));
         return;
       }
       relay = relay ?? createQqRelayState(Date.now());
@@ -157,14 +170,29 @@ export function useWeixinBridge({ config, configRef, sendMessage }: {
 
     // The owner's conversation: replies posted in the chat window go back to the owner's WeChat.
     const flush = () => {
-      if (!relay) return;
-      if (Date.now() - lastOwnerMessageAt > RELAY_WINDOW_MS) {
+      // After a phone message, while something started there is still going, or while the user is
+      // away from the computer (phoneShare.ts phoneRelayReason): her chat goes to the phone.
+      const reason = phoneRelayReason({ away: awayState.away, channel: 'weixin', lastPhoneMessageAt: lastOwnerMessageAt, now: Date.now(), workOngoing: workOngoing() });
+      if (!reason) {
         relay = null;
         return;
       }
+      relay = relay ?? createQqRelayState(reason === 'away' ? awayState.since : Date.now());
       const { isTyping, messages } = desktopPetChatStore.getState();
       const accountId = ownerAccountId;
       collectQqRelayOutgoing(messages, relay, isTyping).forEach((item) => {
+        if (item.approval) {
+          // The confirmation question in her own words (approvalLines.ts), read out in her voice too
+          // (unless voice is off) so someone who does not read knows what to answer.
+          const approval = item.approval;
+          const petId = desktopPetChatStore.getState().activePetId;
+          void composeApprovalQuestion(configRef.current, petId, approval).then((line) => {
+            const visible = formatQqReplyText(line);
+            reply(accountId, visible);
+            if (voiceMode() !== 'off') voiceQueue = voiceQueue.then(() => sendVoice(accountId, petId, visible));
+          });
+          return;
+        }
         if (item.text) reply(accountId, item.text);
         item.imageDataUrls.forEach((dataUrl) => {
           void weixin.sendImage(accountId, dataUrl.replace(/^data:[^,]*,/u, '')).then((result) => {
@@ -186,11 +214,27 @@ export function useWeixinBridge({ config, configRef, sendMessage }: {
 
     const unsubscribeMessages = weixin.onMessage((message) => { if (message) handleMessage(message); });
     const timer = setInterval(flush, RELAY_POLL_MS);
+    // Away from the computer? Looked up now and then (the relay decides with it).
+    let awayState = { away: false, since: 0 };
+    const checkAway = () => { void readAway().then((state) => { awayState = state; }); };
+    checkAway();
+    const awayTimer = setInterval(checkAway, AWAY_CHECK_MS);
     const unsubscribeChat = desktopPetChatStore.subscribe(flush);
     void weixin.start().then((result) => pushFrontendRuntimeLog('weixin-bridge', result.ok ? 'bridge started' : 'bridge waiting for a QR login', result.error ? { reason: result.error } : undefined));
 
+    // Others (online learning) can reach the owner while the bridge is on: the login marked as the owner's.
+    const unregisterPhone = registerPhoneSender('weixin', async (text) => {
+      const status = await weixin.status() as { accounts?: Array<{ id: string; owner?: boolean }> } | null;
+      const owner = status?.accounts?.find((account) => account.owner);
+      if (!owner) return false;
+      const result = await weixin.send(owner.id, text);
+      return Boolean(result?.ok);
+    });
+
     return () => {
+      unregisterPhone();
       clearInterval(timer);
+      clearInterval(awayTimer);
       unsubscribeChat();
       unsubscribeMessages();
     };

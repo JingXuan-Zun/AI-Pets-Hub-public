@@ -52,7 +52,8 @@ export function LifeCompanionScreenWatchPill(props: {
       data-life-companion-watch-pill={state.watching ? 'watching' : 'asking'}
       className="absolute z-[72] flex items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/45 bg-white/90 py-1 pl-2.5 pr-1 text-[11px] font-semibold text-foreground shadow-[0_8px_20px_rgba(214,84,140,0.22)] backdrop-blur-md"
       style={{ left: 0, top: 0, transform: 'translateX(-50%)', visibility: 'hidden' }}
-      title={state.watching ? state.lastSummary || '正在陪你看屏幕' : undefined}
+      title={state.watching ? `${state.lastSummary || '正在陪你看屏幕'}${state.skippedUnchanged ? `
+（画面没变时不识别，这次启动省了 ${state.skippedUnchanged} 次）` : ''}` : undefined}
       onPointerDown={(event) => event.stopPropagation()}
     >
       {state.watching ? (

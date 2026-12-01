@@ -17,9 +17,12 @@ export const AUTO_MEMORY_EXTRACTION_INTERVAL = 3;
 /** Above this many items the check also merges duplicates and drops stale ones. */
 export const AUTO_MEMORY_TIDY_THRESHOLD = 60;
 const AUTO_MEMORY_TIDY_TARGET = 40;
+/** Context shown with each check: at least the last few messages… */
 const MAX_DIALOGUE_MESSAGES = 8;
+/** …and everything said since the last check, up to this many (11-25: a skipped check lost facts). */
+const MAX_UNCHECKED_MESSAGES = 24;
 const MAX_MESSAGE_CHARACTERS = 600;
-const NORMAL_LIMITS = { add: 3, remove: 3, update: 3 };
+const NORMAL_LIMITS = { add: 5, remove: 3, update: 4 };
 const TIDY_LIMITS = { add: 3, remove: 40, update: 20 };
 
 const EXPLICIT_MEMORY_REQUEST_PATTERN = /记住|记得|别忘|不要忘|记下|记一下|记好|忘掉|忘了吧|别记|不要记|remember|forget/iu;
@@ -62,13 +65,25 @@ export function buildAutoMemoryExtractionPrompt(input: {
   /** “关于你” facts every character already knows; never duplicated here. */
   sharedMemories?: string[];
   now?: number;
+  /** Time of the newest message the last successful check saw: everything after it is included. */
+  checkedUntil?: number;
 }) {
   const now = input.now ?? Date.now();
   const tidy = input.items.length > AUTO_MEMORY_TIDY_THRESHOLD;
   const limits = tidy ? TIDY_LIMITS : NORMAL_LIMITS;
-  const dialogue = input.messages
-    .filter(isMemoryRelevantChatMessage)
-    .slice(-MAX_DIALOGUE_MESSAGES)
+  const relevant = input.messages.filter(isMemoryRelevantChatMessage);
+  // Everything not yet checked (a check that was skipped or failed must not lose what was said),
+  // plus a little context before it; never more than MAX_UNCHECKED_MESSAGES.
+  const firstUnchecked = input.checkedUntil === undefined
+    ? relevant.length
+    : relevant.findIndex((message) => (message.createdAt ?? 0) > input.checkedUntil!);
+  const start = Math.max(
+    relevant.length - MAX_UNCHECKED_MESSAGES,
+    Math.min(firstUnchecked < 0 ? relevant.length : firstUnchecked, relevant.length - MAX_DIALOGUE_MESSAGES),
+    0,
+  );
+  const included = relevant.slice(start);
+  const dialogue = included
     .map((message) => ({
       ...(messageDay(message.createdAt) ? { date: messageDay(message.createdAt) } : {}),
       speaker: message.role === 'user' ? '用户' : input.roleName,
@@ -76,6 +91,8 @@ export function buildAutoMemoryExtractionPrompt(input: {
     }));
   return {
     dialogue,
+    /** The newest message this check covers (store it as checkedUntil once the check succeeds). */
+    newestAt: included.reduce((latest, message) => Math.max(latest, message.createdAt ?? 0), input.checkedUntil ?? 0),
     payload: JSON.stringify({
       character: input.roleName,
       dialogue,
@@ -89,7 +106,13 @@ export function buildAutoMemoryExtractionPrompt(input: {
       '只记以后仍然有用的事：用户的个人信息、喜好和忌讳、你们之间的约定和计划、重要的经历、改变关系的情绪时刻。',
       '不记寒暄、一时的情绪、角色扮演里的动作，也不记 memories 里已经有的内容。',
       'sharedMemories 是所有角色共享的“关于用户”的记忆，已经有了，不要在这里重复记。用户明确说“记住”的事由共享记忆单独处理，这里不要再记；用户说“忘掉”或“别记”时，删除这里对应的记忆。',
-      '新信息与已有记忆矛盾时（例如用户换了工作），用 update 改写那条旧记忆，不要新增一条。',
+      // 11-25 memory test: a nickname was never kept and "I stopped dieting" never replaced
+      // "dieting". Each new fact gets an explicit decision (after TencentDB Agent Memory).
+      '逐条看用户在 dialogue 里说出的每一件关于自己的事，跟 memories 比较后决定：',
+      '全新的 → add；memories 里已经有、没有新内容 → 不动；同一件事有了变化或纠正（“改到…了”“换成…了”“先停了”“不…了”“其实是…”）→ 用 update 改写那条旧记忆，写成现在的情况，绝不能让旧说法留着；同一件事的补充 → update 把它并进那条旧记忆，不要新增一条。',
+      '时间先后：dialogue 比 memories 新，新的说法为准；但如果用户只是在回忆以前的事，不要用它覆盖现在的情况。',
+      '具体的名字、称呼、网名、数字（尺码、号码、日期）、过敏、健康状况、固定的习惯和安排，哪怕看起来是小事也要记，这些最容易被问到。',
+      'remove 只在用户要求忘掉，或者那条记忆确实已经没用时才用；被新说法代替的，用 update 而不是 remove。',
       MEMORY_DATE_RULE,
       'memories 的 notedOn 是那条记下的日期，旧记忆里的“明天”指那天的第二天。约定或计划的时间已经过去的，用 update 改写成已经发生的事（kind 改不改都行），或者确实没用了就 remove。',
       tidy

@@ -1,3 +1,4 @@
+import { ensureOfficialPluginsRecorded } from '../plugins/officialPlugins';
 import { reflectGrowth } from '../character-growth/growthReflection';
 import { appendNeuralMemoryProposals } from '../neural-memory/neuralMemoryProposalConfig';
 import { withPersonaMode, type PersonaMode } from '../personaMode';
@@ -7,7 +8,7 @@ import { SettingsTabErrorBoundary } from './settings/SettingsTabErrorBoundary';
 import { type CSSProperties } from 'react';
 import { buildShellBackdropStyle } from './chat/chatAppearanceUtils';
 import { resolveUiGlassStyle } from '../chatAppearanceSettings';
-import { consumeSettingsPageRequest, subscribeSettingsPageRequests } from './chat/hub/settingsPageRequest';
+import { consumeSettingsPageRequest, requestedPluginId, subscribeSettingsPageRequests } from './chat/hub/settingsPageRequest';
 import { normalizePetConfig } from '../petConfigNormalization';
 import {
   type PetAction,
@@ -40,6 +41,7 @@ import { SettingsPanelStandaloneShell } from './settings/SettingsPanelStandalone
 import { SettingsOverviewDashboard } from './settings/SettingsOverviewDashboard';
 import { SettingsPlatformMcpTab, SettingsPlatformSkillApiTab } from './settings/SettingsPlatformCapabilityTabs';
 import { SettingsComfyUiWorkflowTab } from './settings/SettingsComfyUiWorkflowTab';
+import { SettingsWebLearningTab } from './settings/SettingsWebLearningTab';
 import { SettingsQqBridgeTab } from './settings/SettingsQqBridgeTab';
 import { SettingsHealthTab } from './settings/SettingsHealthTab';
 import { SettingsDevAgentTab } from './settings/SettingsDevAgentTab';
@@ -191,6 +193,8 @@ export default function SettingsPanel({
   );
   // Set when a link to a page that moved into the plugin market (QQ, ComfyUI…) opens it there.
   const [focusedPlugin, setFocusedPlugin] = useState<{ id: string; nonce: number } | null>(null);
+  // Official plugins: the first-start check also runs here (the settings window may open first).
+  useEffect(() => { ensureOfficialPluginsRecorded(localConfig.settings); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const panelRootRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -504,6 +508,7 @@ export default function SettingsPanel({
   const renderPluginSettings = (pageId: SettingsControlCenterPageId) => (
     pageId === 'platform-qq' ? <SettingsQqBridgeTab localConfig={localConfig} onCommit={commitModelConfig} />
       : pageId === 'platform-weixin' ? <SettingsWeixinBridgeTab localConfig={localConfig} onCommit={commitModelConfig} />
+      : pageId === 'platform-web-learning' ? <SettingsWebLearningTab localConfig={localConfig} onCommit={commitModelConfig} />
       : pageId === 'platform-workflow' ? <SettingsComfyUiWorkflowTab localConfig={localConfig} onCommit={commitModelConfig} />
         : pageId === 'platform-mcp' ? <SettingsPlatformMcpTab />
           : pageId === 'platform-dev-agent' ? <SettingsDevAgentTab localConfig={localConfig} onCommit={commitModelConfig} />
@@ -519,7 +524,9 @@ export default function SettingsPanel({
   // 聊天 Hub 的「记忆 / 插件 / 换装」等入口会请求打开某个指定页面。
   useEffect(() => {
     const goToRequestedPage = (requestedPageId: SettingsControlCenterPageId) => {
-      const { pageId, pluginId } = resolveSettingsPageRoute(requestedPageId);
+      const route = resolveSettingsPageRoute(requestedPageId);
+      const pageId = route.pageId;
+      const pluginId = requestedPluginId() ?? route.pluginId;
       setActiveControlCenterPageId(pageId);
       setActiveTab(getSettingsControlCenterPage(pageId).runtimeTab);
       setFocusedPlugin(pluginId ? { id: pluginId, nonce: Date.now() } : null);
@@ -736,7 +743,7 @@ export default function SettingsPanel({
       : activeControlCenterPageId === 'extension-overview'
         ? <SettingsExtensionHubTab category="overview" currentPetId={selectedPetSlot.id} />
         : activeControlCenterPageId === 'extension-plugins'
-          ? <SettingsExtensionHubTab category="plugins" config={localConfig} currentPetId={selectedPetSlot.id} focusedPlugin={focusedPlugin} onOpenPage={handleSetControlCenterPage} renderPluginSettings={renderPluginSettings} />
+          ? <SettingsExtensionHubTab category="plugins" config={localConfig} currentPetId={selectedPetSlot.id} focusedPlugin={focusedPlugin} onCommitConfig={commitModelConfig} onOpenPage={handleSetControlCenterPage} renderPluginSettings={renderPluginSettings} />
           : activeControlCenterPageId === 'extension-personas'
             ? <SettingsExtensionHubTab category="personas" currentPetId={selectedPetSlot.id} />
             : activeControlCenterPageId === 'extension-external'
@@ -751,6 +758,8 @@ export default function SettingsPanel({
               ? <SettingsComfyUiWorkflowTab localConfig={localConfig} onCommit={commitModelConfig} />
             : activeControlCenterPageId === 'platform-qq'
               ? <SettingsQqBridgeTab localConfig={localConfig} onCommit={commitModelConfig} />
+            : activeControlCenterPageId === 'platform-web-learning'
+              ? <SettingsWebLearningTab localConfig={localConfig} onCommit={commitModelConfig} />
             : activeControlCenterPageId === 'platform-dev-agent'
               ? <SettingsDevAgentTab localConfig={localConfig} onCommit={commitModelConfig} />
             : activeControlCenterPageId === 'system-health'

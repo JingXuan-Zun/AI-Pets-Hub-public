@@ -10,6 +10,8 @@ export interface ScreenWatchState {
   looking: boolean;
   /** Short summary of the last look, shown as the pill's tooltip. */
   lastSummary: string;
+  /** Looks skipped this session because the picture had not changed (no vision call). */
+  skippedUnchanged: number;
   watching: boolean;
 }
 
@@ -19,7 +21,7 @@ interface ScreenWatchActions {
 }
 
 const listeners = new Set<() => void>();
-let state: ScreenWatchState = { asking: false, declinedAt: 0, lastSummary: '', looking: false, watching: false };
+let state: ScreenWatchState = { asking: false, declinedAt: 0, lastSummary: '', looking: false, skippedUnchanged: 0, watching: false };
 let actions: ScreenWatchActions = { answer: () => undefined, disconnect: () => undefined };
 
 export const screenWatchStore = {

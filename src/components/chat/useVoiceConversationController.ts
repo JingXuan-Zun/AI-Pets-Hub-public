@@ -80,7 +80,7 @@ export function useVoiceConversationController({
         // Her spoken "可以记下来吗？" waits for an answer first (voiceMemoryAsk.ts).
         if (await answerMemoryAskBySpeech(text)) return;
         const decision = await resolvePendingApprovalBySpeech(text, judgeApprovalAnswerWithModel(configRef.current.settings));
-        if (isAwaitingVoiceApproval() || decision) pushFrontendRuntimeLog('voice', 'approval answer heard', { decision, heard: text.slice(0, 40), listener: 'conversation' });
+        if (isAwaitingVoiceApproval() || decision) pushFrontendRuntimeLog('voice', 'approval answer heard', { decision, heardLength: text.length, listener: 'conversation' });
         if (decision) return;
         if (isAwaitingVoiceApproval()) {
           if (!isPetAudible()) publishStatusMessage('正在等你确认上面的卡片：说“好”或“不要”就可以。');

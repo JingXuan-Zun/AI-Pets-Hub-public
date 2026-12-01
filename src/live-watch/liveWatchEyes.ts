@@ -52,7 +52,8 @@ async function lookWithOpenAICompatible(config: PetConfig, imageDataUrl: string,
   return typeof text === 'string' ? text.trim() : '';
 }
 
-async function look(config: PetConfig, imageDataUrl: string, previous: string, sourceLabel: string) {
+/** One picture described (thinking off where the provider allows); also used by web learning to watch videos. */
+export async function look(config: PetConfig, imageDataUrl: string, previous: string, sourceLabel: string) {
   const prompt = buildLookPrompt(previous);
   const vision = resolveVisionModelSettings(config.settings);
   if (!vision.disabled && vision.provider === 'openai') return lookWithOpenAICompatible(config, imageDataUrl, prompt);

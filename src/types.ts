@@ -9,6 +9,7 @@ import type { ProductivitySettings } from './productivity/productivityTypes';
 import type { ComfyUiSettings } from './comfyui/comfyUiSettings';
 import type { QqBridgeSettings } from './qq-bridge/qqBridgeSettings';
 import type { WeixinBridgeSettings } from './weixin-bridge/weixinBridgeSettings';
+import type { WebLearningSettings } from './web-learning/webLearningSettings';
 import type { WorkTaskSettings } from './work-tasks/workTaskSettings';
 import type { DevAgentSettings } from './dev-agent/devAgentSettings';
 import type { Live2DRuntimeProfileConfigV1 } from './pet-runtime/live2d/live2dRuntimeProfile';
@@ -338,6 +339,8 @@ export interface PetConfig {
   groupTopicRepository: GroupTopicRepositoryData;
   /** Memories characters proposed from chat, waiting for the user's approval. */
   neuralMemoryProposals?: NeuralMemoryProposal[];
+  /** Proposals the user said no to (kept 90 days), so the same memory is not proposed again. */
+  declinedMemoryProposals?: Array<{ at: number; content: string; roleId: string }>;
   modelType: ModelType;
   modelUrl: string;
   customModelPresets: PetModelPreset[];
@@ -413,6 +416,8 @@ export interface PetConfig {
     /** Chatting with the characters from phone QQ through a local OneBot v11 service. */
     qqBridge: QqBridgeSettings;
     weixinBridge: WeixinBridgeSettings;
+    /** 上网学习 plugin: the daily cost limit for all characters (default ¥3). */
+    webLearning: WebLearningSettings;
     /** Optional access token of that OneBot service. */
     qqBridgeAccessToken: string;
     webSearchEnabled: boolean;

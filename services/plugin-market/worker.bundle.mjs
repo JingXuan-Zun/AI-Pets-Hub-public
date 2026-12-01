@@ -25,12 +25,12 @@ var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__ge
   mod
 ));
 
-// node_modules/fflate/lib/browser.cjs
+// ../ai-desktop-pet/node_modules/fflate/lib/browser.cjs
 var require_browser = __commonJS({
-  "node_modules/fflate/lib/browser.cjs"(exports) {
+  "../ai-desktop-pet/node_modules/fflate/lib/browser.cjs"(exports) {
     "use strict";
     exports.deflate = deflate;
-    exports.deflateSync = deflateSync;
+    exports.deflateSync = deflateSync2;
     exports.inflate = inflate;
     exports.inflateSync = inflateSync;
     exports.gzip = gzip;
@@ -47,10 +47,10 @@ var require_browser = __commonJS({
     exports.compress = gzip;
     exports.decompress = decompress;
     exports.decompressSync = decompressSync;
-    exports.strToU8 = strToU8;
+    exports.strToU8 = strToU82;
     exports.strFromU8 = strFromU8;
     exports.zip = zip;
-    exports.zipSync = zipSync;
+    exports.zipSync = zipSync2;
     exports.unzip = unzip;
     exports.unzipSync = unzipSync;
     var ch2 = {};
@@ -62,20 +62,20 @@ var require_browser = __commonJS({
       w.onmessage = function(e) {
         var d = e.data, ed = d.$e$;
         if (ed) {
-          var err2 = new Error(ed[0]);
-          err2["code"] = ed[1];
-          err2.stack = ed[2];
-          cb(err2, null);
+          var err3 = new Error(ed[0]);
+          err3["code"] = ed[1];
+          err3.stack = ed[2];
+          cb(err3, null);
         } else
           cb(null, d);
       };
       w.postMessage(msg, transfer);
       return w;
     });
-    var u8 = Uint8Array;
-    var u16 = Uint16Array;
-    var i32 = Int32Array;
-    var fleb = new u8([
+    var u82 = Uint8Array;
+    var u162 = Uint16Array;
+    var i322 = Int32Array;
+    var fleb2 = new u82([
       0,
       0,
       0,
@@ -111,7 +111,7 @@ var require_browser = __commonJS({
       /* impossible */
       0
     ]);
-    var fdeb = new u8([
+    var fdeb2 = new u82([
       0,
       0,
       0,
@@ -146,13 +146,13 @@ var require_browser = __commonJS({
       0,
       0
     ]);
-    var clim = new u8([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
-    var freb = function(eb, start) {
-      var b = new u16(31);
+    var clim2 = new u82([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
+    var freb2 = function(eb, start) {
+      var b = new u162(31);
       for (var i2 = 0; i2 < 31; ++i2) {
         b[i2] = start += 1 << eb[i2 - 1];
       }
-      var r = new i32(b[30]);
+      var r = new i322(b[30]);
       for (var i2 = 1; i2 < 30; ++i2) {
         for (var j = b[i2]; j < b[i2 + 1]; ++j) {
           r[j] = j - b[i2] << 5 | i2;
@@ -160,37 +160,37 @@ var require_browser = __commonJS({
       }
       return { b, r };
     };
-    var _a = freb(fleb, 2);
-    var fl = _a.b;
-    var revfl = _a.r;
-    fl[28] = 258, revfl[258] = 28;
-    var _b = freb(fdeb, 0);
-    var fd = _b.b;
-    var revfd = _b.r;
-    var rev = new u16(32768);
+    var _a2 = freb2(fleb2, 2);
+    var fl2 = _a2.b;
+    var revfl2 = _a2.r;
+    fl2[28] = 258, revfl2[258] = 28;
+    var _b2 = freb2(fdeb2, 0);
+    var fd2 = _b2.b;
+    var revfd2 = _b2.r;
+    var rev2 = new u162(32768);
     for (i = 0; i < 32768; ++i) {
       x = (i & 43690) >> 1 | (i & 21845) << 1;
       x = (x & 52428) >> 2 | (x & 13107) << 2;
       x = (x & 61680) >> 4 | (x & 3855) << 4;
-      rev[i] = ((x & 65280) >> 8 | (x & 255) << 8) >> 1;
+      rev2[i] = ((x & 65280) >> 8 | (x & 255) << 8) >> 1;
     }
     var x;
     var i;
-    var hMap = (function(cd, mb, r) {
+    var hMap2 = (function(cd, mb, r) {
       var s = cd.length;
       var i2 = 0;
-      var l = new u16(mb);
+      var l = new u162(mb);
       for (; i2 < s; ++i2) {
         if (cd[i2])
           ++l[cd[i2] - 1];
       }
-      var le = new u16(mb);
+      var le = new u162(mb);
       for (i2 = 1; i2 < mb; ++i2) {
         le[i2] = le[i2 - 1] + l[i2 - 1] << 1;
       }
       var co;
       if (r) {
-        co = new u16(1 << mb);
+        co = new u162(1 << mb);
         var rvb = 15 - mb;
         for (i2 = 0; i2 < s; ++i2) {
           if (cd[i2]) {
@@ -198,41 +198,41 @@ var require_browser = __commonJS({
             var r_1 = mb - cd[i2];
             var v = le[cd[i2] - 1]++ << r_1;
             for (var m = v | (1 << r_1) - 1; v <= m; ++v) {
-              co[rev[v] >> rvb] = sv;
+              co[rev2[v] >> rvb] = sv;
             }
           }
         }
       } else {
-        co = new u16(s);
+        co = new u162(s);
         for (i2 = 0; i2 < s; ++i2) {
           if (cd[i2]) {
-            co[i2] = rev[le[cd[i2] - 1]++] >> 15 - cd[i2];
+            co[i2] = rev2[le[cd[i2] - 1]++] >> 15 - cd[i2];
           }
         }
       }
       return co;
     });
-    var flt = new u8(288);
+    var flt2 = new u82(288);
     for (i = 0; i < 144; ++i)
-      flt[i] = 8;
+      flt2[i] = 8;
     var i;
     for (i = 144; i < 256; ++i)
-      flt[i] = 9;
+      flt2[i] = 9;
     var i;
     for (i = 256; i < 280; ++i)
-      flt[i] = 7;
+      flt2[i] = 7;
     var i;
     for (i = 280; i < 288; ++i)
-      flt[i] = 8;
+      flt2[i] = 8;
     var i;
-    var fdt = new u8(32);
+    var fdt2 = new u82(32);
     for (i = 0; i < 32; ++i)
-      fdt[i] = 5;
+      fdt2[i] = 5;
     var i;
-    var flm = /* @__PURE__ */ hMap(flt, 9, 0);
-    var flrm = /* @__PURE__ */ hMap(flt, 9, 1);
-    var fdm = /* @__PURE__ */ hMap(fdt, 5, 0);
-    var fdrm = /* @__PURE__ */ hMap(fdt, 5, 1);
+    var flm2 = /* @__PURE__ */ hMap2(flt2, 9, 0);
+    var flrm = /* @__PURE__ */ hMap2(flt2, 9, 1);
+    var fdm2 = /* @__PURE__ */ hMap2(fdt2, 5, 0);
+    var fdrm = /* @__PURE__ */ hMap2(fdt2, 5, 1);
     var max = function(a) {
       var m = a[0];
       for (var i2 = 1; i2 < a.length; ++i2) {
@@ -249,15 +249,15 @@ var require_browser = __commonJS({
       var o = p / 8 | 0;
       return (d[o] | d[o + 1] << 8 | d[o + 2] << 16) >> (p & 7);
     };
-    var shft = function(p) {
+    var shft2 = function(p) {
       return (p + 7) / 8 | 0;
     };
-    var slc = function(v, s, e) {
+    var slc2 = function(v, s, e) {
       if (s == null || s < 0)
         s = 0;
       if (e == null || e > v.length)
         e = v.length;
-      return new u8(v.subarray(s, e));
+      return new u82(v.subarray(s, e));
     };
     exports.FlateErrorCode = {
       UnexpectedEOF: 0,
@@ -276,7 +276,7 @@ var require_browser = __commonJS({
       InvalidZipData: 13,
       UnknownCompressionMethod: 14
     };
-    var ec = [
+    var ec2 = [
       "unexpected EOF",
       "invalid block type",
       "invalid length/literal",
@@ -294,11 +294,11 @@ var require_browser = __commonJS({
       "invalid zip data"
       // determined by unknown compression method
     ];
-    var err = function(ind, msg, nt) {
-      var e = new Error(msg || ec[ind]);
+    var err2 = function(ind, msg, nt) {
+      var e = new Error(msg || ec2[ind]);
       e.code = ind;
       if (Error.captureStackTrace)
-        Error.captureStackTrace(e, err);
+        Error.captureStackTrace(e, err2);
       if (!nt)
         throw e;
       return e;
@@ -306,16 +306,16 @@ var require_browser = __commonJS({
     var inflt = function(dat, st, buf, dict) {
       var sl = dat.length, dl = dict ? dict.length : 0;
       if (!sl || st.f && !st.l)
-        return buf || new u8(0);
+        return buf || new u82(0);
       var noBuf = !buf;
       var resize = noBuf || st.i != 2;
       var noSt = st.i;
       if (noBuf)
-        buf = new u8(sl * 3);
+        buf = new u82(sl * 3);
       var cbuf = function(l2) {
         var bl = buf.length;
         if (l2 > bl) {
-          var nbuf = new u8(Math.max(bl * 2, l2));
+          var nbuf = new u82(Math.max(bl * 2, l2));
           nbuf.set(buf);
           buf = nbuf;
         }
@@ -328,10 +328,10 @@ var require_browser = __commonJS({
           var type = bits(dat, pos + 1, 3);
           pos += 3;
           if (!type) {
-            var s = shft(pos) + 4, l = dat[s - 4] | dat[s - 3] << 8, t = s + l;
+            var s = shft2(pos) + 4, l = dat[s - 4] | dat[s - 3] << 8, t = s + l;
             if (t > sl) {
               if (noSt)
-                err(0);
+                err2(0);
               break;
             }
             if (resize)
@@ -345,14 +345,14 @@ var require_browser = __commonJS({
             var hLit = bits(dat, pos, 31) + 257, hcLen = bits(dat, pos + 10, 15) + 4;
             var tl = hLit + bits(dat, pos + 5, 31) + 1;
             pos += 14;
-            var ldt = new u8(tl);
-            var clt = new u8(19);
+            var ldt = new u82(tl);
+            var clt = new u82(19);
             for (var i2 = 0; i2 < hcLen; ++i2) {
-              clt[clim[i2]] = bits(dat, pos + i2 * 3, 7);
+              clt[clim2[i2]] = bits(dat, pos + i2 * 3, 7);
             }
             pos += hcLen * 3;
             var clb = max(clt), clbmsk = (1 << clb) - 1;
-            var clm = hMap(clt, clb, 1);
+            var clm = hMap2(clt, clb, 1);
             for (var i2 = 0; i2 < tl; ) {
               var r = clm[bits(dat, pos, clbmsk)];
               pos += r & 15;
@@ -374,13 +374,13 @@ var require_browser = __commonJS({
             var lt = ldt.subarray(0, hLit), dt = ldt.subarray(hLit);
             lbt = max(lt);
             dbt = max(dt);
-            lm = hMap(lt, lbt, 1);
-            dm = hMap(dt, dbt, 1);
+            lm = hMap2(lt, lbt, 1);
+            dm = hMap2(dt, dbt, 1);
           } else
-            err(1);
+            err2(1);
           if (pos > tbts) {
             if (noSt)
-              err(0);
+              err2(0);
             break;
           }
         }
@@ -393,11 +393,11 @@ var require_browser = __commonJS({
           pos += c & 15;
           if (pos > tbts) {
             if (noSt)
-              err(0);
+              err2(0);
             break;
           }
           if (!c)
-            err(2);
+            err2(2);
           if (sym < 256)
             buf[bt++] = sym;
           else if (sym == 256) {
@@ -406,22 +406,22 @@ var require_browser = __commonJS({
           } else {
             var add = sym - 254;
             if (sym > 264) {
-              var i2 = sym - 257, b = fleb[i2];
-              add = bits(dat, pos, (1 << b) - 1) + fl[i2];
+              var i2 = sym - 257, b = fleb2[i2];
+              add = bits(dat, pos, (1 << b) - 1) + fl2[i2];
               pos += b;
             }
             var d = dm[bits16(dat, pos) & dms], dsym = d >> 4;
             if (!d)
-              err(3);
+              err2(3);
             pos += d & 15;
-            var dt = fd[dsym];
+            var dt = fd2[dsym];
             if (dsym > 3) {
-              var b = fdeb[dsym];
+              var b = fdeb2[dsym];
               dt += bits16(dat, pos) & (1 << b) - 1, pos += b;
             }
             if (pos > tbts) {
               if (noSt)
-                err(0);
+                err2(0);
               break;
             }
             if (resize)
@@ -430,7 +430,7 @@ var require_browser = __commonJS({
             if (bt < dt) {
               var shift = dl - dt, dend = Math.min(dt, end);
               if (shift + bt < 0)
-                err(3);
+                err2(3);
               for (; bt < dend; ++bt)
                 buf[bt] = dict[shift + bt];
             }
@@ -442,22 +442,22 @@ var require_browser = __commonJS({
         if (lm)
           final = 1, st.m = lbt, st.d = dm, st.n = dbt;
       } while (!final);
-      return bt != buf.length && noBuf ? slc(buf, 0, bt) : buf.subarray(0, bt);
+      return bt != buf.length && noBuf ? slc2(buf, 0, bt) : buf.subarray(0, bt);
     };
-    var wbits = function(d, p, v) {
+    var wbits2 = function(d, p, v) {
       v <<= p & 7;
       var o = p / 8 | 0;
       d[o] |= v;
       d[o + 1] |= v >> 8;
     };
-    var wbits16 = function(d, p, v) {
+    var wbits162 = function(d, p, v) {
       v <<= p & 7;
       var o = p / 8 | 0;
       d[o] |= v;
       d[o + 1] |= v >> 8;
       d[o + 2] |= v >> 16;
     };
-    var hTree = function(d, mb) {
+    var hTree2 = function(d, mb) {
       var t = [];
       for (var i2 = 0; i2 < d.length; ++i2) {
         if (d[i2])
@@ -466,9 +466,9 @@ var require_browser = __commonJS({
       var s = t.length;
       var t2 = t.slice();
       if (!s)
-        return { t: et, l: 0 };
+        return { t: et2, l: 0 };
       if (s == 1) {
-        var v = new u8(t[0].s + 1);
+        var v = new u82(t[0].s + 1);
         v[t[0].s] = 1;
         return { t: v, l: 1 };
       }
@@ -488,8 +488,8 @@ var require_browser = __commonJS({
         if (t2[i2].s > maxSym)
           maxSym = t2[i2].s;
       }
-      var tr = new u16(maxSym + 1);
-      var mbt = ln(t[i1 - 1], tr, 0);
+      var tr = new u162(maxSym + 1);
+      var mbt = ln2(t[i1 - 1], tr, 0);
       if (mbt > mb) {
         var i2 = 0, dt = 0;
         var lft = mbt - mb, cst = 1 << lft;
@@ -521,16 +521,16 @@ var require_browser = __commonJS({
         }
         mbt = mb;
       }
-      return { t: new u8(tr), l: mbt };
+      return { t: new u82(tr), l: mbt };
     };
-    var ln = function(n, l, d) {
-      return n.s == -1 ? Math.max(ln(n.l, l, d + 1), ln(n.r, l, d + 1)) : l[n.s] = d;
+    var ln2 = function(n, l, d) {
+      return n.s == -1 ? Math.max(ln2(n.l, l, d + 1), ln2(n.r, l, d + 1)) : l[n.s] = d;
     };
-    var lc = function(c) {
+    var lc2 = function(c) {
       var s = c.length;
       while (s && !c[--s])
         ;
-      var cl = new u16(++s);
+      var cl = new u162(++s);
       var cli = 0, cln = c[0], cls = 1;
       var w = function(v) {
         cl[cli++] = v;
@@ -561,15 +561,15 @@ var require_browser = __commonJS({
       }
       return { c: cl.subarray(0, cli), n: s };
     };
-    var clen = function(cf, cl) {
+    var clen2 = function(cf, cl) {
       var l = 0;
       for (var i2 = 0; i2 < cl.length; ++i2)
         l += cf[i2] * cl[i2];
       return l;
     };
-    var wfblk = function(out, pos, dat) {
+    var wfblk2 = function(out, pos, dat) {
       var s = dat.length;
-      var o = shft(pos + 2);
+      var o = shft2(pos + 2);
       out[o] = s & 255;
       out[o + 1] = s >> 8;
       out[o + 2] = out[o] ^ 255;
@@ -578,91 +578,91 @@ var require_browser = __commonJS({
         out[o + i2 + 4] = dat[i2];
       return (o + 4 + s) * 8;
     };
-    var wblk = function(dat, out, final, syms, lf, df, eb, li, bs, bl, p) {
-      wbits(out, p++, final);
+    var wblk2 = function(dat, out, final, syms, lf, df, eb, li, bs, bl, p) {
+      wbits2(out, p++, final);
       ++lf[256];
-      var _a2 = hTree(lf, 15), dlt = _a2.t, mlb = _a2.l;
-      var _b2 = hTree(df, 15), ddt = _b2.t, mdb = _b2.l;
-      var _c = lc(dlt), lclt = _c.c, nlc = _c.n;
-      var _d = lc(ddt), lcdt = _d.c, ndc = _d.n;
-      var lcfreq = new u16(19);
+      var _a3 = hTree2(lf, 15), dlt = _a3.t, mlb = _a3.l;
+      var _b3 = hTree2(df, 15), ddt = _b3.t, mdb = _b3.l;
+      var _c = lc2(dlt), lclt = _c.c, nlc = _c.n;
+      var _d = lc2(ddt), lcdt = _d.c, ndc = _d.n;
+      var lcfreq = new u162(19);
       for (var i2 = 0; i2 < lclt.length; ++i2)
         ++lcfreq[lclt[i2] & 31];
       for (var i2 = 0; i2 < lcdt.length; ++i2)
         ++lcfreq[lcdt[i2] & 31];
-      var _e = hTree(lcfreq, 7), lct = _e.t, mlcb = _e.l;
+      var _e = hTree2(lcfreq, 7), lct = _e.t, mlcb = _e.l;
       var nlcc = 19;
-      for (; nlcc > 4 && !lct[clim[nlcc - 1]]; --nlcc)
+      for (; nlcc > 4 && !lct[clim2[nlcc - 1]]; --nlcc)
         ;
       var flen = bl + 5 << 3;
-      var ftlen = clen(lf, flt) + clen(df, fdt) + eb;
-      var dtlen = clen(lf, dlt) + clen(df, ddt) + eb + 14 + 3 * nlcc + clen(lcfreq, lct) + 2 * lcfreq[16] + 3 * lcfreq[17] + 7 * lcfreq[18];
+      var ftlen = clen2(lf, flt2) + clen2(df, fdt2) + eb;
+      var dtlen = clen2(lf, dlt) + clen2(df, ddt) + eb + 14 + 3 * nlcc + clen2(lcfreq, lct) + 2 * lcfreq[16] + 3 * lcfreq[17] + 7 * lcfreq[18];
       if (bs >= 0 && flen <= ftlen && flen <= dtlen)
-        return wfblk(out, p, dat.subarray(bs, bs + bl));
+        return wfblk2(out, p, dat.subarray(bs, bs + bl));
       var lm, ll, dm, dl;
-      wbits(out, p, 1 + (dtlen < ftlen)), p += 2;
+      wbits2(out, p, 1 + (dtlen < ftlen)), p += 2;
       if (dtlen < ftlen) {
-        lm = hMap(dlt, mlb, 0), ll = dlt, dm = hMap(ddt, mdb, 0), dl = ddt;
-        var llm = hMap(lct, mlcb, 0);
-        wbits(out, p, nlc - 257);
-        wbits(out, p + 5, ndc - 1);
-        wbits(out, p + 10, nlcc - 4);
+        lm = hMap2(dlt, mlb, 0), ll = dlt, dm = hMap2(ddt, mdb, 0), dl = ddt;
+        var llm = hMap2(lct, mlcb, 0);
+        wbits2(out, p, nlc - 257);
+        wbits2(out, p + 5, ndc - 1);
+        wbits2(out, p + 10, nlcc - 4);
         p += 14;
         for (var i2 = 0; i2 < nlcc; ++i2)
-          wbits(out, p + 3 * i2, lct[clim[i2]]);
+          wbits2(out, p + 3 * i2, lct[clim2[i2]]);
         p += 3 * nlcc;
         var lcts = [lclt, lcdt];
         for (var it = 0; it < 2; ++it) {
           var clct = lcts[it];
           for (var i2 = 0; i2 < clct.length; ++i2) {
             var len = clct[i2] & 31;
-            wbits(out, p, llm[len]), p += lct[len];
+            wbits2(out, p, llm[len]), p += lct[len];
             if (len > 15)
-              wbits(out, p, clct[i2] >> 5 & 127), p += clct[i2] >> 12;
+              wbits2(out, p, clct[i2] >> 5 & 127), p += clct[i2] >> 12;
           }
         }
       } else {
-        lm = flm, ll = flt, dm = fdm, dl = fdt;
+        lm = flm2, ll = flt2, dm = fdm2, dl = fdt2;
       }
       for (var i2 = 0; i2 < li; ++i2) {
         var sym = syms[i2];
         if (sym > 255) {
           var len = sym >> 18 & 31;
-          wbits16(out, p, lm[len + 257]), p += ll[len + 257];
+          wbits162(out, p, lm[len + 257]), p += ll[len + 257];
           if (len > 7)
-            wbits(out, p, sym >> 23 & 31), p += fleb[len];
+            wbits2(out, p, sym >> 23 & 31), p += fleb2[len];
           var dst = sym & 31;
-          wbits16(out, p, dm[dst]), p += dl[dst];
+          wbits162(out, p, dm[dst]), p += dl[dst];
           if (dst > 3)
-            wbits16(out, p, sym >> 5 & 8191), p += fdeb[dst];
+            wbits162(out, p, sym >> 5 & 8191), p += fdeb2[dst];
         } else {
-          wbits16(out, p, lm[sym]), p += ll[sym];
+          wbits162(out, p, lm[sym]), p += ll[sym];
         }
       }
-      wbits16(out, p, lm[256]);
+      wbits162(out, p, lm[256]);
       return p + ll[256];
     };
-    var deo = /* @__PURE__ */ new i32([65540, 131080, 131088, 131104, 262176, 1048704, 1048832, 2114560, 2117632]);
-    var et = /* @__PURE__ */ new u8(0);
-    var dflt = function(dat, lvl, plvl, pre, post, st) {
+    var deo2 = /* @__PURE__ */ new i322([65540, 131080, 131088, 131104, 262176, 1048704, 1048832, 2114560, 2117632]);
+    var et2 = /* @__PURE__ */ new u82(0);
+    var dflt2 = function(dat, lvl, plvl, pre, post, st) {
       var s = st.z || dat.length;
-      var o = new u8(pre + s + 5 * (1 + Math.ceil(s / 7e3)) + post);
+      var o = new u82(pre + s + 5 * (1 + Math.ceil(s / 7e3)) + post);
       var w = o.subarray(pre, o.length - post);
       var lst = st.l;
       var pos = (st.r || 0) & 7;
       if (lvl) {
         if (pos)
           w[0] = st.r >> 3;
-        var opt = deo[lvl - 1];
+        var opt = deo2[lvl - 1];
         var n = opt >> 13, c = opt & 8191;
         var msk_1 = (1 << plvl) - 1;
-        var prev = st.p || new u16(32768), head = st.h || new u16(msk_1 + 1);
+        var prev = st.p || new u162(32768), head = st.h || new u162(msk_1 + 1);
         var bs1_1 = Math.ceil(plvl / 3), bs2_1 = 2 * bs1_1;
         var hsh = function(i3) {
           return (dat[i3] ^ dat[i3 + 1] << bs1_1 ^ dat[i3 + 2] << bs2_1) & msk_1;
         };
-        var syms = new i32(25e3);
-        var lf = new u16(288), df = new u16(32);
+        var syms = new i322(25e3);
+        var lf = new u162(288), df = new u162(32);
         var lc_1 = 0, eb = 0, i2 = st.i || 0, li = 0, wi = st.w || 0, bs = 0;
         for (; i2 + 2 < s; ++i2) {
           var hv = hsh(i2);
@@ -672,7 +672,7 @@ var require_browser = __commonJS({
           if (wi <= i2) {
             var rem = s - i2;
             if ((lc_1 > 7e3 || li > 24576) && (rem > 423 || !lst)) {
-              pos = wblk(dat, w, 0, syms, lf, df, eb, li, bs, i2 - bs, pos);
+              pos = wblk2(dat, w, 0, syms, lf, df, eb, li, bs, i2 - bs, pos);
               li = lc_1 = eb = 0, bs = i2;
               for (var j = 0; j < 286; ++j)
                 lf[j] = 0;
@@ -709,9 +709,9 @@ var require_browser = __commonJS({
               }
             }
             if (d) {
-              syms[li++] = 268435456 | revfl[l] << 18 | revfd[d];
-              var lin = revfl[l] & 31, din = revfd[d] & 31;
-              eb += fleb[lin] + fdeb[din];
+              syms[li++] = 268435456 | revfl2[l] << 18 | revfd2[d];
+              var lin = revfl2[l] & 31, din = revfd2[d] & 31;
+              eb += fleb2[lin] + fdeb2[din];
               ++lf[257 + lin];
               ++df[din];
               wi = i2 + l;
@@ -726,7 +726,7 @@ var require_browser = __commonJS({
           syms[li++] = dat[i2];
           ++lf[dat[i2]];
         }
-        pos = wblk(dat, w, lst, syms, lf, df, eb, li, bs, i2 - bs, pos);
+        pos = wblk2(dat, w, lst, syms, lf, df, eb, li, bs, i2 - bs, pos);
         if (!lst) {
           st.r = pos & 7 | w[pos / 8 | 0] << 3;
           pos -= 7;
@@ -739,13 +739,13 @@ var require_browser = __commonJS({
             w[pos / 8 | 0] = lst;
             e = s;
           }
-          pos = wfblk(w, pos + 1, dat.subarray(i2, e));
+          pos = wfblk2(w, pos + 1, dat.subarray(i2, e));
         }
         st.i = s;
       }
-      return slc(o, 0, pre + shft(pos) + post);
+      return slc2(o, 0, pre + shft2(pos) + post);
     };
-    var crct = /* @__PURE__ */ (function() {
+    var crct2 = /* @__PURE__ */ (function() {
       var t = new Int32Array(256);
       for (var i2 = 0; i2 < 256; ++i2) {
         var c = i2, k = 9;
@@ -755,13 +755,13 @@ var require_browser = __commonJS({
       }
       return t;
     })();
-    var crc = function() {
+    var crc2 = function() {
       var c = -1;
       return {
         p: function(d) {
           var cr = c;
           for (var i2 = 0; i2 < d.length; ++i2)
-            cr = crct[cr & 255 ^ d[i2]] ^ cr >>> 8;
+            cr = crct2[cr & 255 ^ d[i2]] ^ cr >>> 8;
           c = cr;
         },
         d: function() {
@@ -789,21 +789,21 @@ var require_browser = __commonJS({
         }
       };
     };
-    var dopt = function(dat, opt, pre, post, st) {
+    var dopt2 = function(dat, opt, pre, post, st) {
       if (!st) {
         st = { l: 1 };
         if (opt.dictionary) {
           var dict = opt.dictionary.subarray(-32768);
-          var newDat = new u8(dict.length + dat.length);
+          var newDat = new u82(dict.length + dat.length);
           newDat.set(dict);
           newDat.set(dat, dict.length);
           dat = newDat;
           st.w = dict.length;
         }
       }
-      return dflt(dat, opt.level == null ? 6 : opt.level, opt.mem == null ? st.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(dat.length))) * 1.5) : 20 : 12 + opt.mem, pre, post, st);
+      return dflt2(dat, opt.level == null ? 6 : opt.level, opt.mem == null ? st.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(dat.length))) * 1.5) : 20 : 12 + opt.mem, pre, post, st);
     };
-    var mrg = function(a, b) {
+    var mrg2 = function(a, b) {
       var o = {};
       for (var k in a)
         o[k] = a[k];
@@ -811,7 +811,7 @@ var require_browser = __commonJS({
         o[k] = b[k];
       return o;
     };
-    var wcln = function(fn, fnStr, td2) {
+    var wcln = function(fn, fnStr, td3) {
       var dt = fn();
       var st = fn.toString();
       var ks = st.slice(st.indexOf("[") + 1, st.lastIndexOf("]")).replace(/\s+/g, "").split(",");
@@ -832,7 +832,7 @@ var require_browser = __commonJS({
           } else
             fnStr += st_1;
         } else
-          td2[k] = v;
+          td3[k] = v;
       }
       return fnStr;
     };
@@ -853,23 +853,23 @@ var require_browser = __commonJS({
           fnStr = wcln(fns[i2], fnStr, td_1);
         ch[id] = { c: wcln(fns[m], fnStr, td_1), e: td_1 };
       }
-      var td2 = mrg({}, ch[id].e);
-      return (0, node_worker_1.default)(ch[id].c + ";onmessage=function(e){for(var k in e.data)self[k]=e.data[k];onmessage=" + init.toString() + "}", id, td2, cbfs(td2), cb);
+      var td3 = mrg2({}, ch[id].e);
+      return (0, node_worker_1.default)(ch[id].c + ";onmessage=function(e){for(var k in e.data)self[k]=e.data[k];onmessage=" + init.toString() + "}", id, td3, cbfs(td3), cb);
     };
     var bInflt = function() {
-      return [u8, u16, i32, fleb, fdeb, clim, fl, fd, flrm, fdrm, rev, ec, hMap, max, bits, bits16, shft, slc, err, inflt, inflateSync, pbf, gopt];
+      return [u82, u162, i322, fleb2, fdeb2, clim2, fl2, fd2, flrm, fdrm, rev2, ec2, hMap2, max, bits, bits16, shft2, slc2, err2, inflt, inflateSync, pbf, gopt];
     };
     var bDflt = function() {
-      return [u8, u16, i32, fleb, fdeb, clim, revfl, revfd, flm, flt, fdm, fdt, rev, deo, et, hMap, wbits, wbits16, hTree, ln, lc, clen, wfblk, wblk, shft, slc, dflt, dopt, deflateSync, pbf];
+      return [u82, u162, i322, fleb2, fdeb2, clim2, revfl2, revfd2, flm2, flt2, fdm2, fdt2, rev2, deo2, et2, hMap2, wbits2, wbits162, hTree2, ln2, lc2, clen2, wfblk2, wblk2, shft2, slc2, dflt2, dopt2, deflateSync2, pbf];
     };
     var gze = function() {
-      return [gzh, gzhl, wbytes, crc, crct];
+      return [gzh, gzhl, wbytes2, crc2, crct2];
     };
     var guze = function() {
       return [gzs, gzl];
     };
     var zle = function() {
-      return [zlh, wbytes, adler];
+      return [zlh, wbytes2, adler];
     };
     var zule = function() {
       return [zls];
@@ -879,14 +879,14 @@ var require_browser = __commonJS({
     };
     var gopt = function(o) {
       return o && {
-        out: o.size && new u8(o.size),
+        out: o.size && new u82(o.size),
         dictionary: o.dictionary
       };
     };
     var cbify = function(dat, opts, fns, init, id, cb) {
-      var w = wrkr(fns, init, id, function(err2, dat2) {
+      var w = wrkr(fns, init, id, function(err3, dat2) {
         w.terminate();
-        cb(err2, dat2);
+        cb(err3, dat2);
       });
       w.postMessage([dat, opts], opts.consume ? [dat.buffer] : []);
       return function() {
@@ -907,9 +907,9 @@ var require_browser = __commonJS({
     };
     var astrmify = function(fns, strm, opts, init, id, flush, ext) {
       var t;
-      var w = wrkr(fns, init, id, function(err2, dat) {
-        if (err2)
-          w.terminate(), strm.ondata.call(strm, err2);
+      var w = wrkr(fns, init, id, function(err3, dat) {
+        if (err3)
+          w.terminate(), strm.ondata.call(strm, err3);
         else if (!Array.isArray(dat))
           ext(dat);
         else if (dat.length == 1) {
@@ -919,16 +919,16 @@ var require_browser = __commonJS({
         } else {
           if (dat[1])
             w.terminate();
-          strm.ondata.call(strm, err2, dat[0], dat[1]);
+          strm.ondata.call(strm, err3, dat[0], dat[1]);
         }
       });
       w.postMessage(opts);
       strm.queuedSize = 0;
       strm.push = function(d, f) {
         if (!strm.ondata)
-          err(5);
+          err2(5);
         if (t)
-          strm.ondata(err(4, 0, 1), null, !!f);
+          strm.ondata(err2(4, 0, 1), null, !!f);
         strm.queuedSize += d.length;
         w.postMessage([d, t = f], d.buffer instanceof ArrayBuffer ? [d.buffer] : []);
       };
@@ -950,7 +950,7 @@ var require_browser = __commonJS({
     var b8 = function(d, b) {
       return b4(d, b) + b4(d, b + 4) * 4294967296;
     };
-    var wbytes = function(d, b, v) {
+    var wbytes2 = function(d, b, v) {
       for (; v; ++b)
         d[b] = v, v >>>= 8;
     };
@@ -958,7 +958,7 @@ var require_browser = __commonJS({
       var fn = o.filename;
       c[0] = 31, c[1] = 139, c[2] = 8, c[8] = o.level < 2 ? 4 : o.level == 9 ? 2 : 0, c[9] = 3;
       if (o.mtime != 0)
-        wbytes(c, 4, Math.floor(new Date(o.mtime || Date.now()) / 1e3));
+        wbytes2(c, 4, Math.floor(new Date(o.mtime || Date.now()) / 1e3));
       if (fn) {
         c[3] = 8;
         for (var i2 = 0; i2 <= fn.length; ++i2)
@@ -967,7 +967,7 @@ var require_browser = __commonJS({
     };
     var gzs = function(d) {
       if (d[0] != 31 || d[1] != 139 || d[2] != 8)
-        err(6, "invalid gzip data");
+        err2(6, "invalid gzip data");
       var flg = d[3];
       var st = 10;
       if (flg & 4)
@@ -984,20 +984,20 @@ var require_browser = __commonJS({
       return 10 + (o.filename ? o.filename.length + 1 : 0);
     };
     var zlh = function(c, o) {
-      var lv = o.level, fl2 = lv == 0 ? 0 : lv < 6 ? 1 : lv == 9 ? 3 : 2;
-      c[0] = 120, c[1] = fl2 << 6 | (o.dictionary && 32);
+      var lv = o.level, fl3 = lv == 0 ? 0 : lv < 6 ? 1 : lv == 9 ? 3 : 2;
+      c[0] = 120, c[1] = fl3 << 6 | (o.dictionary && 32);
       c[1] |= 31 - (c[0] << 8 | c[1]) % 31;
       if (o.dictionary) {
         var h = adler();
         h.p(o.dictionary);
-        wbytes(c, 2, h.d());
+        wbytes2(c, 2, h.d());
       }
     };
     var zls = function(d, dict) {
       if ((d[0] & 15) != 8 || d[0] >> 4 > 7 || (d[0] << 8 | d[1]) % 31)
-        err(6, "invalid zlib data");
+        err2(6, "invalid zlib data");
       if ((d[1] >> 5 & 1) == +!dict)
-        err(6, "invalid zlib data: " + (d[1] & 32 ? "need" : "unexpected") + " dictionary");
+        err2(6, "invalid zlib data: " + (d[1] & 32 ? "need" : "unexpected") + " dictionary");
       return (d[1] >> 3 & 4) + 2;
     };
     function StrmOpt(opts, cb) {
@@ -1013,7 +1013,7 @@ var require_browser = __commonJS({
         this.ondata = cb;
         this.o = opts || {};
         this.s = { l: 0, i: 32768, w: 32768, z: 32768 };
-        this.b = new u8(98304);
+        this.b = new u82(98304);
         if (this.o.dictionary) {
           var dict = this.o.dictionary.subarray(-32768);
           this.b.set(dict, 32768 - dict.length);
@@ -1021,17 +1021,17 @@ var require_browser = __commonJS({
         }
       }
       Deflate2.prototype.p = function(c, f) {
-        this.ondata(dopt(c, this.o, 0, 0, this.s), f);
+        this.ondata(dopt2(c, this.o, 0, 0, this.s), f);
       };
       Deflate2.prototype.push = function(chunk, final) {
         if (!this.ondata)
-          err(5);
+          err2(5);
         if (this.s.l)
-          err(4);
+          err2(4);
         var endLen = chunk.length + this.s.z;
         if (endLen > this.b.length) {
           if (endLen > 2 * this.b.length - 32768) {
-            var newBuf = new u8(endLen & -32768);
+            var newBuf = new u82(endLen & -32768);
             newBuf.set(this.b.subarray(0, this.s.z));
             this.b = newBuf;
           }
@@ -1054,20 +1054,20 @@ var require_browser = __commonJS({
         }
         if (final) {
           this.s = this.o = {};
-          this.b = et;
+          this.b = et2;
         }
       };
       Deflate2.prototype.flush = function(sync) {
         if (!this.ondata)
-          err(5);
+          err2(5);
         if (this.s.l)
-          err(4);
+          err2(4);
         this.p(this.b, false);
         this.s.w = this.s.i, this.s.i -= 2;
         if (sync) {
-          var c = new u8(6);
+          var c = new u82(6);
           c[0] = this.s.r >> 3;
-          var ep = wfblk(c, this.s.r, et);
+          var ep = wfblk2(c, this.s.r, et2);
           this.s.r = 0;
           this.ondata(c.subarray(0, ep >> 3), false);
         }
@@ -1094,15 +1094,15 @@ var require_browser = __commonJS({
       if (!cb)
         cb = opts, opts = {};
       if (typeof cb != "function")
-        err(7);
+        err2(7);
       return cbify(data, opts, [
         bDflt
       ], function(ev) {
-        return pbf(deflateSync(ev.data[0], ev.data[1]));
+        return pbf(deflateSync2(ev.data[0], ev.data[1]));
       }, 0, cb);
     }
-    function deflateSync(data, opts) {
-      return dopt(data, opts || {}, 0, 0);
+    function deflateSync2(data, opts) {
+      return dopt2(data, opts || {}, 0, 0);
     }
     var Inflate = /* @__PURE__ */ (function() {
       function Inflate2(opts, cb) {
@@ -1111,20 +1111,20 @@ var require_browser = __commonJS({
         this.ondata = cb;
         var dict = opts && opts.dictionary && opts.dictionary.subarray(-32768);
         this.s = { i: 0, b: dict ? dict.length : 0 };
-        this.o = new u8(32768);
-        this.p = new u8(0);
+        this.o = new u82(32768);
+        this.p = new u82(0);
         if (dict)
           this.o.set(dict);
       }
       Inflate2.prototype.e = function(c) {
         if (!this.ondata)
-          err(5);
+          err2(5);
         if (this.d)
-          err(4);
+          err2(4);
         if (!this.p.length)
           this.p = c;
         else if (c.length) {
-          var n = new u8(this.p.length + c.length);
+          var n = new u82(this.p.length + c.length);
           n.set(this.p), n.set(c, this.p.length), this.p = n;
         }
       };
@@ -1132,9 +1132,9 @@ var require_browser = __commonJS({
         this.s.i = +(this.d = final || false);
         var bts = this.s.b;
         var dt = inflt(this.p, this.s, this.o);
-        this.ondata(slc(dt, bts, this.s.b), this.d);
-        this.o = slc(dt, this.s.b - 32768), this.s.b = this.o.length;
-        this.p = slc(this.p, this.s.p / 8 | 0), this.s.p &= 7;
+        this.ondata(slc2(dt, bts, this.s.b), this.d);
+        this.o = slc2(dt, this.s.b - 32768), this.s.b = this.o.length;
+        this.p = slc2(this.p, this.s.p / 8 | 0), this.s.p &= 7;
       };
       Inflate2.prototype.push = function(chunk, final) {
         this.e(chunk), this.c(final);
@@ -1161,7 +1161,7 @@ var require_browser = __commonJS({
       if (!cb)
         cb = opts, opts = {};
       if (typeof cb != "function")
-        err(7);
+        err2(7);
       return cbify(data, opts, [
         bInflt
       ], function(ev) {
@@ -1173,7 +1173,7 @@ var require_browser = __commonJS({
     }
     var Gzip = /* @__PURE__ */ (function() {
       function Gzip2(opts, cb) {
-        this.c = crc();
+        this.c = crc2();
         this.l = 0;
         this.v = 1;
         Deflate.call(this, opts, cb);
@@ -1184,11 +1184,11 @@ var require_browser = __commonJS({
         Deflate.prototype.push.call(this, chunk, final);
       };
       Gzip2.prototype.p = function(c, f) {
-        var raw = dopt(c, this.o, this.v && gzhl(this.o), f && 8, this.s);
+        var raw = dopt2(c, this.o, this.v && gzhl(this.o), f && 8, this.s);
         if (this.v)
           gzh(raw, this.o), this.v = 0;
         if (f)
-          wbytes(raw, raw.length - 8, this.c.d()), wbytes(raw, raw.length - 4, this.l);
+          wbytes2(raw, raw.length - 8, this.c.d()), wbytes2(raw, raw.length - 4, this.l);
         this.ondata(raw, f);
       };
       Gzip2.prototype.flush = function(sync) {
@@ -1219,7 +1219,7 @@ var require_browser = __commonJS({
       if (!cb)
         cb = opts, opts = {};
       if (typeof cb != "function")
-        err(7);
+        err2(7);
       return cbify(data, opts, [
         bDflt,
         gze,
@@ -1233,10 +1233,10 @@ var require_browser = __commonJS({
     function gzipSync(data, opts) {
       if (!opts)
         opts = {};
-      var c = crc(), l = data.length;
+      var c = crc2(), l = data.length;
       c.p(data);
-      var d = dopt(data, opts, gzhl(opts), 8), s = d.length;
-      return gzh(d, opts), wbytes(d, s - 8, c.d()), wbytes(d, s - 4, l), d;
+      var d = dopt2(data, opts, gzhl(opts), 8), s = d.length;
+      return gzh(d, opts), wbytes2(d, s - 8, c.d()), wbytes2(d, s - 4, l), d;
     }
     var Gunzip = /* @__PURE__ */ (function() {
       function Gunzip2(opts, cb) {
@@ -1260,10 +1260,10 @@ var require_browser = __commonJS({
         }
         Inflate.prototype.c.call(this, 0);
         if (this.s.f && !this.s.l) {
-          this.v = shft(this.s.p) + 9;
+          this.v = shft2(this.s.p) + 9;
           this.s = { i: 0 };
-          this.o = new u8(0);
-          this.push(new u8(0), final);
+          this.o = new u82(0);
+          this.push(new u82(0), final);
         } else if (final) {
           Inflate.prototype.c.call(this, final);
         }
@@ -1297,7 +1297,7 @@ var require_browser = __commonJS({
       if (!cb)
         cb = opts, opts = {};
       if (typeof cb != "function")
-        err(7);
+        err2(7);
       return cbify(data, opts, [
         bInflt,
         guze,
@@ -1311,8 +1311,8 @@ var require_browser = __commonJS({
     function gunzipSync(data, opts) {
       var st = gzs(data);
       if (st + 8 > data.length)
-        err(6, "invalid gzip data");
-      return inflt(data.subarray(st, -8), { i: 2 }, opts && opts.out || new u8(gzl(data)), opts && opts.dictionary);
+        err2(6, "invalid gzip data");
+      return inflt(data.subarray(st, -8), { i: 2 }, opts && opts.out || new u82(gzl(data)), opts && opts.dictionary);
     }
     var Zlib = /* @__PURE__ */ (function() {
       function Zlib2(opts, cb) {
@@ -1325,11 +1325,11 @@ var require_browser = __commonJS({
         Deflate.prototype.push.call(this, chunk, final);
       };
       Zlib2.prototype.p = function(c, f) {
-        var raw = dopt(c, this.o, this.v && (this.o.dictionary ? 6 : 2), f && 4, this.s);
+        var raw = dopt2(c, this.o, this.v && (this.o.dictionary ? 6 : 2), f && 4, this.s);
         if (this.v)
           zlh(raw, this.o), this.v = 0;
         if (f)
-          wbytes(raw, raw.length - 4, this.c.d());
+          wbytes2(raw, raw.length - 4, this.c.d());
         this.ondata(raw, f);
       };
       Zlib2.prototype.flush = function(sync) {
@@ -1358,7 +1358,7 @@ var require_browser = __commonJS({
       if (!cb)
         cb = opts, opts = {};
       if (typeof cb != "function")
-        err(7);
+        err2(7);
       return cbify(data, opts, [
         bDflt,
         zle,
@@ -1374,8 +1374,8 @@ var require_browser = __commonJS({
         opts = {};
       var a = adler();
       a.p(data);
-      var d = dopt(data, opts, opts.dictionary ? 6 : 2, 4);
-      return zlh(d, opts), wbytes(d, d.length - 4, a.d()), d;
+      var d = dopt2(data, opts, opts.dictionary ? 6 : 2, 4);
+      return zlh(d, opts), wbytes2(d, d.length - 4, a.d()), d;
     }
     var Unzlib = /* @__PURE__ */ (function() {
       function Unzlib2(opts, cb) {
@@ -1391,7 +1391,7 @@ var require_browser = __commonJS({
         }
         if (final) {
           if (this.p.length < 4)
-            err(6, "invalid zlib data");
+            err2(6, "invalid zlib data");
           this.p = this.p.subarray(0, -4);
         }
         Inflate.prototype.c.call(this, final);
@@ -1419,7 +1419,7 @@ var require_browser = __commonJS({
       if (!cb)
         cb = opts, opts = {};
       if (typeof cb != "function")
-        err(7);
+        err2(7);
       return cbify(data, opts, [
         bInflt,
         zule,
@@ -1448,10 +1448,10 @@ var require_browser = __commonJS({
       };
       Decompress2.prototype.push = function(chunk, final) {
         if (!this.ondata)
-          err(5);
+          err2(5);
         if (!this.s) {
           if (this.p && this.p.length) {
-            var n = new u8(this.p.length + chunk.length);
+            var n = new u82(this.p.length + chunk.length);
             n.set(this.p), n.set(chunk, this.p.length);
           } else
             this.p = chunk;
@@ -1477,8 +1477,8 @@ var require_browser = __commonJS({
       }
       AsyncDecompress2.prototype.i = function() {
         var _this = this;
-        this.s.ondata = function(err2, dat, final) {
-          _this.ondata(err2, dat, final);
+        this.s.ondata = function(err3, dat, final) {
+          _this.ondata(err3, dat, final);
         };
         this.s.ondrain = function(size) {
           _this.queuedSize -= size;
@@ -1497,31 +1497,31 @@ var require_browser = __commonJS({
       if (!cb)
         cb = opts, opts = {};
       if (typeof cb != "function")
-        err(7);
+        err2(7);
       return data[0] == 31 && data[1] == 139 && data[2] == 8 ? gunzip(data, opts, cb) : (data[0] & 15) != 8 || data[0] >> 4 > 7 || (data[0] << 8 | data[1]) % 31 ? inflate(data, opts, cb) : unzlib(data, opts, cb);
     }
     function decompressSync(data, opts) {
       return data[0] == 31 && data[1] == 139 && data[2] == 8 ? gunzipSync(data, opts) : (data[0] & 15) != 8 || data[0] >> 4 > 7 || (data[0] << 8 | data[1]) % 31 ? inflateSync(data, opts) : unzlibSync(data, opts);
     }
-    var fltn = function(d, p, t, o) {
+    var fltn2 = function(d, p, t, o) {
       for (var k in d) {
         var val = d[k], n = p + k, op = o;
         if (Array.isArray(val))
-          op = mrg(o, val[1]), val = val[0];
+          op = mrg2(o, val[1]), val = val[0];
         if (ArrayBuffer.isView(val))
           t[n] = [val, op];
         else {
-          t[n += "/"] = [new u8(0), op];
-          fltn(val, n, t, o);
+          t[n += "/"] = [new u82(0), op];
+          fltn2(val, n, t, o);
         }
       }
     };
-    var te = typeof TextEncoder != "undefined" && /* @__PURE__ */ new TextEncoder();
-    var td = typeof TextDecoder != "undefined" && /* @__PURE__ */ new TextDecoder();
-    var tds = 0;
+    var te2 = typeof TextEncoder != "undefined" && /* @__PURE__ */ new TextEncoder();
+    var td2 = typeof TextDecoder != "undefined" && /* @__PURE__ */ new TextDecoder();
+    var tds2 = 0;
     try {
-      td.decode(et, { stream: true });
-      tds = 1;
+      td2.decode(et2, { stream: true });
+      tds2 = 1;
     } catch (e) {
     }
     var dutf8 = function(d) {
@@ -1529,7 +1529,7 @@ var require_browser = __commonJS({
         var c = d[i2++];
         var eb = (c > 127) + (c > 223) + (c > 239);
         if (i2 + eb > d.length)
-          return { s: r, r: slc(d, i2 - 1) };
+          return { s: r, r: slc2(d, i2 - 1) };
         if (!eb)
           r += String.fromCharCode(c);
         else if (eb == 3) {
@@ -1543,33 +1543,33 @@ var require_browser = __commonJS({
     var DecodeUTF8 = /* @__PURE__ */ (function() {
       function DecodeUTF82(cb) {
         this.ondata = cb;
-        if (tds)
+        if (tds2)
           this.t = new TextDecoder();
         else
-          this.p = et;
+          this.p = et2;
       }
       DecodeUTF82.prototype.push = function(chunk, final) {
         if (!this.ondata)
-          err(5);
+          err2(5);
         final = !!final;
         if (this.t) {
           this.ondata(this.t.decode(chunk, { stream: true }), final);
           if (final) {
             if (this.t.decode().length)
-              err(8);
+              err2(8);
             this.t = null;
           }
           return;
         }
         if (!this.p)
-          err(4);
-        var dat = new u8(this.p.length + chunk.length);
+          err2(4);
+        var dat = new u82(this.p.length + chunk.length);
         dat.set(this.p);
         dat.set(chunk, this.p.length);
-        var _a2 = dutf8(dat), s = _a2.s, r = _a2.r;
+        var _a3 = dutf8(dat), s = _a3.s, r = _a3.r;
         if (final) {
           if (r.length)
-            err(8);
+            err2(8);
           this.p = null;
         } else
           this.p = r;
@@ -1584,32 +1584,32 @@ var require_browser = __commonJS({
       }
       EncodeUTF82.prototype.push = function(chunk, final) {
         if (!this.ondata)
-          err(5);
+          err2(5);
         if (this.d)
-          err(4);
-        this.ondata(strToU8(chunk), this.d = final || false);
+          err2(4);
+        this.ondata(strToU82(chunk), this.d = final || false);
       };
       return EncodeUTF82;
     })();
     exports.EncodeUTF8 = EncodeUTF8;
-    function strToU8(str, latin1) {
+    function strToU82(str, latin1) {
       if (latin1) {
-        var ar_1 = new u8(str.length);
+        var ar_1 = new u82(str.length);
         for (var i2 = 0; i2 < str.length; ++i2)
           ar_1[i2] = str.charCodeAt(i2);
         return ar_1;
       }
-      if (te)
-        return te.encode(str);
+      if (te2)
+        return te2.encode(str);
       var l = str.length;
-      var ar = new u8(str.length + (str.length >> 1));
+      var ar = new u82(str.length + (str.length >> 1));
       var ai = 0;
       var w = function(v) {
         ar[ai++] = v;
       };
       for (var i2 = 0; i2 < l; ++i2) {
         if (ai + 5 > ar.length) {
-          var n = new u8(ai + 8 + (l - i2 << 1));
+          var n = new u82(ai + 8 + (l - i2 << 1));
           n.set(ar);
           ar = n;
         }
@@ -1623,7 +1623,7 @@ var require_browser = __commonJS({
         else
           w(224 | c >> 12), w(128 | c >> 6 & 63), w(128 | c & 63);
       }
-      return slc(ar, 0, ai);
+      return slc2(ar, 0, ai);
     }
     function strFromU8(dat, latin1) {
       if (latin1) {
@@ -1631,12 +1631,12 @@ var require_browser = __commonJS({
         for (var i2 = 0; i2 < dat.length; i2 += 16384)
           r += String.fromCharCode.apply(null, dat.subarray(i2, i2 + 16384));
         return r;
-      } else if (td) {
-        return td.decode(dat);
+      } else if (td2) {
+        return td2.decode(dat);
       } else {
-        var _a2 = dutf8(dat), s = _a2.s, r = _a2.r;
+        var _a3 = dutf8(dat), s = _a3.s, r = _a3.r;
         if (r.length)
-          err(8);
+          err2(8);
         return s;
       }
     }
@@ -1648,7 +1648,7 @@ var require_browser = __commonJS({
     };
     var zh = function(d, b, z) {
       var fnl = b2(d, b + 28), efl = b2(d, b + 30), fn = strFromU8(d.subarray(b + 46, b + 46 + fnl), !(b2(d, b + 8) & 2048)), es = b + 46 + fnl;
-      var _a2 = z64hs(d, es, efl, z, b4(d, b + 20), b4(d, b + 24), b4(d, b + 42)), sc = _a2[0], su = _a2[1], off = _a2[2];
+      var _a3 = z64hs(d, es, efl, z, b4(d, b + 20), b4(d, b + 24), b4(d, b + 42)), sc = _a3[0], su = _a3[1], off = _a3[2];
       return [b2(d, b + 10), sc, su, fn, es + efl + b2(d, b + 32), off];
     };
     var z64hs = function(d, b, l, z, sc, su, off) {
@@ -1666,26 +1666,26 @@ var require_browser = __commonJS({
           }
         }
         if (z < 2)
-          err(13);
+          err2(13);
       }
       return [sc, su, off, 0];
     };
-    var exfl = function(ex) {
+    var exfl2 = function(ex) {
       var le = 0;
       if (ex) {
         for (var k in ex) {
           var l = ex[k].length;
           if (l > 65535)
-            err(9);
+            err2(9);
           le += l + 4;
         }
       }
       return le;
     };
-    var wzh = function(d, b, f, fn, u, c, ce, co) {
-      var fl2 = fn.length, ex = f.extra, col = co && co.length;
-      var exl = exfl(ex);
-      wbytes(d, b, ce != null ? 33639248 : 67324752), b += 4;
+    var wzh2 = function(d, b, f, fn, u, c, ce, co) {
+      var fl3 = fn.length, ex = f.extra, col = co && co.length;
+      var exl = exfl2(ex);
+      wbytes2(d, b, ce != null ? 33639248 : 67324752), b += 4;
       if (ce != null)
         d[b++] = 20, d[b++] = f.os;
       d[b] = 20, b += 2;
@@ -1693,27 +1693,27 @@ var require_browser = __commonJS({
       d[b++] = f.compression & 255, d[b++] = f.compression >> 8;
       var dt = new Date(f.mtime == null ? Date.now() : f.mtime), y = dt.getFullYear() - 1980;
       if (y < 0 || y > 119)
-        err(10);
-      wbytes(d, b, y << 25 | dt.getMonth() + 1 << 21 | dt.getDate() << 16 | dt.getHours() << 11 | dt.getMinutes() << 5 | dt.getSeconds() >> 1), b += 4;
+        err2(10);
+      wbytes2(d, b, y << 25 | dt.getMonth() + 1 << 21 | dt.getDate() << 16 | dt.getHours() << 11 | dt.getMinutes() << 5 | dt.getSeconds() >> 1), b += 4;
       if (c != -1) {
-        wbytes(d, b, f.crc);
-        wbytes(d, b + 4, c < 0 ? -c - 2 : c);
-        wbytes(d, b + 8, f.size);
+        wbytes2(d, b, f.crc);
+        wbytes2(d, b + 4, c < 0 ? -c - 2 : c);
+        wbytes2(d, b + 8, f.size);
       }
-      wbytes(d, b + 12, fl2);
-      wbytes(d, b + 14, exl), b += 16;
+      wbytes2(d, b + 12, fl3);
+      wbytes2(d, b + 14, exl), b += 16;
       if (ce != null) {
-        wbytes(d, b, col);
-        wbytes(d, b + 6, f.attrs);
-        wbytes(d, b + 10, ce), b += 14;
+        wbytes2(d, b, col);
+        wbytes2(d, b + 6, f.attrs);
+        wbytes2(d, b + 10, ce), b += 14;
       }
       d.set(fn, b);
-      b += fl2;
+      b += fl3;
       if (exl) {
         for (var k in ex) {
           var exf = ex[k], l = exf.length;
-          wbytes(d, b, +k);
-          wbytes(d, b + 2, l);
+          wbytes2(d, b, +k);
+          wbytes2(d, b + 2, l);
           d.set(exf, b + 4), b += 4 + l;
         }
       }
@@ -1721,17 +1721,17 @@ var require_browser = __commonJS({
         d.set(co, b), b += col;
       return b;
     };
-    var wzf = function(o, b, c, d, e) {
-      wbytes(o, b, 101010256);
-      wbytes(o, b + 8, c);
-      wbytes(o, b + 10, c);
-      wbytes(o, b + 12, d);
-      wbytes(o, b + 16, e);
+    var wzf2 = function(o, b, c, d, e) {
+      wbytes2(o, b, 101010256);
+      wbytes2(o, b + 8, c);
+      wbytes2(o, b + 10, c);
+      wbytes2(o, b + 12, d);
+      wbytes2(o, b + 16, e);
     };
     var ZipPassThrough = /* @__PURE__ */ (function() {
       function ZipPassThrough2(filename) {
         this.filename = filename;
-        this.c = crc();
+        this.c = crc2();
         this.size = 0;
         this.compression = 0;
       }
@@ -1740,7 +1740,7 @@ var require_browser = __commonJS({
       };
       ZipPassThrough2.prototype.push = function(chunk, final) {
         if (!this.ondata)
-          err(5);
+          err2(5);
         this.c.p(chunk);
         this.size += chunk.length;
         if (final)
@@ -1781,8 +1781,8 @@ var require_browser = __commonJS({
         if (!opts)
           opts = {};
         ZipPassThrough.call(this, filename);
-        this.d = new AsyncDeflate(opts, function(err2, dat, final) {
-          _this.ondata(err2, dat, final);
+        this.d = new AsyncDeflate(opts, function(err3, dat, final) {
+          _this.ondata(err3, dat, final);
         });
         this.compression = 8;
         this.flag = dbf(opts.level);
@@ -1806,18 +1806,18 @@ var require_browser = __commonJS({
       Zip2.prototype.add = function(file) {
         var _this = this;
         if (!this.ondata)
-          err(5);
+          err2(5);
         if (this.d & 2)
-          this.ondata(err(4 + (this.d & 1) * 8, 0, 1), null, false);
+          this.ondata(err2(4 + (this.d & 1) * 8, 0, 1), null, false);
         else {
-          var f = strToU8(file.filename), fl_1 = f.length;
-          var com = file.comment, o = com && strToU8(com);
+          var f = strToU82(file.filename), fl_1 = f.length;
+          var com = file.comment, o = com && strToU82(com);
           var u = fl_1 != file.filename.length || o && com.length != o.length;
-          var hl_1 = fl_1 + exfl(file.extra) + 30;
+          var hl_1 = fl_1 + exfl2(file.extra) + 30;
           if (fl_1 > 65535)
-            this.ondata(err(11, 0, 1), null, false);
-          var header = new u8(hl_1);
-          wzh(header, 0, file, f, u, -1);
+            this.ondata(err2(11, 0, 1), null, false);
+          var header = new u82(hl_1);
+          wzh2(header, 0, file, f, u, -1);
           var chks_1 = [header];
           var pAll_1 = function() {
             for (var _i = 0, chks_2 = chks_1; _i < chks_2.length; _i++) {
@@ -1829,7 +1829,7 @@ var require_browser = __commonJS({
           var tr_1 = this.d;
           this.d = 0;
           var ind_1 = this.u.length;
-          var uf_1 = mrg(file, {
+          var uf_1 = mrg2(file, {
             f,
             u,
             o,
@@ -1850,19 +1850,19 @@ var require_browser = __commonJS({
             }
           });
           var cl_1 = 0;
-          file.ondata = function(err2, dat, final) {
-            if (err2) {
-              _this.ondata(err2, dat, final);
+          file.ondata = function(err3, dat, final) {
+            if (err3) {
+              _this.ondata(err3, dat, final);
               _this.terminate();
             } else {
               cl_1 += dat.length;
               chks_1.push(dat);
               if (final) {
-                var dd = new u8(16);
-                wbytes(dd, 0, 134695760);
-                wbytes(dd, 4, file.crc);
-                wbytes(dd, 8, cl_1);
-                wbytes(dd, 12, file.size);
+                var dd = new u82(16);
+                wbytes2(dd, 0, 134695760);
+                wbytes2(dd, 4, file.crc);
+                wbytes2(dd, 8, cl_1);
+                wbytes2(dd, 12, file.size);
                 chks_1.push(dd);
                 uf_1.c = cl_1, uf_1.b = hl_1 + cl_1 + 16, uf_1.crc = file.crc, uf_1.size = file.size;
                 if (tr_1)
@@ -1878,7 +1878,7 @@ var require_browser = __commonJS({
       Zip2.prototype.end = function() {
         var _this = this;
         if (this.d & 2) {
-          this.ondata(err(4 + (this.d & 1) * 8, 0, 1), null, true);
+          this.ondata(err2(4 + (this.d & 1) * 8, 0, 1), null, true);
           return;
         }
         if (this.d)
@@ -1898,23 +1898,23 @@ var require_browser = __commonJS({
       };
       Zip2.prototype.e = function() {
         var bt = 0, l = 0, tl = 0;
-        for (var _i = 0, _a2 = this.u; _i < _a2.length; _i++) {
-          var f = _a2[_i];
-          tl += 46 + f.f.length + exfl(f.extra) + (f.o ? f.o.length : 0);
+        for (var _i = 0, _a3 = this.u; _i < _a3.length; _i++) {
+          var f = _a3[_i];
+          tl += 46 + f.f.length + exfl2(f.extra) + (f.o ? f.o.length : 0);
         }
-        var out = new u8(tl + 22);
-        for (var _b2 = 0, _c = this.u; _b2 < _c.length; _b2++) {
-          var f = _c[_b2];
-          wzh(out, bt, f, f.f, f.u, -f.c - 2, l, f.o);
-          bt += 46 + f.f.length + exfl(f.extra) + (f.o ? f.o.length : 0), l += f.b;
+        var out = new u82(tl + 22);
+        for (var _b3 = 0, _c = this.u; _b3 < _c.length; _b3++) {
+          var f = _c[_b3];
+          wzh2(out, bt, f, f.f, f.u, -f.c - 2, l, f.o);
+          bt += 46 + f.f.length + exfl2(f.extra) + (f.o ? f.o.length : 0), l += f.b;
         }
-        wzf(out, bt, this.u.length, tl, l);
+        wzf2(out, bt, this.u.length, tl, l);
         this.ondata(null, out, true);
         this.d = 2;
       };
       Zip2.prototype.terminate = function() {
-        for (var _i = 0, _a2 = this.u; _i < _a2.length; _i++) {
-          var f = _a2[_i];
+        for (var _i = 0, _a3 = this.u; _i < _a3.length; _i++) {
+          var f = _a3[_i];
           f.t();
         }
         this.d = 2;
@@ -1926,9 +1926,9 @@ var require_browser = __commonJS({
       if (!cb)
         cb = opts, opts = {};
       if (typeof cb != "function")
-        err(7);
+        err2(7);
       var r = {};
-      fltn(data, "", r, opts);
+      fltn2(data, "", r, opts);
       var k = Object.keys(r);
       var lft = k.length, o = 0, tot = 0;
       var slft = lft, files = new Array(lft);
@@ -1946,34 +1946,34 @@ var require_browser = __commonJS({
         cbd = cb;
       });
       var cbf = function() {
-        var out = new u8(tot + 22), oe = o, cdl = tot - o;
+        var out = new u82(tot + 22), oe = o, cdl = tot - o;
         tot = 0;
         for (var i3 = 0; i3 < slft; ++i3) {
           var f = files[i3];
           try {
             var l = f.c.length;
-            wzh(out, tot, f, f.f, f.u, l);
-            var badd = 30 + f.f.length + exfl(f.extra);
+            wzh2(out, tot, f, f.f, f.u, l);
+            var badd = 30 + f.f.length + exfl2(f.extra);
             var loc = tot + badd;
             out.set(f.c, loc);
-            wzh(out, o, f, f.f, f.u, l, tot, f.m), o += 16 + badd + (f.m ? f.m.length : 0), tot = loc + l;
+            wzh2(out, o, f, f.f, f.u, l, tot, f.m), o += 16 + badd + (f.m ? f.m.length : 0), tot = loc + l;
           } catch (e) {
             return cbd(e, null);
           }
         }
-        wzf(out, o, files.length, cdl, oe);
+        wzf2(out, o, files.length, cdl, oe);
         cbd(null, out);
       };
       if (!lft)
         cbf();
       var _loop_1 = function(i3) {
         var fn = k[i3];
-        var _a2 = r[fn], file = _a2[0], p = _a2[1];
-        var c = crc(), size = file.length;
+        var _a3 = r[fn], file = _a3[0], p = _a3[1];
+        var c = crc2(), size = file.length;
         c.p(file);
-        var f = strToU8(fn), s = f.length;
-        var com = p.comment, m = com && strToU8(com), ms = m && m.length;
-        var exl = exfl(p.extra);
+        var f = strToU82(fn), s = f.length;
+        var com = p.comment, m = com && strToU82(com), ms = m && m.length;
+        var exl = exfl2(p.extra);
         var compression = p.level == 0 ? 0 : 8;
         var cbl = function(e, d) {
           if (e) {
@@ -1981,7 +1981,7 @@ var require_browser = __commonJS({
             cbd(e, null);
           } else {
             var l = d.length;
-            files[i3] = mrg(p, {
+            files[i3] = mrg2(p, {
               size,
               crc: c.d(),
               c: d,
@@ -1997,12 +1997,12 @@ var require_browser = __commonJS({
           }
         };
         if (s > 65535)
-          cbl(err(11, 0, 1), null);
+          cbl(err2(11, 0, 1), null);
         if (!compression)
           cbl(null, file);
         else if (size < 16e4) {
           try {
-            cbl(null, deflateSync(file, p));
+            cbl(null, deflateSync2(file, p));
           } catch (e) {
             cbl(e, null);
           }
@@ -2014,26 +2014,26 @@ var require_browser = __commonJS({
       }
       return tAll;
     }
-    function zipSync(data, opts) {
+    function zipSync2(data, opts) {
       if (!opts)
         opts = {};
       var r = {};
       var files = [];
-      fltn(data, "", r, opts);
+      fltn2(data, "", r, opts);
       var o = 0;
       var tot = 0;
       for (var fn in r) {
-        var _a2 = r[fn], file = _a2[0], p = _a2[1];
+        var _a3 = r[fn], file = _a3[0], p = _a3[1];
         var compression = p.level == 0 ? 0 : 8;
-        var f = strToU8(fn), s = f.length;
-        var com = p.comment, m = com && strToU8(com), ms = m && m.length;
-        var exl = exfl(p.extra);
+        var f = strToU82(fn), s = f.length;
+        var com = p.comment, m = com && strToU82(com), ms = m && m.length;
+        var exl = exfl2(p.extra);
         if (s > 65535)
-          err(11);
-        var d = compression ? deflateSync(file, p) : file, l = d.length;
-        var c = crc();
+          err2(11);
+        var d = compression ? deflateSync2(file, p) : file, l = d.length;
+        var c = crc2();
         c.p(file);
-        files.push(mrg(p, {
+        files.push(mrg2(p, {
           size: file.length,
           crc: c.d(),
           c: d,
@@ -2046,15 +2046,15 @@ var require_browser = __commonJS({
         o += 30 + s + exl + l;
         tot += 76 + 2 * (s + exl) + (ms || 0) + l;
       }
-      var out = new u8(tot + 22), oe = o, cdl = tot - o;
+      var out = new u82(tot + 22), oe = o, cdl = tot - o;
       for (var i2 = 0; i2 < files.length; ++i2) {
         var f = files[i2];
-        wzh(out, f.o, f, f.f, f.u, f.c.length);
-        var badd = 30 + f.f.length + exfl(f.extra);
+        wzh2(out, f.o, f, f.f, f.u, f.c.length);
+        var badd = 30 + f.f.length + exfl2(f.extra);
         out.set(f.c, f.o + badd);
-        wzh(out, o, f, f.f, f.u, f.c.length, f.o, f.m), o += 16 + badd + (f.m ? f.m.length : 0);
+        wzh2(out, o, f, f.f, f.u, f.c.length, f.o, f.m), o += 16 + badd + (f.m ? f.m.length : 0);
       }
-      wzf(out, o, files.length, cdl, oe);
+      wzf2(out, o, files.length, cdl, oe);
       return out;
     }
     var UnzipPassThrough = /* @__PURE__ */ (function() {
@@ -2093,15 +2093,15 @@ var require_browser = __commonJS({
             _this.ondata(null, dat, final);
           });
         } else {
-          this.i = new AsyncInflate(function(err2, dat, final) {
-            _this.ondata(err2, dat, final);
+          this.i = new AsyncInflate(function(err3, dat, final) {
+            _this.ondata(err3, dat, final);
           });
           this.terminate = this.i.terminate;
         }
       }
       AsyncUnzipInflate2.prototype.push = function(chunk, final) {
         if (this.i.terminate)
-          chunk = slc(chunk, 0);
+          chunk = slc2(chunk, 0);
         this.i.push(chunk, final);
       };
       AsyncUnzipInflate2.compression = 8;
@@ -2115,14 +2115,14 @@ var require_browser = __commonJS({
         this.o = {
           0: UnzipPassThrough
         };
-        this.p = et;
+        this.p = et2;
       }
       Unzip2.prototype.push = function(chunk, final) {
         var _this = this;
         if (!this.onfile)
-          err(5);
+          err2(5);
         if (!this.p)
-          err(4);
+          err2(4);
         if (this.c > 0) {
           var len = Math.min(this.c, chunk.length);
           var toAdd = chunk.subarray(0, len);
@@ -2141,7 +2141,7 @@ var require_browser = __commonJS({
           else if (!chunk.length)
             buf = this.p;
           else {
-            buf = new u8(this.p.length + chunk.length);
+            buf = new u82(this.p.length + chunk.length);
             buf.set(this.p), buf.set(chunk, this.p.length);
           }
           var l = buf.length, oc = this.c, add = oc && this.d;
@@ -2158,7 +2158,7 @@ var require_browser = __commonJS({
                 f = 2;
                 var lsc = b4(buf, i2 + 18), lsu = b4(buf, i2 + 22);
                 var fn_1 = strFromU8(buf.subarray(i2 + 30, i2 += 30 + fnl), !u);
-                var _a2 = z64hs(buf, i2, es, 2, lsc, lsu, 0), sc_1 = _a2[0], su_1 = _a2[1], z64 = _a2[3];
+                var _a3 = z64hs(buf, i2, es, 2, lsc, lsu, 0), sc_1 = _a3[0], su_1 = _a3[1], z64 = _a3[3];
                 if (dd)
                   sc_1 = -1 - z64;
                 i2 += es;
@@ -2169,16 +2169,16 @@ var require_browser = __commonJS({
                   compression: cmp_1,
                   start: function() {
                     if (!file_1.ondata)
-                      err(5);
+                      err2(5);
                     if (!sc_1)
-                      file_1.ondata(null, et, true);
+                      file_1.ondata(null, et2, true);
                     else {
                       var ctr = _this.o[cmp_1];
                       if (!ctr)
-                        file_1.ondata(err(14, "unknown compression type " + cmp_1, 1), null, false);
+                        file_1.ondata(err2(14, "unknown compression type " + cmp_1, 1), null, false);
                       d_1 = sc_1 < 0 ? new ctr(fn_1) : new ctr(fn_1, sc_1, su_1);
-                      d_1.ondata = function(err2, dat3, final2) {
-                        file_1.ondata(err2, dat3, final2);
+                      d_1.ondata = function(err3, dat3, final2) {
+                        file_1.ondata(err3, dat3, final2);
                       };
                       for (var _i = 0, chks_4 = chks_3; _i < chks_4.length; _i++) {
                         var dat2 = chks_4[_i];
@@ -2187,7 +2187,7 @@ var require_browser = __commonJS({
                       if (_this.k[0] == chks_3 && _this.c)
                         _this.d = d_1;
                       else
-                        d_1.push(et, true);
+                        d_1.push(et2, true);
                     }
                   },
                   terminate: function() {
@@ -2216,7 +2216,7 @@ var require_browser = __commonJS({
             if (state_1 === "break")
               break;
           }
-          this.p = et;
+          this.p = et2;
           if (oc < 0) {
             var dat = f ? buf.subarray(0, is - 12 - (oc == -2 && 8) - (b4(buf, is - 16) == 134695760 && 4)) : buf.subarray(0, i2);
             if (add)
@@ -2230,7 +2230,7 @@ var require_browser = __commonJS({
         }
         if (final) {
           if (this.c)
-            err(13);
+            err2(13);
           this.p = null;
         }
       };
@@ -2247,7 +2247,7 @@ var require_browser = __commonJS({
       if (!cb)
         cb = opts, opts = {};
       if (typeof cb != "function")
-        err(7);
+        err2(7);
       var term = [];
       var tAll = function() {
         for (var i3 = 0; i3 < term.length; ++i3)
@@ -2265,7 +2265,7 @@ var require_browser = __commonJS({
       var e = data.length - 22;
       for (; b4(data, e) != 101010256; --e) {
         if (!e || data.length - e > 65558) {
-          cbd(err(13, 0, 1), null);
+          cbd(err2(13, 0, 1), null);
           return tAll;
         }
       }
@@ -2285,7 +2285,7 @@ var require_browser = __commonJS({
         }
         var fltr = opts && opts.filter;
         var _loop_3 = function(i3) {
-          var _a2 = zh(data, o, z), c_1 = _a2[0], sc = _a2[1], su = _a2[2], fn = _a2[3], no = _a2[4], off = _a2[5], b = slzh(data, off);
+          var _a3 = zh(data, o, z), c_1 = _a3[0], sc = _a3[1], su = _a3[2], fn = _a3[3], no = _a3[4], off = _a3[5], b = slzh(data, off);
           o = no;
           var cbl = function(e2, d) {
             if (e2) {
@@ -2305,19 +2305,19 @@ var require_browser = __commonJS({
             compression: c_1
           })) {
             if (!c_1)
-              cbl(null, slc(data, b, b + sc));
+              cbl(null, slc2(data, b, b + sc));
             else if (c_1 == 8) {
               var infl = data.subarray(b, b + sc);
               if (su < 524288 || sc > 0.8 * su) {
                 try {
-                  cbl(null, inflateSync(infl, { out: new u8(su) }));
+                  cbl(null, inflateSync(infl, { out: new u82(su) }));
                 } catch (e2) {
                   cbl(e2, null);
                 }
               } else
                 term.push(inflate(infl, { size: su }, cbl));
             } else
-              cbl(err(14, "unknown compression type " + c_1, 1), null);
+              cbl(err2(14, "unknown compression type " + c_1, 1), null);
           } else
             cbl(null, null);
         };
@@ -2333,7 +2333,7 @@ var require_browser = __commonJS({
       var e = data.length - 22;
       for (; b4(data, e) != 101010256; --e) {
         if (!e || data.length - e > 65558)
-          err(13);
+          err2(13);
       }
       ;
       var c = b2(data, e + 8);
@@ -2351,7 +2351,7 @@ var require_browser = __commonJS({
       }
       var fltr = opts && opts.filter;
       for (var i2 = 0; i2 < c; ++i2) {
-        var _a2 = zh(data, o, z), c_2 = _a2[0], sc = _a2[1], su = _a2[2], fn = _a2[3], no = _a2[4], off = _a2[5], b = slzh(data, off);
+        var _a3 = zh(data, o, z), c_2 = _a3[0], sc = _a3[1], su = _a3[2], fn = _a3[3], no = _a3[4], off = _a3[5], b = slzh(data, off);
         o = no;
         if (!fltr || fltr({
           name: fn,
@@ -2360,11 +2360,11 @@ var require_browser = __commonJS({
           compression: c_2
         })) {
           if (!c_2)
-            files[fn] = slc(data, b, b + sc);
+            files[fn] = slc2(data, b, b + sc);
           else if (c_2 == 8)
-            files[fn] = inflateSync(data.subarray(b, b + sc), { out: new u8(su) });
+            files[fn] = inflateSync(data.subarray(b, b + sc), { out: new u82(su) });
           else
-            err(14, "unknown compression type " + c_2);
+            err2(14, "unknown compression type " + c_2);
         }
       }
       return files;
@@ -2386,10 +2386,10 @@ var require_pluginManifestRules = __commonJS({
     function textList(value, maxItems = 12, max = 300) {
       return Array.isArray(value) ? value.map((item) => text2(item, max)).filter(Boolean).slice(0, maxItems) : [];
     }
-    function toId(value) {
+    function toId2(value) {
       return String(value ?? "").normalize("NFKC").trim().toLowerCase().replace(/[^a-z0-9._-]+/gu, "-").replace(/^-+|-+$/gu, "").slice(0, 63);
     }
-    function readFrontMatter(markdown) {
+    function readFrontMatter2(markdown) {
       const match = /^---\s*\r?\n([\s\S]*?)\r?\n---/u.exec(markdown);
       const fields = {};
       if (match) {
@@ -2440,7 +2440,7 @@ var require_pluginManifestRules = __commonJS({
         };
       }).filter(Boolean);
     }
-    function normalizePluginManifest(raw) {
+    function normalizePluginManifest2(raw) {
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: "plugin.json \u4E0D\u662F\u4E00\u4E2A JSON \u5BF9\u8C61\u3002" };
       const id = text2(raw.id, 63);
       if (!ID_PATTERN.test(id)) return { error: `\u63D2\u4EF6 id\u201C${id}\u201D\u4E0D\u5408\u683C\uFF1A\u53EA\u80FD\u7528\u5C0F\u5199\u5B57\u6BCD\u3001\u6570\u5B57\u3001\u70B9\u3001\u6A2A\u7EBF\u548C\u4E0B\u5212\u7EBF\uFF0C2\uFF5E63 \u4E2A\u5B57\u7B26\u3002` };
@@ -2478,15 +2478,15 @@ var require_pluginManifestRules = __commonJS({
         }
       };
     }
-    module.exports = { ID_PATTERN, MANIFEST_FILE, SKILL_FILE, normalizePluginManifest, readFrontMatter, toId };
+    module.exports = { ID_PATTERN, MANIFEST_FILE, SKILL_FILE, normalizePluginManifest: normalizePluginManifest2, readFrontMatter: readFrontMatter2, toId: toId2 };
   }
 });
 
 // electron/pluginZipRules.cjs
 var require_pluginZipRules = __commonJS({
   "electron/pluginZipRules.cjs"(exports, module) {
-    var { unzipSync, zipSync } = require_browser();
-    var { MANIFEST_FILE, SKILL_FILE, normalizePluginManifest, readFrontMatter, toId, ID_PATTERN } = require_pluginManifestRules();
+    var { unzipSync, zipSync: zipSync2 } = require_browser();
+    var { MANIFEST_FILE, SKILL_FILE, normalizePluginManifest: normalizePluginManifest2, readFrontMatter: readFrontMatter2, toId: toId2, ID_PATTERN } = require_pluginManifestRules();
     var MAX_ZIP_BYTES = 10 * 1024 * 1024;
     var MAX_FILES = 2e3;
     var SKIPPED_PARTS = /* @__PURE__ */ new Set([".git", "node_modules", "__pycache__", ".venv", "__MACOSX"]);
@@ -2518,21 +2518,21 @@ var require_pluginZipRules = __commonJS({
       let result;
       if (files[MANIFEST_FILE]) {
         try {
-          result = normalizePluginManifest(JSON.parse(decodeText(files[MANIFEST_FILE])));
+          result = normalizePluginManifest2(JSON.parse(decodeText(files[MANIFEST_FILE])));
         } catch (error) {
           return { error: `plugin.json \u8BFB\u4E0D\u61C2\uFF1A${error.message}` };
         }
         if (result.manifest?.kind === "skill" && !files[result.manifest.skill.file]) return { error: `\u627E\u4E0D\u5230\u6280\u80FD\u8BF4\u660E\u6587\u4EF6 ${result.manifest.skill.file}\u3002` };
       } else {
-        const front = readFrontMatter(decodeText(files[SKILL_FILE]));
-        const id = toId(front.name || root.split("/").filter(Boolean).pop() || "");
+        const front = readFrontMatter2(decodeText(files[SKILL_FILE]));
+        const id = toId2(front.name || root.split("/").filter(Boolean).pop() || "");
         if (!ID_PATTERN.test(id)) return { error: "SKILL.md \u5F00\u5934\u9700\u8981 name\uFF08\u82F1\u6587\u3001\u6570\u5B57\u548C\u6A2A\u7EBF\uFF09\uFF0C\u4F5C\u4E3A\u63D2\u4EF6 id\u3002" };
-        result = normalizePluginManifest({ description: front.description || `${front.title || id} \u6280\u80FD`, id, kind: "skill", name: front.title || front.name || id, skill: { file: SKILL_FILE } });
+        result = normalizePluginManifest2({ description: front.description || `${front.title || id} \u6280\u80FD`, id, kind: "skill", name: front.title || front.name || id, skill: { file: SKILL_FILE } });
         if (result.manifest) files[MANIFEST_FILE] = new TextEncoder().encode(`${JSON.stringify(result.manifest, null, 2)}
 `);
       }
       if (!result.manifest) return { error: result.error };
-      return { files, manifest: result.manifest, zip: zipSync(files, { level: 6 }) };
+      return { files, manifest: result.manifest, zip: zipSync2(files, { level: 6 }) };
     }
     module.exports = { MAX_ZIP_BYTES, readPluginZip: readPluginZip2 };
   }
@@ -2738,8 +2738,932 @@ async function routeIncidents(request, env, now, helpers) {
   return null;
 }
 
+// ../ai-desktop-pet/node_modules/fflate/esm/browser.js
+var u8 = Uint8Array;
+var u16 = Uint16Array;
+var i32 = Int32Array;
+var fleb = new u8([
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  1,
+  1,
+  2,
+  2,
+  2,
+  2,
+  3,
+  3,
+  3,
+  3,
+  4,
+  4,
+  4,
+  4,
+  5,
+  5,
+  5,
+  5,
+  0,
+  /* unused */
+  0,
+  0,
+  /* impossible */
+  0
+]);
+var fdeb = new u8([
+  0,
+  0,
+  0,
+  0,
+  1,
+  1,
+  2,
+  2,
+  3,
+  3,
+  4,
+  4,
+  5,
+  5,
+  6,
+  6,
+  7,
+  7,
+  8,
+  8,
+  9,
+  9,
+  10,
+  10,
+  11,
+  11,
+  12,
+  12,
+  13,
+  13,
+  /* unused */
+  0,
+  0
+]);
+var clim = new u8([16, 17, 18, 0, 8, 7, 9, 6, 10, 5, 11, 4, 12, 3, 13, 2, 14, 1, 15]);
+var freb = function(eb, start) {
+  var b = new u16(31);
+  for (var i = 0; i < 31; ++i) {
+    b[i] = start += 1 << eb[i - 1];
+  }
+  var r = new i32(b[30]);
+  for (var i = 1; i < 30; ++i) {
+    for (var j = b[i]; j < b[i + 1]; ++j) {
+      r[j] = j - b[i] << 5 | i;
+    }
+  }
+  return { b, r };
+};
+var _a = freb(fleb, 2);
+var fl = _a.b;
+var revfl = _a.r;
+fl[28] = 258, revfl[258] = 28;
+var _b = freb(fdeb, 0);
+var fd = _b.b;
+var revfd = _b.r;
+var rev = new u16(32768);
+for (i = 0; i < 32768; ++i) {
+  x = (i & 43690) >> 1 | (i & 21845) << 1;
+  x = (x & 52428) >> 2 | (x & 13107) << 2;
+  x = (x & 61680) >> 4 | (x & 3855) << 4;
+  rev[i] = ((x & 65280) >> 8 | (x & 255) << 8) >> 1;
+}
+var x;
+var i;
+var hMap = (function(cd, mb, r) {
+  var s = cd.length;
+  var i = 0;
+  var l = new u16(mb);
+  for (; i < s; ++i) {
+    if (cd[i])
+      ++l[cd[i] - 1];
+  }
+  var le = new u16(mb);
+  for (i = 1; i < mb; ++i) {
+    le[i] = le[i - 1] + l[i - 1] << 1;
+  }
+  var co;
+  if (r) {
+    co = new u16(1 << mb);
+    var rvb = 15 - mb;
+    for (i = 0; i < s; ++i) {
+      if (cd[i]) {
+        var sv = i << 4 | cd[i];
+        var r_1 = mb - cd[i];
+        var v = le[cd[i] - 1]++ << r_1;
+        for (var m = v | (1 << r_1) - 1; v <= m; ++v) {
+          co[rev[v] >> rvb] = sv;
+        }
+      }
+    }
+  } else {
+    co = new u16(s);
+    for (i = 0; i < s; ++i) {
+      if (cd[i]) {
+        co[i] = rev[le[cd[i] - 1]++] >> 15 - cd[i];
+      }
+    }
+  }
+  return co;
+});
+var flt = new u8(288);
+for (i = 0; i < 144; ++i)
+  flt[i] = 8;
+var i;
+for (i = 144; i < 256; ++i)
+  flt[i] = 9;
+var i;
+for (i = 256; i < 280; ++i)
+  flt[i] = 7;
+var i;
+for (i = 280; i < 288; ++i)
+  flt[i] = 8;
+var i;
+var fdt = new u8(32);
+for (i = 0; i < 32; ++i)
+  fdt[i] = 5;
+var i;
+var flm = /* @__PURE__ */ hMap(flt, 9, 0);
+var fdm = /* @__PURE__ */ hMap(fdt, 5, 0);
+var shft = function(p) {
+  return (p + 7) / 8 | 0;
+};
+var slc = function(v, s, e) {
+  if (s == null || s < 0)
+    s = 0;
+  if (e == null || e > v.length)
+    e = v.length;
+  return new u8(v.subarray(s, e));
+};
+var ec = [
+  "unexpected EOF",
+  "invalid block type",
+  "invalid length/literal",
+  "invalid distance",
+  "stream finished",
+  "no stream handler",
+  ,
+  // determined by compression function
+  "no callback",
+  "invalid UTF-8 data",
+  "extra field too long",
+  "date not in range 1980-2099",
+  "filename too long",
+  "stream finishing",
+  "invalid zip data"
+  // determined by unknown compression method
+];
+var err = function(ind, msg, nt) {
+  var e = new Error(msg || ec[ind]);
+  e.code = ind;
+  if (Error.captureStackTrace)
+    Error.captureStackTrace(e, err);
+  if (!nt)
+    throw e;
+  return e;
+};
+var wbits = function(d, p, v) {
+  v <<= p & 7;
+  var o = p / 8 | 0;
+  d[o] |= v;
+  d[o + 1] |= v >> 8;
+};
+var wbits16 = function(d, p, v) {
+  v <<= p & 7;
+  var o = p / 8 | 0;
+  d[o] |= v;
+  d[o + 1] |= v >> 8;
+  d[o + 2] |= v >> 16;
+};
+var hTree = function(d, mb) {
+  var t = [];
+  for (var i = 0; i < d.length; ++i) {
+    if (d[i])
+      t.push({ s: i, f: d[i] });
+  }
+  var s = t.length;
+  var t2 = t.slice();
+  if (!s)
+    return { t: et, l: 0 };
+  if (s == 1) {
+    var v = new u8(t[0].s + 1);
+    v[t[0].s] = 1;
+    return { t: v, l: 1 };
+  }
+  t.sort(function(a, b) {
+    return a.f - b.f;
+  });
+  t.push({ s: -1, f: 25001 });
+  var l = t[0], r = t[1], i0 = 0, i1 = 1, i2 = 2;
+  t[0] = { s: -1, f: l.f + r.f, l, r };
+  while (i1 != s - 1) {
+    l = t[t[i0].f < t[i2].f ? i0++ : i2++];
+    r = t[i0 != i1 && t[i0].f < t[i2].f ? i0++ : i2++];
+    t[i1++] = { s: -1, f: l.f + r.f, l, r };
+  }
+  var maxSym = t2[0].s;
+  for (var i = 1; i < s; ++i) {
+    if (t2[i].s > maxSym)
+      maxSym = t2[i].s;
+  }
+  var tr = new u16(maxSym + 1);
+  var mbt = ln(t[i1 - 1], tr, 0);
+  if (mbt > mb) {
+    var i = 0, dt = 0;
+    var lft = mbt - mb, cst = 1 << lft;
+    t2.sort(function(a, b) {
+      return tr[b.s] - tr[a.s] || a.f - b.f;
+    });
+    for (; i < s; ++i) {
+      var i2_1 = t2[i].s;
+      if (tr[i2_1] > mb) {
+        dt += cst - (1 << mbt - tr[i2_1]);
+        tr[i2_1] = mb;
+      } else
+        break;
+    }
+    dt >>= lft;
+    while (dt > 0) {
+      var i2_2 = t2[i].s;
+      if (tr[i2_2] < mb)
+        dt -= 1 << mb - tr[i2_2]++ - 1;
+      else
+        ++i;
+    }
+    for (; i >= 0 && dt; --i) {
+      var i2_3 = t2[i].s;
+      if (tr[i2_3] == mb) {
+        --tr[i2_3];
+        ++dt;
+      }
+    }
+    mbt = mb;
+  }
+  return { t: new u8(tr), l: mbt };
+};
+var ln = function(n, l, d) {
+  return n.s == -1 ? Math.max(ln(n.l, l, d + 1), ln(n.r, l, d + 1)) : l[n.s] = d;
+};
+var lc = function(c) {
+  var s = c.length;
+  while (s && !c[--s])
+    ;
+  var cl = new u16(++s);
+  var cli = 0, cln = c[0], cls = 1;
+  var w = function(v) {
+    cl[cli++] = v;
+  };
+  for (var i = 1; i <= s; ++i) {
+    if (c[i] == cln && i != s)
+      ++cls;
+    else {
+      if (!cln && cls > 2) {
+        for (; cls > 138; cls -= 138)
+          w(32754);
+        if (cls > 2) {
+          w(cls > 10 ? cls - 11 << 5 | 28690 : cls - 3 << 5 | 12305);
+          cls = 0;
+        }
+      } else if (cls > 3) {
+        w(cln), --cls;
+        for (; cls > 6; cls -= 6)
+          w(8304);
+        if (cls > 2)
+          w(cls - 3 << 5 | 8208), cls = 0;
+      }
+      while (cls--)
+        w(cln);
+      cls = 1;
+      cln = c[i];
+    }
+  }
+  return { c: cl.subarray(0, cli), n: s };
+};
+var clen = function(cf, cl) {
+  var l = 0;
+  for (var i = 0; i < cl.length; ++i)
+    l += cf[i] * cl[i];
+  return l;
+};
+var wfblk = function(out, pos, dat) {
+  var s = dat.length;
+  var o = shft(pos + 2);
+  out[o] = s & 255;
+  out[o + 1] = s >> 8;
+  out[o + 2] = out[o] ^ 255;
+  out[o + 3] = out[o + 1] ^ 255;
+  for (var i = 0; i < s; ++i)
+    out[o + i + 4] = dat[i];
+  return (o + 4 + s) * 8;
+};
+var wblk = function(dat, out, final, syms, lf, df, eb, li, bs, bl, p) {
+  wbits(out, p++, final);
+  ++lf[256];
+  var _a2 = hTree(lf, 15), dlt = _a2.t, mlb = _a2.l;
+  var _b2 = hTree(df, 15), ddt = _b2.t, mdb = _b2.l;
+  var _c = lc(dlt), lclt = _c.c, nlc = _c.n;
+  var _d = lc(ddt), lcdt = _d.c, ndc = _d.n;
+  var lcfreq = new u16(19);
+  for (var i = 0; i < lclt.length; ++i)
+    ++lcfreq[lclt[i] & 31];
+  for (var i = 0; i < lcdt.length; ++i)
+    ++lcfreq[lcdt[i] & 31];
+  var _e = hTree(lcfreq, 7), lct = _e.t, mlcb = _e.l;
+  var nlcc = 19;
+  for (; nlcc > 4 && !lct[clim[nlcc - 1]]; --nlcc)
+    ;
+  var flen = bl + 5 << 3;
+  var ftlen = clen(lf, flt) + clen(df, fdt) + eb;
+  var dtlen = clen(lf, dlt) + clen(df, ddt) + eb + 14 + 3 * nlcc + clen(lcfreq, lct) + 2 * lcfreq[16] + 3 * lcfreq[17] + 7 * lcfreq[18];
+  if (bs >= 0 && flen <= ftlen && flen <= dtlen)
+    return wfblk(out, p, dat.subarray(bs, bs + bl));
+  var lm, ll, dm, dl;
+  wbits(out, p, 1 + (dtlen < ftlen)), p += 2;
+  if (dtlen < ftlen) {
+    lm = hMap(dlt, mlb, 0), ll = dlt, dm = hMap(ddt, mdb, 0), dl = ddt;
+    var llm = hMap(lct, mlcb, 0);
+    wbits(out, p, nlc - 257);
+    wbits(out, p + 5, ndc - 1);
+    wbits(out, p + 10, nlcc - 4);
+    p += 14;
+    for (var i = 0; i < nlcc; ++i)
+      wbits(out, p + 3 * i, lct[clim[i]]);
+    p += 3 * nlcc;
+    var lcts = [lclt, lcdt];
+    for (var it = 0; it < 2; ++it) {
+      var clct = lcts[it];
+      for (var i = 0; i < clct.length; ++i) {
+        var len = clct[i] & 31;
+        wbits(out, p, llm[len]), p += lct[len];
+        if (len > 15)
+          wbits(out, p, clct[i] >> 5 & 127), p += clct[i] >> 12;
+      }
+    }
+  } else {
+    lm = flm, ll = flt, dm = fdm, dl = fdt;
+  }
+  for (var i = 0; i < li; ++i) {
+    var sym = syms[i];
+    if (sym > 255) {
+      var len = sym >> 18 & 31;
+      wbits16(out, p, lm[len + 257]), p += ll[len + 257];
+      if (len > 7)
+        wbits(out, p, sym >> 23 & 31), p += fleb[len];
+      var dst = sym & 31;
+      wbits16(out, p, dm[dst]), p += dl[dst];
+      if (dst > 3)
+        wbits16(out, p, sym >> 5 & 8191), p += fdeb[dst];
+    } else {
+      wbits16(out, p, lm[sym]), p += ll[sym];
+    }
+  }
+  wbits16(out, p, lm[256]);
+  return p + ll[256];
+};
+var deo = /* @__PURE__ */ new i32([65540, 131080, 131088, 131104, 262176, 1048704, 1048832, 2114560, 2117632]);
+var et = /* @__PURE__ */ new u8(0);
+var dflt = function(dat, lvl, plvl, pre, post, st) {
+  var s = st.z || dat.length;
+  var o = new u8(pre + s + 5 * (1 + Math.ceil(s / 7e3)) + post);
+  var w = o.subarray(pre, o.length - post);
+  var lst = st.l;
+  var pos = (st.r || 0) & 7;
+  if (lvl) {
+    if (pos)
+      w[0] = st.r >> 3;
+    var opt = deo[lvl - 1];
+    var n = opt >> 13, c = opt & 8191;
+    var msk_1 = (1 << plvl) - 1;
+    var prev = st.p || new u16(32768), head = st.h || new u16(msk_1 + 1);
+    var bs1_1 = Math.ceil(plvl / 3), bs2_1 = 2 * bs1_1;
+    var hsh = function(i2) {
+      return (dat[i2] ^ dat[i2 + 1] << bs1_1 ^ dat[i2 + 2] << bs2_1) & msk_1;
+    };
+    var syms = new i32(25e3);
+    var lf = new u16(288), df = new u16(32);
+    var lc_1 = 0, eb = 0, i = st.i || 0, li = 0, wi = st.w || 0, bs = 0;
+    for (; i + 2 < s; ++i) {
+      var hv = hsh(i);
+      var imod = i & 32767, pimod = head[hv];
+      prev[imod] = pimod;
+      head[hv] = imod;
+      if (wi <= i) {
+        var rem = s - i;
+        if ((lc_1 > 7e3 || li > 24576) && (rem > 423 || !lst)) {
+          pos = wblk(dat, w, 0, syms, lf, df, eb, li, bs, i - bs, pos);
+          li = lc_1 = eb = 0, bs = i;
+          for (var j = 0; j < 286; ++j)
+            lf[j] = 0;
+          for (var j = 0; j < 30; ++j)
+            df[j] = 0;
+        }
+        var l = 2, d = 0, ch_1 = c, dif = imod - pimod & 32767;
+        if (rem > 2 && hv == hsh(i - dif)) {
+          var maxn = Math.min(n, rem) - 1;
+          var maxd = Math.min(32767, i);
+          var ml = Math.min(258, rem);
+          while (dif <= maxd && --ch_1 && imod != pimod) {
+            if (dat[i + l] == dat[i + l - dif]) {
+              var nl = 0;
+              for (; nl < ml && dat[i + nl] == dat[i + nl - dif]; ++nl)
+                ;
+              if (nl > l) {
+                l = nl, d = dif;
+                if (nl > maxn)
+                  break;
+                var mmd = Math.min(dif, nl - 2);
+                var md = 0;
+                for (var j = 0; j < mmd; ++j) {
+                  var ti = i - dif + j & 32767;
+                  var pti = prev[ti];
+                  var cd = ti - pti & 32767;
+                  if (cd > md)
+                    md = cd, pimod = ti;
+                }
+              }
+            }
+            imod = pimod, pimod = prev[imod];
+            dif += imod - pimod & 32767;
+          }
+        }
+        if (d) {
+          syms[li++] = 268435456 | revfl[l] << 18 | revfd[d];
+          var lin = revfl[l] & 31, din = revfd[d] & 31;
+          eb += fleb[lin] + fdeb[din];
+          ++lf[257 + lin];
+          ++df[din];
+          wi = i + l;
+          ++lc_1;
+        } else {
+          syms[li++] = dat[i];
+          ++lf[dat[i]];
+        }
+      }
+    }
+    for (i = Math.max(i, wi); i < s; ++i) {
+      syms[li++] = dat[i];
+      ++lf[dat[i]];
+    }
+    pos = wblk(dat, w, lst, syms, lf, df, eb, li, bs, i - bs, pos);
+    if (!lst) {
+      st.r = pos & 7 | w[pos / 8 | 0] << 3;
+      pos -= 7;
+      st.h = head, st.p = prev, st.i = i, st.w = wi;
+    }
+  } else {
+    for (var i = st.w || 0; i < s + lst; i += 65535) {
+      var e = i + 65535;
+      if (e >= s) {
+        w[pos / 8 | 0] = lst;
+        e = s;
+      }
+      pos = wfblk(w, pos + 1, dat.subarray(i, e));
+    }
+    st.i = s;
+  }
+  return slc(o, 0, pre + shft(pos) + post);
+};
+var crct = /* @__PURE__ */ (function() {
+  var t = new Int32Array(256);
+  for (var i = 0; i < 256; ++i) {
+    var c = i, k = 9;
+    while (--k)
+      c = (c & 1 && -306674912) ^ c >>> 1;
+    t[i] = c;
+  }
+  return t;
+})();
+var crc = function() {
+  var c = -1;
+  return {
+    p: function(d) {
+      var cr = c;
+      for (var i = 0; i < d.length; ++i)
+        cr = crct[cr & 255 ^ d[i]] ^ cr >>> 8;
+      c = cr;
+    },
+    d: function() {
+      return ~c;
+    }
+  };
+};
+var dopt = function(dat, opt, pre, post, st) {
+  if (!st) {
+    st = { l: 1 };
+    if (opt.dictionary) {
+      var dict = opt.dictionary.subarray(-32768);
+      var newDat = new u8(dict.length + dat.length);
+      newDat.set(dict);
+      newDat.set(dat, dict.length);
+      dat = newDat;
+      st.w = dict.length;
+    }
+  }
+  return dflt(dat, opt.level == null ? 6 : opt.level, opt.mem == null ? st.l ? Math.ceil(Math.max(8, Math.min(13, Math.log(dat.length))) * 1.5) : 20 : 12 + opt.mem, pre, post, st);
+};
+var mrg = function(a, b) {
+  var o = {};
+  for (var k in a)
+    o[k] = a[k];
+  for (var k in b)
+    o[k] = b[k];
+  return o;
+};
+var wbytes = function(d, b, v) {
+  for (; v; ++b)
+    d[b] = v, v >>>= 8;
+};
+function deflateSync(data, opts) {
+  return dopt(data, opts || {}, 0, 0);
+}
+var fltn = function(d, p, t, o) {
+  for (var k in d) {
+    var val = d[k], n = p + k, op = o;
+    if (Array.isArray(val))
+      op = mrg(o, val[1]), val = val[0];
+    if (ArrayBuffer.isView(val))
+      t[n] = [val, op];
+    else {
+      t[n += "/"] = [new u8(0), op];
+      fltn(val, n, t, o);
+    }
+  }
+};
+var te = typeof TextEncoder != "undefined" && /* @__PURE__ */ new TextEncoder();
+var td = typeof TextDecoder != "undefined" && /* @__PURE__ */ new TextDecoder();
+var tds = 0;
+try {
+  td.decode(et, { stream: true });
+  tds = 1;
+} catch (e) {
+}
+function strToU8(str, latin1) {
+  if (latin1) {
+    var ar_1 = new u8(str.length);
+    for (var i = 0; i < str.length; ++i)
+      ar_1[i] = str.charCodeAt(i);
+    return ar_1;
+  }
+  if (te)
+    return te.encode(str);
+  var l = str.length;
+  var ar = new u8(str.length + (str.length >> 1));
+  var ai = 0;
+  var w = function(v) {
+    ar[ai++] = v;
+  };
+  for (var i = 0; i < l; ++i) {
+    if (ai + 5 > ar.length) {
+      var n = new u8(ai + 8 + (l - i << 1));
+      n.set(ar);
+      ar = n;
+    }
+    var c = str.charCodeAt(i);
+    if (c < 128 || latin1)
+      w(c);
+    else if (c < 2048)
+      w(192 | c >> 6), w(128 | c & 63);
+    else if (c > 55295 && c < 57344)
+      c = 65536 + (c & 1023 << 10) | str.charCodeAt(++i) & 1023, w(240 | c >> 18), w(128 | c >> 12 & 63), w(128 | c >> 6 & 63), w(128 | c & 63);
+    else
+      w(224 | c >> 12), w(128 | c >> 6 & 63), w(128 | c & 63);
+  }
+  return slc(ar, 0, ai);
+}
+var exfl = function(ex) {
+  var le = 0;
+  if (ex) {
+    for (var k in ex) {
+      var l = ex[k].length;
+      if (l > 65535)
+        err(9);
+      le += l + 4;
+    }
+  }
+  return le;
+};
+var wzh = function(d, b, f, fn, u, c, ce, co) {
+  var fl2 = fn.length, ex = f.extra, col = co && co.length;
+  var exl = exfl(ex);
+  wbytes(d, b, ce != null ? 33639248 : 67324752), b += 4;
+  if (ce != null)
+    d[b++] = 20, d[b++] = f.os;
+  d[b] = 20, b += 2;
+  d[b++] = f.flag << 1 | (c < 0 && 8), d[b++] = u && 8;
+  d[b++] = f.compression & 255, d[b++] = f.compression >> 8;
+  var dt = new Date(f.mtime == null ? Date.now() : f.mtime), y = dt.getFullYear() - 1980;
+  if (y < 0 || y > 119)
+    err(10);
+  wbytes(d, b, y << 25 | dt.getMonth() + 1 << 21 | dt.getDate() << 16 | dt.getHours() << 11 | dt.getMinutes() << 5 | dt.getSeconds() >> 1), b += 4;
+  if (c != -1) {
+    wbytes(d, b, f.crc);
+    wbytes(d, b + 4, c < 0 ? -c - 2 : c);
+    wbytes(d, b + 8, f.size);
+  }
+  wbytes(d, b + 12, fl2);
+  wbytes(d, b + 14, exl), b += 16;
+  if (ce != null) {
+    wbytes(d, b, col);
+    wbytes(d, b + 6, f.attrs);
+    wbytes(d, b + 10, ce), b += 14;
+  }
+  d.set(fn, b);
+  b += fl2;
+  if (exl) {
+    for (var k in ex) {
+      var exf = ex[k], l = exf.length;
+      wbytes(d, b, +k);
+      wbytes(d, b + 2, l);
+      d.set(exf, b + 4), b += 4 + l;
+    }
+  }
+  if (col)
+    d.set(co, b), b += col;
+  return b;
+};
+var wzf = function(o, b, c, d, e) {
+  wbytes(o, b, 101010256);
+  wbytes(o, b + 8, c);
+  wbytes(o, b + 10, c);
+  wbytes(o, b + 12, d);
+  wbytes(o, b + 16, e);
+};
+function zipSync(data, opts) {
+  if (!opts)
+    opts = {};
+  var r = {};
+  var files = [];
+  fltn(data, "", r, opts);
+  var o = 0;
+  var tot = 0;
+  for (var fn in r) {
+    var _a2 = r[fn], file = _a2[0], p = _a2[1];
+    var compression = p.level == 0 ? 0 : 8;
+    var f = strToU8(fn), s = f.length;
+    var com = p.comment, m = com && strToU8(com), ms = m && m.length;
+    var exl = exfl(p.extra);
+    if (s > 65535)
+      err(11);
+    var d = compression ? deflateSync(file, p) : file, l = d.length;
+    var c = crc();
+    c.p(file);
+    files.push(mrg(p, {
+      size: file.length,
+      crc: c.d(),
+      c: d,
+      f,
+      m,
+      u: s != fn.length || m && com.length != ms,
+      o,
+      compression
+    }));
+    o += 30 + s + exl + l;
+    tot += 76 + 2 * (s + exl) + (ms || 0) + l;
+  }
+  var out = new u8(tot + 22), oe = o, cdl = tot - o;
+  for (var i = 0; i < files.length; ++i) {
+    var f = files[i];
+    wzh(out, f.o, f, f.f, f.u, f.c.length);
+    var badd = 30 + f.f.length + exfl(f.extra);
+    out.set(f.c, f.o + badd);
+    wzh(out, o, f, f.f, f.u, f.c.length, f.o, f.m), o += 16 + badd + (f.m ? f.m.length : 0);
+  }
+  wzf(out, o, files.length, cdl, oe);
+  return out;
+}
+
+// services/plugin-market/dsh.mjs
+var import_pluginManifestRules = __toESM(require_pluginManifestRules(), 1);
+var DSH_LIMITS = {
+  scanSize: 3e3,
+  catalogSize: 1e3,
+  perRun: 15,
+  refreshAfterMs: 20 * 60 * 60 * 1e3,
+  skillsListed: 40,
+  filesPerSkill: 40,
+  bytesPerSkill: 15e5
+};
+var NPM = "https://registry.npmjs.org";
+var JSDELIVR_DATA = "https://data.jsdelivr.com/v1/packages/npm";
+var JSDELIVR_CDN = "https://cdn.jsdelivr.net/npm";
+var CATALOG_KEY = "dsh/catalog.json";
+var NAME_PATTERN = /^(?:@[a-z0-9][a-z0-9._~-]*\/)?[a-z0-9][a-z0-9._~-]*$/u;
+var TEXT_FILE = /\.(?:md|markdown|txt|json|ya?ml|csv|tsv|html?|css|svg)$/iu;
+var SKILL_LOADER = "@deepseek-ai/dsh-skill-filesystem";
+function isDshPackageName(name) {
+  return typeof name === "string" && name.length <= 214 && NAME_PATTERN.test(name);
+}
+function flattenListing(files, prefix = "") {
+  return (Array.isArray(files) ? files : []).flatMap((file) => file.type === "directory" ? flattenListing(file.files, `${prefix}${file.name}/`) : [{ path: `${prefix}${file.name}`, size: Number(file.size) || 0 }]);
+}
+function skillFolders(paths) {
+  return [...new Set(paths.filter((path) => /(^|\/)SKILL\.md$/iu.test(path) && !/(^|\/)(node_modules|test|tests|__tests__|fixtures)\//iu.test(path)).map((path) => path.replace(/\/?SKILL\.md$/iu, "")))].sort();
+}
+function patchPluginNames(patchText) {
+  return [...String(patchText ?? "").matchAll(/^\s*(?:-\s*)?name:\s*['"]?([^'"\s#]+)['"]?/gmu)].map((match) => match[1]);
+}
+function classifyDshPackage({ paths, patchText }) {
+  const skills = skillFolders(paths);
+  if (!skills.length) return { kind: "dsh-only", skills };
+  const rows = patchPluginNames(patchText);
+  return { kind: rows.length && rows.every((name) => name === SKILL_LOADER) ? "skills" : "skills-partial", skills };
+}
+async function getJson(fetchImpl, url) {
+  const response = await fetchImpl(url, { headers: { Accept: "application/json" } });
+  if (!response.ok) throw new Error(`${response.status}`);
+  return response.json();
+}
+async function getText(fetchImpl, url) {
+  const response = await fetchImpl(url);
+  if (!response.ok) throw new Error(`${response.status}`);
+  return response.text();
+}
+async function readCatalog(env) {
+  const object = await env.PLUGINS.get(CATALOG_KEY);
+  if (!object) return { items: [], queue: [], scanned: 0, startedAt: 0, total: 0, updatedAt: null };
+  const catalog = await object.json();
+  return {
+    items: Array.isArray(catalog.items) ? catalog.items : [],
+    queue: Array.isArray(catalog.queue) ? catalog.queue : [],
+    scanned: Number(catalog.scanned) || 0,
+    startedAt: Number(catalog.startedAt) || 0,
+    total: Number(catalog.total) || 0,
+    updatedAt: catalog.updatedAt ?? null
+  };
+}
+async function writeCatalog(env, catalog) {
+  await env.PLUGINS.put(CATALOG_KEY, JSON.stringify(catalog), { httpMetadata: { contentType: "application/json" } });
+}
+async function searchDshPackages(fetchImpl, size) {
+  const found = [];
+  for (let from = 0; from < size; from += 250) {
+    const page = await getJson(fetchImpl, `${NPM}/-/v1/search?text=keywords:dsh-plugin&popularity=1.0&quality=0.0&maintenance=0.0&size=${Math.min(250, size - from)}&from=${from}`);
+    for (const object of page.objects ?? []) {
+      const pkg = object.package ?? {};
+      if (!isDshPackageName(pkg.name)) continue;
+      found.push({ description: String(pkg.description ?? "").slice(0, 300), downloads: Number(object.downloads?.monthly) || 0, name: pkg.name, npm: `https://www.npmjs.com/package/${pkg.name}`, version: String(pkg.version ?? "") });
+    }
+    if ((page.objects ?? []).length < 250) break;
+  }
+  return found;
+}
+async function describeDshPackage(fetchImpl, entry) {
+  const meta = await getJson(fetchImpl, `${NPM}/${entry.name.replace("/", "%2f")}/${encodeURIComponent(entry.version)}`);
+  if (!meta || typeof meta.dsh !== "object") return null;
+  const listing = await getJson(fetchImpl, `${JSDELIVR_DATA}/${entry.name}@${entry.version}`);
+  const files = flattenListing(listing.files);
+  const paths = files.map((file) => file.path);
+  const patchPath = typeof meta.dsh?.bundle?.patch === "string" ? meta.dsh.bundle.patch.replace(/^\.\//u, "") : "";
+  const patchText = skillFolders(paths).length && patchPath ? await getText(fetchImpl, `${JSDELIVR_CDN}/${entry.name}@${entry.version}/${patchPath}`).catch(() => "") : "";
+  const { kind, skills } = classifyDshPackage({ paths, patchText });
+  return {
+    ...entry,
+    homepage: typeof meta.homepage === "string" ? meta.homepage.slice(0, 300) : "",
+    keywords: Array.isArray(meta.keywords) ? meta.keywords.filter((word) => typeof word === "string").slice(0, 12) : [],
+    kind,
+    skillCount: skills.length
+  };
+}
+async function refreshDshCatalog(env, { fetchImpl = fetch, now = Date.now(), limits = DSH_LIMITS } = {}) {
+  const catalog = await readCatalog(env);
+  if (!catalog.queue.length) {
+    if (catalog.startedAt && now - catalog.startedAt < limits.refreshAfterMs) return { idle: true };
+    const queue = await searchDshPackages(fetchImpl, limits.scanSize);
+    await writeCatalog(env, { ...catalog, queue, scanned: 0, startedAt: now, total: queue.length });
+    return { queued: queue.length };
+  }
+  const batch = catalog.queue.slice(0, limits.perRun);
+  const described = [];
+  for (const entry of batch) {
+    try {
+      const item = await describeDshPackage(fetchImpl, entry);
+      if (item && item.kind !== "dsh-only") described.push(item);
+    } catch {
+    }
+  }
+  const names = new Set(batch.map((entry) => entry.name));
+  const items = [...catalog.items.filter((item) => !names.has(item.name)), ...described].sort((a, b) => b.downloads - a.downloads).slice(0, limits.catalogSize);
+  await writeCatalog(env, { items, queue: catalog.queue.slice(batch.length), scanned: catalog.scanned + batch.length, startedAt: catalog.startedAt, total: catalog.total, updatedAt: new Date(now).toISOString() });
+  return { described: described.length, left: catalog.queue.length - batch.length };
+}
+function cleanText(value, max) {
+  return String(value ?? "").replace(/\s+/gu, " ").trim().slice(0, max);
+}
+async function packageDetail(env, fetchImpl, item, limits) {
+  const key = `dsh/detail/${(0, import_pluginManifestRules.toId)(item.name)}@${(0, import_pluginManifestRules.toId)(item.version)}.json`;
+  const cached = await env.PLUGINS.get(key);
+  if (cached) return cached.json();
+  const listing = await getJson(fetchImpl, `${JSDELIVR_DATA}/${item.name}@${item.version}`);
+  const files = flattenListing(listing.files);
+  const folders = skillFolders(files.map((file) => file.path)).slice(0, limits.skillsListed);
+  const skills = [];
+  for (const [index, folder] of folders.entries()) {
+    const skillPath = folder ? `${folder}/SKILL.md` : "SKILL.md";
+    const markdown = await getText(fetchImpl, `${JSDELIVR_CDN}/${item.name}@${item.version}/${skillPath}`).catch(() => "");
+    const front = (0, import_pluginManifestRules.readFrontMatter)(markdown);
+    const inFolder = files.filter((file) => (folder ? file.path.startsWith(`${folder}/`) : !file.path.includes("/")) && TEXT_FILE.test(file.path));
+    const isSkillFile = (file) => file.path === skillPath;
+    inFolder.sort((x, y) => Number(isSkillFile(y)) - Number(isSkillFile(x)) || x.size - y.size);
+    skills.push({
+      description: cleanText(front.description, 300) || cleanText(markdown.replace(/^---[\s\S]*?---/u, ""), 160),
+      files: inFolder.slice(0, limits.filesPerSkill).map((file) => ({ path: file.path, size: file.size })),
+      folder,
+      index,
+      name: cleanText(front.name || front.title || folder.split("/").pop() || item.name, 60)
+    });
+  }
+  const detail = { kind: item.kind, name: item.name, skills, totalSkills: item.skillCount, version: item.version };
+  await env.PLUGINS.put(key, JSON.stringify(detail), { httpMetadata: { contentType: "application/json" } });
+  return detail;
+}
+async function skillPackage(env, fetchImpl, item, detail, skill, limits, sha256Hex2) {
+  const id = (0, import_pluginManifestRules.toId)(`dsh-${item.name.replace(/^@/u, "").replace("/", "-")}-${skill.name}`).slice(0, 63).replace(/[-._]+$/u, "");
+  const zipKey = `${id}@${(0, import_pluginManifestRules.toId)(item.version)}`;
+  const metaKey = `dsh/zips/${zipKey}.json`;
+  const existing = await env.PLUGINS.get(metaKey);
+  if (existing) return existing.json();
+  const entries = {};
+  let total = 0;
+  for (const file of skill.files) {
+    if (total + file.size > limits.bytesPerSkill) break;
+    const bytes = new Uint8Array(await (await fetchImpl(`${JSDELIVR_CDN}/${item.name}@${item.version}/${file.path}`)).arrayBuffer());
+    const relative = skill.folder ? file.path.slice(skill.folder.length + 1) : file.path;
+    entries[`${id}/${relative}`] = bytes;
+    total += bytes.byteLength;
+  }
+  const { manifest, error } = (0, import_pluginManifestRules.normalizePluginManifest)({
+    author: `DeepSeek Harness \u63D2\u4EF6 ${item.name}`,
+    description: skill.description || item.description || skill.name,
+    homepage: item.npm,
+    id,
+    kind: "skill",
+    name: skill.name,
+    permissions: ["read-instructions"],
+    // Partial packages: the skill may mention tools or pages that only exist inside dsh.
+    troubleshooting: item.kind === "skills-partial" ? ["\u8FD9\u4E2A\u6280\u80FD\u539F\u672C\u5C5E\u4E8E\u4E00\u4E2A DeepSeek Harness \u63D2\u4EF6\uFF0C\u91CC\u9762\u63D0\u5230\u7684\u4E13\u7528\u5DE5\u5177\u6216\u9875\u9762\u5728\u8FD9\u91CC\u6CA1\u6709\uFF1B\u53EA\u7528\u5F97\u4E0A\u5B83\u7684\u8BF4\u660E\u548C\u65B9\u6CD5\u3002"] : [],
+    useWhen: skill.description,
+    version: item.version
+  });
+  if (!manifest) throw new Error(error);
+  entries[`${id}/plugin.json`] = strToU8(`${JSON.stringify(manifest, null, 2)}
+`);
+  const zip = zipSync(entries, { level: 9 });
+  const sha256 = await sha256Hex2(zip);
+  await env.PLUGINS.put(`dsh/zips/${zipKey}.zip`, zip, { httpMetadata: { contentType: "application/zip" } });
+  const result = { id, name: skill.name, sha256, size: zip.byteLength, url: `/dsh/zips/${encodeURIComponent(zipKey)}.zip` };
+  await env.PLUGINS.put(metaKey, JSON.stringify(result), { httpMetadata: { contentType: "application/json" } });
+  return result;
+}
+async function routeDsh(request, env, now, helpers, { fetchImpl = fetch, limits = DSH_LIMITS } = {}) {
+  const url = new URL(request.url);
+  const path = url.pathname;
+  if (!path.startsWith("/dsh/")) return null;
+  const { MarketError: MarketError2, enforceQuota: enforceQuota2, json: json2, requireConfig: requireConfig2, sha256Hex: sha256Hex2, PUBLIC_HEADERS: PUBLIC_HEADERS2 } = helpers;
+  if (request.method !== "GET") throw new MarketError2(405, "method-not-allowed");
+  requireConfig2(env, false);
+  if (path === "/dsh/plugins") {
+    await enforceQuota2(request, env, "read", now);
+    const { items: items2, updatedAt, queue, scanned, total } = await readCatalog(env);
+    return json2({ items: items2.filter((item2) => item2.kind !== "dsh-only"), refreshing: queue.length > 0, scanned, total, updatedAt }, 200, "public, max-age=300");
+  }
+  const zip = /^\/dsh\/zips\/([a-z0-9][a-z0-9._@-]{1,120})\.zip$/u.exec(decodeURIComponent(path));
+  if (zip) {
+    await enforceQuota2(request, env, "download", now);
+    const object = await env.PLUGINS.get(`dsh/zips/${zip[1]}.zip`);
+    if (!object) throw new MarketError2(404, "not-found");
+    return new Response(object.body, { headers: { ...PUBLIC_HEADERS2, "Cache-Control": "public, max-age=86400, immutable", "Content-Type": "application/zip" } });
+  }
+  const detailMatch = /^\/dsh\/plugins\/(.+)$/u.exec(path);
+  const skillMatch = /^\/dsh\/skills\/(.+)\/([0-9]{1,3})\/package$/u.exec(path);
+  const name = decodeURIComponent((skillMatch ?? detailMatch)?.[1] ?? "");
+  if (!isDshPackageName(name)) throw new MarketError2(404, "not-found");
+  const { items } = await readCatalog(env);
+  const item = items.find((entry) => entry.name === name);
+  if (!item) throw new MarketError2(404, "not-in-catalog");
+  if (item.kind === "dsh-only") throw new MarketError2(409, "needs-dsh");
+  await enforceQuota2(request, env, skillMatch ? "download" : "read", now);
+  const detail = await packageDetail(env, fetchImpl, item, limits);
+  if (!skillMatch) return json2(detail, 200, "public, max-age=3600");
+  const skill = detail.skills.find((entry) => entry.index === Number(skillMatch[2]));
+  if (!skill) throw new MarketError2(404, "no-such-skill");
+  return json2(await skillPackage(env, fetchImpl, item, detail, skill, limits, sha256Hex2), 200, "public, max-age=3600");
+}
+
 // services/plugin-market/worker.mjs
-var CATALOG_KEY = "catalog/index.json";
+var CATALOG_KEY2 = "catalog/index.json";
 var MAX_UPLOAD_BYTES = 10 * 1024 * 1024 + 4096;
 var MAX_CATALOG_ENTRIES = 5e3;
 var MarketError = class extends Error {
@@ -2782,16 +3706,16 @@ async function enforceQuota(request, env, kind, now) {
   if (results.some((result) => result.success !== true)) throw new MarketError(503, "service-unavailable");
   if (results.some((result) => result.results?.length !== 1)) throw new MarketError(429, "rate-limited");
 }
-async function readCatalog(env) {
-  const object = await env.PLUGINS.get(CATALOG_KEY);
+async function readCatalog2(env) {
+  const object = await env.PLUGINS.get(CATALOG_KEY2);
   if (!object) return { catalog: { items: [], updatedAt: null }, etag: null };
   return { catalog: await object.json(), etag: object.etag };
 }
 async function updateCatalog(env, change) {
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    const { catalog, etag } = await readCatalog(env);
+    const { catalog, etag } = await readCatalog2(env);
     const next = change(catalog);
-    const written = await env.PLUGINS.put(CATALOG_KEY, JSON.stringify(next), {
+    const written = await env.PLUGINS.put(CATALOG_KEY2, JSON.stringify(next), {
       httpMetadata: { contentType: "application/json; charset=utf-8" },
       ...etag ? { onlyIf: { etagMatches: etag } } : {}
     });
@@ -2834,7 +3758,7 @@ async function handleUpload(request, env, now) {
   return json({ id: checked.manifest.id, status: "pending", uploadId, version: checked.manifest.version }, 202);
 }
 async function handleDownload(env, id) {
-  const { catalog } = await readCatalog(env);
+  const { catalog } = await readCatalog2(env);
   const entry = catalog.items.find((item) => item.id === id);
   if (!entry) throw new MarketError(404, "not-found");
   const object = await env.PLUGINS.get(`plugins/${entry.id}/${entry.version}.zip`);
@@ -2863,7 +3787,7 @@ function requireAdmin(request, env) {
 async function listPending(env) {
   const listed = await env.PLUGINS.list({ prefix: "pending/", limit: 200 });
   const metas = await Promise.all(listed.objects.filter((object) => object.key.endsWith(".json")).map(async (object) => (await env.PLUGINS.get(object.key))?.json()));
-  const { catalog } = await readCatalog(env);
+  const { catalog } = await readCatalog2(env);
   return metas.filter(Boolean).map((meta) => ({
     ...meta,
     replaces: catalog.items.find((item) => item.id === meta.manifest.id)?.version ?? null
@@ -2888,7 +3812,7 @@ async function review(env, uploadId, decision, now) {
   await env.PLUGINS.delete([`pending/${uploadId}.zip`, `pending/${uploadId}.json`]);
   return json({ decision, ok: true, uploadId });
 }
-async function route(request, env, now) {
+async function route(request, env, now, fetchImpl) {
   const url = new URL(request.url);
   const path = url.pathname;
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: PUBLIC_HEADERS });
@@ -2907,6 +3831,8 @@ async function route(request, env, now) {
   }
   const incidentResponse = await routeIncidents(request, env, now, { MarketError, enforceQuota, json, requireAdmin, requireConfig, sha256Hex });
   if (incidentResponse) return incidentResponse;
+  const dshResponse = await routeDsh(request, env, now, { MarketError, PUBLIC_HEADERS, enforceQuota, json, requireConfig, sha256Hex }, fetchImpl ? { fetchImpl } : {});
+  if (dshResponse) return dshResponse;
   if (request.method === "GET" && path === "/review") {
     return new Response(REVIEW_PAGE_HTML, { headers: { "Cache-Control": "no-store", "Content-Security-Policy": "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'", "Content-Type": "text/html; charset=utf-8", "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY" } });
   }
@@ -2927,7 +3853,7 @@ async function route(request, env, now) {
   if (path === "/plugins" && request.method === "GET") {
     requireConfig(env, false);
     await enforceQuota(request, env, "read", now);
-    const { catalog } = await readCatalog(env);
+    const { catalog } = await readCatalog2(env);
     return json(catalog, 200, "public, max-age=60");
   }
   if (path === "/plugins" && request.method === "POST") {
@@ -2943,11 +3869,17 @@ async function route(request, env, now) {
   }
   throw new MarketError(404, "not-found");
 }
-function createPluginMarketWorker({ now = Date.now } = {}) {
+function createPluginMarketWorker({ now = Date.now, fetchImpl } = {}) {
   return {
+    // Every 15 minutes (wrangler.toml [triggers]): the next few dsh packages of the catalog refresh.
+    async scheduled(_event, env, ctx) {
+      const step = refreshDshCatalog(env, { now: now(), ...fetchImpl ? { fetchImpl } : {} }).then((result) => console.log("dsh catalog step", JSON.stringify(result))).catch((error) => console.error("dsh catalog step failed", String(error?.message ?? error).slice(0, 200)));
+      if (ctx?.waitUntil) ctx.waitUntil(step);
+      else await step;
+    },
     async fetch(request, env) {
       try {
-        return await route(request, env, now());
+        return await route(request, env, now(), fetchImpl);
       } catch (error) {
         const known = error instanceof MarketError;
         console.error("plugin-market request failed", JSON.stringify({ code: known ? error.code : "internal-error", path: new URL(request.url).pathname }));

@@ -9,7 +9,8 @@ import {
 } from '../life-companion/screen-watch/lifeCompanionActivity';
 import { postCompanionLine } from '../life-companion/screen-watch/screenWatchComment';
 import { runScreenWatchLook } from '../life-companion/screen-watch/screenWatchLook';
-import { isScreenWatchAcceptance, isScreenWatchRefusal } from '../life-companion/screen-watch/screenWatchRefusal';
+import { isScreenWatchRefusal } from '../life-companion/screen-watch/screenWatchRefusal';
+import { understandYesNo } from '../components/chat/yesNoAnswer';
 import { screenWatchStore } from '../life-companion/screen-watch/screenWatchStore';
 import type { PetConfig } from '../types';
 
@@ -58,8 +59,12 @@ function useScreenWatchConsent(configRef: MutableRefObject<PetConfig>, applyConf
       if (isScreenWatchRefusal(latest.text)) {
         if (watching) disconnect(true);
         else if (asking) answer(false);
-      } else if (asking && isScreenWatchAcceptance(latest.text)) {
-        answer(true);
+      } else if (asking) {
+        // The shared yes / no (words, then the model): "那你看吧但别截图" is a yes too.
+        const said = latest.text;
+        void understandYesNo('我可以看看你的屏幕、陪你一起吗？', said, configRef.current.settings, { allowDay: false }).then((verdict) => {
+          if (verdict && screenWatchStore.getState().asking) answer(verdict !== 'no');
+        });
       }
     });
     return () => { unsubscribe(); screenWatchStore.setActions({ answer: () => undefined, disconnect: () => undefined }); };
@@ -76,7 +81,7 @@ export function useLifeCompanionScreenWatch(options: {
   consented: boolean;
 }) {
   const { applyConfig, configRef, consented } = options;
-  const lastLookRef = useRef({ at: 0, commentAt: 0, key: '' });
+  const lastLookRef = useRef<{ at: number; commentAt: number; key: string; thumb: Uint8Array | null }>({ at: 0, commentAt: 0, key: '', thumb: null });
   useScreenWatchConsent(configRef, applyConfig);
   useEffect(() => { screenWatchStore.setState({ watching: consented }); }, [consented]);
   useEffect(() => {
@@ -96,7 +101,8 @@ export function useLifeCompanionScreenWatch(options: {
       const now = Date.now();
       const sinceLook = now - lastLookRef.current.at;
       const gaps = screenWatchGaps(settings.screenWatchIntervalSeconds);
-      const due = (key !== lastLookRef.current.key && sinceLook >= gaps.minLook) || sinceLook >= gaps.maxLook;
+      const switched = key !== lastLookRef.current.key;
+      const due = (switched && sinceLook >= gaps.minLook) || sinceLook >= gaps.maxLook;
       const chat = desktopPetChatStore.getState();
       if (!due || chat.isTyping || chat.isSpeaking) return;
       lastLookRef.current = { ...lastLookRef.current, at: now, key };
@@ -107,8 +113,15 @@ export function useLifeCompanionScreenWatch(options: {
           activity: classifyLifeCompanionActivity(processName, title),
           allowComment: now - lastLookRef.current.commentAt >= gaps.comment,
           config: configRef.current,
+          // Same window: only look again when the picture changed (wake-on-change).
+          skipIfSameAs: switched ? null : lastLookRef.current.thumb,
         });
         if (disposed) return;
+        if (look.status === 'unchanged') {
+          screenWatchStore.setState({ skippedUnchanged: screenWatchStore.getState().skippedUnchanged + 1 });
+          return;
+        }
+        if (look.status === 'commented' || look.status === 'quiet') lastLookRef.current.thumb = look.thumb;
         if (look.status === 'commented') lastLookRef.current.commentAt = Date.now();
         if (look.status === 'commented' || look.status === 'quiet') screenWatchStore.setState({ lastSummary: look.summary });
         if (look.status === 'vision-off') {

@@ -1062,6 +1062,13 @@ interface Window {
       installMarket?: (url: string, sha256: string) => Promise<{ ok: true; manifest: import('./plugins/pluginPackages').PluginPackageManifest } | { ok: false; error: string }>;
       publish?: (id: string, apiUrl: string) => Promise<{ ok: true; status: 'pending'; uploadId: string; version: string } | { ok: false; error: string }>;
       writeDraft?: (id: string, files: Record<string, string>) => Promise<{ ok: true; folder: string } | { ok: false; error: string }>;
+      dshSearch?: (query: string) => Promise<{ ok: true; results: Array<{ description: string; downloads: number; name: string }> } | { ok: false; error: string }>;
+      dshStudy?: (name: string) => Promise<import('./plugins/apiPlugins').DshStudy | { ok: false; error: string }>;
+      apiCall?: (id: string, tool: string, args: Record<string, unknown>) => Promise<import('./plugins/apiPlugins').ApiCallResult>;
+      apiTest?: (manifest: Record<string, unknown>, tool: string, args: Record<string, unknown>) => Promise<import('./plugins/apiPlugins').ApiCallResult>;
+      secretStatus?: (id: string) => Promise<{ ok: true; secrets: Array<import('./plugins/apiPlugins').ApiPluginSecret & { saved: boolean }> } | { ok: false; error: string }>;
+      setSecret?: (id: string, key: string, value: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+      clearSecrets?: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
     };
     /** Private-data backups in the app's own backups folder (no API keys). */
     dataBackup?: {

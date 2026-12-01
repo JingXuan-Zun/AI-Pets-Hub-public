@@ -38,6 +38,7 @@ const { registerChatImageSaveIpcHandlers } = require('./chatImageSave.cjs');
 const { createDevAgentService, registerDevAgentIpcHandlers } = require('./devAgentService.cjs');
 const { createSnowLumaService, registerSnowLumaIpcHandlers } = require('./snowLumaService.cjs');
 const { createPluginPackageService, registerPluginPackageIpcHandlers } = require('./pluginPackageService.cjs');
+const { createPluginApiService, createPluginSecretStore, registerPluginApiIpcHandlers } = require('./pluginApiService.cjs');
 const { startAppUpdates } = require('./appUpdateIpc.cjs');
 const { createWeixinBridgeService, registerWeixinBridgeIpcHandlers } = require('./weixinBridgeService.cjs');
 const { createGptSovitsService } = require('./gptSovitsService.cjs');
@@ -716,13 +717,24 @@ registerWeixinBridgeIpcHandlers({
   log: (message, details) => runtimeLogger.log('backend', 'weixin', message, details),
   service: weixinBridgeService,
 });
+const pluginPackageService = createPluginPackageService({
+  log: (message, details) => runtimeLogger.log('backend', 'plugins', message, details),
+  trashItem: (folder) => shell.trashItem(folder),
+  userDataPath: app.getPath('userData'),
+});
 registerPluginPackageIpcHandlers({
   ipcMain: trustedIpcMain,
   log: (message, details) => runtimeLogger.log('backend', 'plugins', message, details),
-  service: createPluginPackageService({
+  service: pluginPackageService,
+});
+// API plugins (kind "api"): their calls and their keys stay in this process (2026-11-21).
+registerPluginApiIpcHandlers({
+  ipcMain: trustedIpcMain,
+  log: (message, details) => runtimeLogger.log('backend', 'plugins', message, details),
+  service: createPluginApiService({
+    listPackages: () => pluginPackageService.list(),
     log: (message, details) => runtimeLogger.log('backend', 'plugins', message, details),
-    trashItem: (folder) => shell.trashItem(folder),
-    userDataPath: app.getPath('userData'),
+    secretStore: createPluginSecretStore({ safeStorage, userDataPath: app.getPath('userData') }),
   }),
 });
 registerDataBackupIpcHandlers({
@@ -733,7 +745,13 @@ registerDataBackupIpcHandlers({
 registerElevatedInputIpcHandlers({ broker: elevatedInputBroker, ipcMain: trustedIpcMain });
 registerKnownFoldersIpcHandlers({
   ipcMain: trustedIpcMain,
-  service: createKnownFoldersService({ app, projectRoot: path.join(__dirname, '..'), protectedRoots: [app.getPath('userData')] }),
+  service: createKnownFoldersService({
+    app,
+    // "用 WPS / VS Code 打开这个文件": programs are found like launch_app finds them.
+    findApp: (name) => appLauncherService.searchLocalApps(name, { limit: 5 }),
+    projectRoot: path.join(__dirname, '..'),
+    protectedRoots: [app.getPath('userData')],
+  }),
   shell,
 });
 registerGptSovitsIpcHandlers({

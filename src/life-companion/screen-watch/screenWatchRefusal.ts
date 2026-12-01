@@ -1,3 +1,5 @@
+import { quickYesNo } from '../../components/chat/yesNoAnswer';
+
 /**
  * Recognizes a user telling the character to stop watching the screen, locally and
  * instantly. A refusal needs both a "stop/don't" word and a "look/watch" word close
@@ -17,9 +19,7 @@ export function isScreenWatchRefusal(text: string) {
   return STOP_THEN_LOOK.test(value) || LOOK_THEN_STOP.test(value);
 }
 
-const ACCEPTANCE = /^(好|好的|好啊|好呀|好吧|可以|可以的|行|行啊|嗯|嗯嗯|ok|okay|看吧|你看吧|看呗|来吧|当然|当然可以|没问题)[。！!~～,，]*$/iu;
-
-/** A short "yes" right after the character asked to watch. */
+/** A clear "yes" by the shared words (yesNoAnswer.ts); the chat hook also asks the model. */
 export function isScreenWatchAcceptance(text: string) {
-  return ACCEPTANCE.test(text.replace(/\s+/gu, ''));
+  return quickYesNo(text, { allowDay: false }) === 'yes';
 }

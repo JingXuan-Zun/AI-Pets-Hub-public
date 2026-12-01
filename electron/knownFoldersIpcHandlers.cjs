@@ -23,7 +23,7 @@ function listDrives() {
   return 'CDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((letter) => `${letter}:\\`).filter(exists);
 }
 
-function createKnownFoldersService({ app, projectRoot, protectedRoots = [] }) {
+function createKnownFoldersService({ app, projectRoot, protectedRoots = [], findApp = null }) {
   const policy = createSensitivePathPolicy({ extraRoots: protectedRoots });
   const userFolder = (name) => {
     try {
@@ -88,12 +88,15 @@ function createKnownFoldersService({ app, projectRoot, protectedRoots = [] }) {
       }
       if (stat.isDirectory()) throw new Error('这是文件夹，用 open 打开文件夹。');
       if (RUNNABLE_EXTENSIONS.test(resolved)) throw new Error('这是程序或脚本，不能用打开文件的方式运行；要启动软件请用 launch_app。');
-      const wanted = typeof app === 'string' ? app.trim().toLowerCase() : '';
-      if (wanted && !NOTEPAD_NAMES.has(wanted)) throw new Error('现在只支持用默认程序或记事本打开。');
+      const wanted = typeof app === 'string' ? app.trim() : '';
       if (wanted) {
-        const child = spawnProcess('notepad.exe', [resolved], { detached: true, stdio: 'ignore', windowsHide: false });
+        // Any installed program (audit 12-01, item 3: only Notepad worked, "用 WPS 打开" failed):
+        // found the way launch_app finds it (names, Chinese aliases), started with the file.
+        const exe = NOTEPAD_NAMES.has(wanted.toLowerCase()) ? 'notepad.exe' : await resolveProgramExe(wanted, findApp, shell);
+        if (!exe) throw new Error(`没找到能打开文件的程序「${wanted}」（或者它是商店应用，不能指定打开文件）。可以不写 app，用默认程序打开。`);
+        const child = spawnProcess(exe, [resolved], { detached: true, stdio: 'ignore', windowsHide: false });
         child.unref?.();
-        return { app: 'notepad', ok: true, path: resolved };
+        return { app: path.basename(exe, path.extname(exe)), ok: true, path: resolved };
       }
       const error = await shell.openPath(resolved);
       if (error) throw new Error(error);
@@ -104,6 +107,25 @@ function createKnownFoldersService({ app, projectRoot, protectedRoots = [] }) {
 
 const RUNNABLE_EXTENSIONS = /\.(?:exe|com|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|msi|msp|scr|lnk|url|hta|cpl|reg|jar|appref-ms)$/iu;
 const NOTEPAD_NAMES = new Set(['notepad', 'notepad.exe', '记事本']);
+
+/** The .exe of an installed program by name (shortcuts followed); null for none or a store app. */
+async function resolveProgramExe(name, findApp, shell) {
+  if (/^[a-z]:\\.+\.exe$/iu.test(name) && fs.existsSync(name)) return name;
+  if (typeof findApp !== 'function') return null;
+  let entries = [];
+  try { entries = await findApp(name); } catch { return null; }
+  for (const entry of Array.isArray(entries) ? entries : []) {
+    const candidate = String(entry?.path || '');
+    if (/\.exe$/iu.test(candidate) && fs.existsSync(candidate)) return candidate;
+    if (/\.lnk$/iu.test(candidate)) {
+      try {
+        const target = shell.readShortcutLink(candidate).target;
+        if (/\.exe$/iu.test(target) && fs.existsSync(target)) return target;
+      } catch { /* not a readable shortcut */ }
+    }
+  }
+  return null;
+}
 
 function registerKnownFoldersIpcHandlers({ ipcMain, service, shell }) {
   const handle = (channel, handler) => {
@@ -121,4 +143,4 @@ function registerKnownFoldersIpcHandlers({ ipcMain, service, shell }) {
   handle('desktop-pet:known-folders-open-file', (request) => service.openFile(shell, request.path, request.app));
 }
 
-module.exports = { createKnownFoldersService, registerKnownFoldersIpcHandlers };
+module.exports = { createKnownFoldersService, registerKnownFoldersIpcHandlers, resolveProgramExe };

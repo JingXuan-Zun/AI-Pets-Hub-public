@@ -100,7 +100,7 @@ export function useVoiceWakeListener({
         if (isAwaitingVoiceApproval()) return;
         if (!match) {
           // Local-only diagnostics so misheard wake phrases can be tuned (e.g. add the heard variant).
-          pushFrontendRuntimeLog('voice', 'wake phrase not matched', { heard: transcript.slice(0, 24), durationMs });
+          pushFrontendRuntimeLog('voice', 'wake phrase not matched', { durationMs, heardLength: transcript.length });
           return;
         }
         pushFrontendRuntimeLog('voice', 'wake phrase detected', { phrase: match.phrase, petId: match.petId, hasRemainder: Boolean(match.remainder) });

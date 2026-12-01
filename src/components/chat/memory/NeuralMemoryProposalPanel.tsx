@@ -39,6 +39,11 @@ function NeuralMemoryProposalCard({
       {proposal.sourceExcerpt ? (
         <p className="line-clamp-2 text-[9px] text-sky-700/70" title={proposal.sourceExcerpt}>来自：{proposal.sourceExcerpt}</p>
       ) : null}
+      {proposal.replacesNodeId ? (
+        <p data-memory-rewrites className="line-clamp-3 rounded bg-amber-50 px-1.5 py-1 text-[9px] text-amber-800" title={proposal.reason}>
+          {proposal.outcomeOfPlanDay ? `给以前的安排补上结果（${proposal.outcomeOfPlanDay}）：` : '会改写以前的：'}{proposal.replacesText || '一条旧记忆'}
+        </p>
+      ) : null}
       {proposal.growth && proposal.reason ? (
         <p className="line-clamp-3 text-[9px] text-sky-700/70" title={proposal.reason}>为什么：{proposal.reason}</p>
       ) : null}

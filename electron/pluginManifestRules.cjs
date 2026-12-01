@@ -3,8 +3,10 @@
 
 const MANIFEST_FILE = 'plugin.json';
 const SKILL_FILE = 'SKILL.md';
+const { normalizeApiSection } = require('./pluginApiRules.cjs');
+
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{1,62}$/u;
-const KINDS = new Set(['skill', 'mcp']);
+const KINDS = new Set(['skill', 'mcp', 'api']);
 const PERMISSIONS = new Set(['read-instructions', 'run-program', 'network', 'send-messages', 'credentials', 'change-computer']);
 
 function text(value, max = 500) {
@@ -90,17 +92,28 @@ function normalizePluginManifest(raw) {
   const id = text(raw.id, 63);
   if (!ID_PATTERN.test(id)) return { error: `插件 id“${id}”不合格：只能用小写字母、数字、点、横线和下划线，2～63 个字符。` };
   const kind = text(raw.kind, 20);
-  if (!KINDS.has(kind)) return { error: `不支持的插件类型“${kind}”：目前支持 skill（技能）和 mcp（工具服务器）。` };
+  if (!KINDS.has(kind)) return { error: `不支持的插件类型“${kind}”：目前支持 skill（技能）、mcp（工具服务器）和 api（调用网上接口的工具）。` };
   const name = text(raw.name, 60);
   const description = text(raw.description, 300);
   if (!name || !description) return { error: 'plugin.json 需要 name（名字）和 description（一句话说明）。' };
   const skill = kind === 'skill' ? { file: text(raw.skill?.file, 200) || SKILL_FILE } : null;
   const mcp = kind === 'mcp' ? mcpEntry(raw.mcp) : null;
   if (kind === 'mcp' && !mcp) return { error: 'mcp 插件需要写 mcp.command（启动命令）或 mcp.url（服务地址）。' };
-  const permissions = textList(raw.permissions, 10, 40).filter((item) => PERMISSIONS.has(item));
+  const apiResult = kind === 'api' ? normalizeApiSection(raw.api) : null;
+  if (apiResult?.error) return { error: apiResult.error };
+  const api = apiResult?.api ?? null;
+  let permissions = textList(raw.permissions, 10, 40).filter((item) => PERMISSIONS.has(item));
+  // An api plugin cannot hide what it is: it uses the network, and a key when it asks for one.
+  if (api) permissions = [...new Set([...permissions.filter((item) => item !== 'run-program' && item !== 'read-instructions'), 'network', ...(api.secrets.length ? ['credentials'] : [])])];
+  // Made after someone else's plugin: who and where, shown on its page and in the market.
+  const basedOn = raw.basedOn && typeof raw.basedOn === 'object' && text(raw.basedOn.name, 120)
+    ? { license: text(raw.basedOn.license, 60), name: text(raw.basedOn.name, 120), url: /^https:\/\//u.test(text(raw.basedOn.url, 300)) ? text(raw.basedOn.url, 300) : '' }
+    : null;
   return {
     manifest: {
+      api,
       author: text(raw.author, 80),
+      basedOn,
       description,
       examples: textList(raw.examples, 8, 120),
       homepage: text(raw.homepage, 300),

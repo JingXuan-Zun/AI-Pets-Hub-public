@@ -1,3 +1,4 @@
+import { isOfficialPluginInstalled, OFFICIAL_PLUGIN_PAGES } from '../plugins/officialPlugins';
 import type { PetConfig } from '../types';
 
 // The settings manifest (docs/settings-manifest-design.md): a setting is declared once — what it
@@ -60,12 +61,19 @@ export function replaceSettings(prefix: string, definitions: SettingDefinition[]
   registerSettings(definitions);
 }
 
+/** A setting on an official plugin's page exists for the character only once that plugin is installed. */
+function visible(definition: SettingDefinition) {
+  const official = OFFICIAL_PLUGIN_PAGES[String(definition.pageId ?? '')];
+  return !official || isOfficialPluginInstalled(official);
+}
+
 export function listSettings() {
-  return [...registry.values()];
+  return [...registry.values()].filter(visible);
 }
 
 export function getSetting(id: string) {
-  return registry.get(id) ?? null;
+  const definition = registry.get(id);
+  return definition && visible(definition) ? definition : null;
 }
 
 export function settingChoices(definition: SettingDefinition, config: PetConfig) {

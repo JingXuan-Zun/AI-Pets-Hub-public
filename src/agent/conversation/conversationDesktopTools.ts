@@ -14,7 +14,8 @@ import { executeLoopAction, resolveLoopWindow, type LoopActionOutcome } from '..
 import { formatLoopWindows } from '../loop/loopPrompt';
 import { compareLoopState } from '../loop/loopVerification';
 import { lookAtLoopWindow } from '../loop/loopVision';
-import { FAILED_RESULT, FAILURES_BEFORE_STOP, SIGN_IN_TITLE, SIGN_IN_WALL } from './desktopDeadEnds';
+import { FAILURES_BEFORE_STOP, SIGN_IN_TITLE, SIGN_IN_WALL } from './desktopDeadEnds';
+import { toolOutputOk } from './conversationTools';
 import {
   observeLoopScreen,
   observeLoopWindowElements,
@@ -60,6 +61,10 @@ export interface DesktopToolResult {
   /** Shorter form that replaces this result once a newer observation exists. */
   compact?: string;
   content: string;
+  /** false: the step did not work (see ConversationToolOutput). */
+  ok?: boolean;
+  /** Stop and ask the user. */
+  stopAndAsk?: boolean;
   /** verify_goal only: how the end state checked out. */
   verification?: GoalVerification;
 }
@@ -236,12 +241,18 @@ export function createConversationDesktopSession(options: {
     irreversible: false,
     title: '临时使用管理员权限操作这个窗口',
   }));
+  // A refused or over-the-limit step did not happen; over the limit means: stop and ask.
+  let refusalStops = false;
+  const refused = (text: string): DesktopToolResult => ({ content: text, ok: false, ...(refusalStops ? { stopAndAsk: true } : {}) });
   /** Returns a refusal message, or null when the action may run. */
   const authorize = async (action: LoopAction, label: string | undefined, override?: { reason: string; risk: LoopActionRisk; title?: string }) => {
+    refusalStops = false;
     if (denied) return '用户没有允许操作电脑。不要再尝试，直接告诉用户。';
     startedAt ??= now();
+    refusalStops = true;
     if (actions >= MAX_ACTIONS) return `这次已经操作了 ${MAX_ACTIONS} 步，先停下，把进展告诉用户，问要不要继续。`;
     if (now() - startedAt - approvalWaitMs > MAX_DURATION_MS) return '这次操作超过 5 分钟了，先停下，把进展告诉用户。';
+    refusalStops = false;
     const { reason, risk } = override ?? classifyLoopActionRisk(action, { elementLabel: label, previousAction, windowProcessName: (focus as LoopWindow | null)?.processName });
     if (risk === 'confirm') {
       const request = override?.title
@@ -321,7 +332,7 @@ export function createConversationDesktopSession(options: {
       }
       ({ active, windows } = await deps.observeWindows());
       const window = resolveLoopWindow(query, windows);
-      if (!window) return { content: `没有找到窗口「${query}」。用 list_windows 看看有哪些，或 launch_app 打开它。` };
+      if (!window) return { content: `没有找到窗口「${query}」。用 list_windows 看看有哪些，或 launch_app 打开它。`, ok: false };
       const current = await observe(window);
       return { compact: compactObservation(current), content: formatObservation(current) };
     }),
@@ -350,7 +361,7 @@ export function createConversationDesktopSession(options: {
       if (launched.has(key)) return { content: '这次已经启动过它了；它可能在托盘或还在加载。用 wait 等窗口出现，或 list_windows 看看。' };
       const action: LoopAction = { action: 'launch_app', name };
       const refusal = await authorize(action, undefined);
-      if (refusal) return { content: refusal };
+      if (refusal) return refused(refusal);
       await ensureWindows();
       const outcome = await deps.executeLoop(action, { elements: [], focus, windows });
       if (outcome.ok) launched.add(key);
@@ -363,7 +374,7 @@ export function createConversationDesktopSession(options: {
       if (!/^https?:\/\//iu.test(url)) return { content: '需要以 http:// 或 https:// 开头的完整网址。' };
       const action: LoopAction = { action: 'launch_app', name: url };
       const refusal = await authorize(action, undefined, { reason: '打开网址每次都需要确认', risk: 'confirm', title: `打开网址：${readableUrl(url)}` });
-      if (refusal) return { content: refusal };
+      if (refusal) return refused(refusal);
       const error = await deps.openUrl(url);
       if (error) return { content: `打开失败：${error}` };
       await deps.sleep(1500);
@@ -377,7 +388,7 @@ export function createConversationDesktopSession(options: {
       const query = text(args, 'window');
       const action: LoopAction = { action: 'focus_window', window: query };
       const refusal = await authorize(action, undefined);
-      if (refusal) return { content: refusal };
+      if (refusal) return refused(refusal);
       ({ active, windows } = await deps.observeWindows());
       return afterAction(action, await deps.executeLoop(action, { elements: [], focus, windows }));
     }),
@@ -394,7 +405,7 @@ export function createConversationDesktopSession(options: {
       if (!isBrowserWindow(target)) return { content: `「${target.title}」不是浏览器，没有标签页。要关掉整个窗口用 close_window。` };
       const action: LoopAction = { action: 'press_keys', keys: '^w' };
       const refusal = await authorize(action, undefined, { reason: '关闭浏览器当前标签页', risk: 'scope' });
-      if (refusal) return { content: refusal };
+      if (refusal) return refused(refusal);
       const focusAction: LoopAction = { action: 'focus_window', window: String(target.hwnd) };
       focus = (await deps.executeLoop(focusAction, { elements: [], focus, windows })).focusWindow ?? target;
       return afterAction(action, await deps.executeLoop(action, { elements: [], focus, windows }));
@@ -410,12 +421,12 @@ export function createConversationDesktopSession(options: {
       const query = text(args, 'window');
       ({ active, windows } = await deps.observeWindows());
       const target = resolveLoopWindow(query, windows);
-      if (!target) return { content: `没有找到窗口「${query}」。先用 list_windows 看看。` };
+      if (!target) return { content: `没有找到窗口「${query}」。先用 list_windows 看看。`, ok: false };
       const action: LoopAction = { action: 'focus_window', window: query };
       const refusal = isBrowserWindow(target)
         ? await authorize(action, undefined, { reason: '浏览器里所有标签页都会关掉', risk: 'confirm', title: `关掉整个浏览器「${target.title || target.processName}」` })
         : await authorize(action, undefined, { reason: '关掉程序，没保存的内容可能会丢', risk: 'confirm', title: `关闭「${target.title || target.processName}」` });
-      if (refusal) return { content: refusal };
+      if (refusal) return refused(refusal);
       const error = await deps.closeWindow(target);
       await deps.sleep(SETTLE_MS);
       ({ active, windows } = await deps.observeWindows());
@@ -430,12 +441,12 @@ ${formatLoopWindows(windows, active)}` };
       target: targetProperty('点哪里'),
     }, ['target'], async (args) => {
       const target = resolveTarget(text(args, 'target'));
-      if (target.error || !target.point) return { content: target.error ?? '需要 target。' };
+      if (target.error || !target.point) return { content: target.error ?? '需要 target。', ok: false };
       const button = text(args, 'button');
       const kind = button === 'double' ? 'double_click' : button === 'right' ? 'right_click' : 'click';
       const action: LoopAction = { action: kind, element: target.element?.id ?? 0 };
       const refusal = await authorize(action, target.element?.label);
-      if (refusal) return { content: refusal };
+      if (refusal) return refused(refusal);
       ({ active, windows } = await deps.observeWindows());
       // A context menu or popup in front: click into it as is. Bringing the main window
       // forward first (what an element click does) would close the menu.
@@ -463,11 +474,11 @@ ${formatLoopWindows(windows, active)}` };
       if (!value) return { content: '需要 text。' };
       const rawTarget = text(args, 'target');
       const target = rawTarget ? resolveTarget(rawTarget) : null;
-      if (target?.error) return { content: target.error };
+      if (target?.error) return { content: target.error, ok: false };
       if (!focus) return { content: '还不知道往哪个窗口输入，先 read_window。' };
       const action: LoopAction = { action: 'type_text', text: value, ...(target?.element ? { element: target.element.id } : {}) };
       const refusal = await authorize(action, target?.element?.label);
-      if (refusal) return { content: refusal };
+      if (refusal) return refused(refusal);
       await ensureWindows();
       if (target?.point && !target.element) {
         await deps.focusWindow(focus);
@@ -481,10 +492,10 @@ ${formatLoopWindows(windows, active)}` };
     }, ['keys'], async (args) => {
       const keys = text(args, 'keys');
       if (!keys) return { content: '需要 keys。' };
-      if (!focus) return { content: '还不知道在哪个窗口按键，先 read_window 或 focus_window。' };
+      if (!focus) return { content: '还不知道在哪个窗口按键，先 read_window 或 focus_window。', ok: false };
       const action: LoopAction = { action: 'press_keys', keys };
       const refusal = await authorize(action, undefined);
-      if (refusal) return { content: refusal };
+      if (refusal) return refused(refusal);
       await ensureWindows();
       return afterAction(action, await deps.executeLoop(action, { elements: observation?.elements ?? [], focus, windows }));
     }),
@@ -503,7 +514,7 @@ ${formatLoopWindows(windows, active)}` };
       if (!point) return { content: '不知道在哪里滚动，先 read_window，或给出 target。' };
       const action: LoopAction = { action: 'click', element: target?.element?.id ?? 0 };
       const refusal = await authorize(action, undefined, { reason: '任务范围内的滚动', risk: 'scope' });
-      if (refusal) return { content: refusal };
+      if (refusal) return refused(refusal);
       await ensureWindows();
       if (focus && inside(point, focus)) await deps.focusWindow(focus);
       const notches = direction === 'up' || direction === 'right' ? amount : -amount;
@@ -530,7 +541,7 @@ ${formatLoopWindows(windows, active)}` };
       const refusal = await authorize(action, `${fromLabel} → ${toLabel}`, intoTrash
         ? { reason: '拖进回收站会删除文件', risk: 'confirm' }
         : { reason: '任务范围内的拖动', risk: 'scope' });
-      if (refusal) return { content: refusal };
+      if (refusal) return refused(refusal);
       await ensureWindows();
       if (focus && inside(from.point, focus)) await deps.focusWindow(focus);
       const error = await deps.input({
@@ -638,7 +649,7 @@ ${formatLoopWindows(windows, active)}` };
     ...entry,
     run: async (args) => {
       const result = await entry.run(args);
-      failuresInARow = FAILED_RESULT.test(result.content) ? failuresInARow + 1 : 0;
+      failuresInARow = toolOutputOk(result) ? 0 : failuresInARow + 1;
       const notes: string[] = [];
       const wall = findWall();
       if (wall && !warnedWalls.has(wall)) {
@@ -650,7 +661,7 @@ ${formatLoopWindows(windows, active)}` };
       }
       if (!notes.length) return result;
       const tail = `\n${notes.join('\n')}`;
-      return { ...result, ...(result.compact ? { compact: `${result.compact}${tail}` } : {}), content: `${result.content}${tail}` };
+      return { ...result, ...(result.compact ? { compact: `${result.compact}${tail}` } : {}), content: `${result.content}${tail}`, stopAndAsk: true };
     },
   });
   return { tools: tools.map((entry) => ({ ...withDeadEndCheck(entry), changesState: CHANGING_DESKTOP_TOOLS.has(entry.definition.function.name) })) };

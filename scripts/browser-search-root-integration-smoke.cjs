@@ -159,7 +159,7 @@ async function run(browser, reuse, failureMode) {
   f.setMode('normal'); first.dispose(); second.dispose();
   assert.equal(first.getSessionState().isOpen, false); assert.equal(second.getSessionState().isOpen, false);
   assert.ok(f.sockets.every(socket => socket.readyState === 3 || failureMode === 'socket'));
-  assert.equal(f.cache.size, 19, 'All real browser implementation modules loaded');
+  assert.equal(f.cache.size, 21, 'All real browser implementation modules loaded (21 since the image module, 12-01)');
   assert.ok(f.trace.some(row => row[0] === 'mkdir' && row[1].includes('fixture-profile-a')));
   assert.ok(f.trace.some(row => row[0] === 'mkdir' && row[1].includes('fixture-profile-b')));
 }

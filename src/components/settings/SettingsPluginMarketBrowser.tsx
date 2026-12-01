@@ -3,8 +3,12 @@ import { Download, RefreshCw, Search, Store } from 'lucide-react';
 import { fetchMarketPlugins, installMarketPlugin, matchesMarketQuery, type MarketPlugin } from '../../plugins/pluginMarketApi';
 import { listPluginPackages } from '../../plugins/pluginPackages';
 import { PLUGIN_PERMISSION_LABELS } from '../../plugins/pluginTypes';
+import { SettingsDshMarketBrowser } from './SettingsDshMarketBrowser';
 
-/** The online plugin market: browse what others published (after review) and install it. */
+/**
+ * The online plugin market: browse what others published (after review) and install it; or the
+ * DeepSeek Harness plugins (2026-11-21), whose skills can be installed too.
+ */
 export function SettingsPluginMarketBrowser({ currentPetId, petName, onInstalled }: {
   currentPetId: string;
   petName: string;
@@ -15,6 +19,7 @@ export function SettingsPluginMarketBrowser({ currentPetId, petName, onInstalled
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [source, setSource] = useState<'ours' | 'dsh'>('ours');
 
   const load = useCallback(async (force = false) => {
     setStatus('正在读取插件市场…');
@@ -42,8 +47,25 @@ export function SettingsPluginMarketBrowser({ currentPetId, petName, onInstalled
   };
 
   const shown = query.trim() ? items.filter((plugin) => matchesMarketQuery(plugin, query)) : items;
+  const sourceTabs = (
+    <div className="mb-3 flex gap-1.5">
+      {([['ours', '本市场'], ['dsh', 'DeepSeek Harness']] as const).map(([id, label]) => (
+        <button key={id} type="button" data-market-source={id} onClick={() => setSource(id)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${source === id ? 'border-primary bg-primary text-white' : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'}`}>{label}</button>
+      ))}
+    </div>
+  );
+  if (source === 'dsh') {
+    return (
+      <section className="rounded-lg border border-border bg-card p-4 shadow-sm">
+        <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground"><Store className="h-4 w-4 text-primary" />在线插件市场</div>
+        {sourceTabs}
+        <SettingsDshMarketBrowser currentPetId={currentPetId} petName={petName} onInstalled={onInstalled} />
+      </section>
+    );
+  }
   return (
     <section className="rounded-lg border border-border bg-card p-4 shadow-sm">
+      {sourceTabs}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-sm font-semibold text-foreground"><Store className="h-4 w-4 text-primary" />在线插件市场</div>
         <div className="flex items-center gap-2">
@@ -66,7 +88,7 @@ export function SettingsPluginMarketBrowser({ currentPetId, petName, onInstalled
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <h4 className="text-sm font-semibold text-foreground">{plugin.name}</h4>
-                    <span className="rounded-full border border-border px-1.5 py-0.5 text-2xs text-muted-foreground">{plugin.kind === 'mcp' ? 'MCP 工具' : '技能'}</span>
+                    <span className="rounded-full border border-border px-1.5 py-0.5 text-2xs text-muted-foreground">{plugin.kind === 'mcp' ? 'MCP 工具' : plugin.kind === 'api' ? 'API 工具' : '技能'}</span>
                     <span className="text-2xs text-muted-foreground">v{plugin.version}{plugin.author ? ` · ${plugin.author}` : ''}</span>
                   </div>
                   <p className="mt-1 text-xs leading-5 text-muted-foreground">{plugin.description}</p>

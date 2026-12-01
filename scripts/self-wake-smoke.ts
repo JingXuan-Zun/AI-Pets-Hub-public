@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import { talkBlockedBy, wakeBlockedBy } from '../src/character-cognition/proactiveSpeechRules';
+import { applyWakeAnswer, buildWakeInstruction, newSelfWakeState, parseWakeAnswer, pickWaker, SELF_WAKE, wakesToday } from '../src/character-cognition/selfWakeRules';
+
+const MIN = 60_000;
+const now = new Date(2026, 10, 25, 15, 0).getTime();
+
+// First wakes are staggered so they do not all wake at once.
+const a = newSelfWakeState('a', now, 0);
+const b = newSelfWakeState('b', now, 1);
+assert.equal(a.nextWakeAt, now + 30 * MIN);
+assert.equal(b.nextWakeAt - a.nextWakeAt, 7 * MIN);
+
+// Nobody due → nobody wakes; due → the one waiting longest; a strong concern wakes her early.
+assert.equal(pickWaker(now, [{ charge: 10, roleId: 'a', state: a }]), null);
+const later = now + 40 * MIN;
+assert.deepEqual(pickWaker(later, [{ charge: 0, roleId: 'b', state: b }, { charge: 0, roleId: 'a', state: a }]), { early: false, roleId: 'a' });
+assert.deepEqual(pickWaker(now, [{ charge: 60, roleId: 'a', state: a }, { charge: 0, roleId: 'b', state: b }]), { early: true, roleId: 'a' });
+const justWoke = applyWakeAnswer(a, { choice: 'quiet', nextMinutes: 120, text: '' }, now);
+assert.equal(pickWaker(now + 5 * MIN, [{ charge: 90, roleId: 'a', state: justWoke }]), null, 'not woken early again within 20 min');
+const capped = { ...a, nextWakeAt: now - MIN, wakes: Array.from({ length: SELF_WAKE.perDayWakes }, (_, index) => ({ at: now - index * MIN, choice: 'quiet' as const })) };
+assert.equal(pickWaker(now, [{ charge: 0, roleId: 'a', state: capped }]), null, 'daily wake cap');
+
+// Her answer.
+assert.deepEqual(parseWakeAnswer('选择：说话\n内容：你还在忙吗？\n下次：45分钟', true), { choice: 'talk', nextMinutes: 45, text: '你还在忙吗？' });
+assert.deepEqual(parseWakeAnswer('选择：自己的事\n内容：今天想把那本书看完。\n下次：2小时', true), { choice: 'own', nextMinutes: 120, text: '今天想把那本书看完。' });
+assert.deepEqual(parseWakeAnswer('选择：不说\n内容：\n下次：5分钟', true), { choice: 'quiet', nextMinutes: SELF_WAKE.minMinutes, text: '' }, 'too soon is raised to the minimum');
+assert.equal(parseWakeAnswer('选择：说话\n内容：在吗\n下次：30分钟', false).choice, 'quiet', 'may not talk now → quiet, never said');
+assert.equal(parseWakeAnswer('嗯……我想想，还是不打扰了吧', true).choice, 'quiet', 'off-format → quiet, nothing said');
+assert.equal(parseWakeAnswer('选择：说话\n内容：\n下次：30分钟', true).choice, 'quiet', 'talk with nothing to say → quiet');
+assert.equal(parseWakeAnswer('选择：说话\n内容：hi\n下次：9999', true).nextMinutes, SELF_WAKE.maxMinutes);
+
+// Own life: skipped count, notebook, reminder after 3.
+let state = a;
+for (let i = 0; i < 3; i += 1) state = applyWakeAnswer(state, { choice: 'quiet', nextMinutes: 60, text: '' }, now + i * MIN);
+assert.equal(state.ownSkipped, 3);
+assert.match(buildWakeInstruction({ mindText: '', notebook: [], now, noTalkReason: null, ownSkipped: state.ownSkipped }), /好几次没顾上自己的事/u);
+state = applyWakeAnswer(state, { choice: 'own', nextMinutes: 90, text: '把房间收拾了一下' }, now + 5 * MIN);
+assert.equal(state.ownSkipped, 0);
+assert.equal(state.notebook.at(-1)?.text, '把房间收拾了一下');
+assert.equal(state.nextWakeAt, now + 5 * MIN + 90 * MIN);
+assert.equal(wakesToday(state, now + 6 * MIN), 4);
+const instruction = buildWakeInstruction({ earlyBecause: '他明天的开会', mindText: '（心里）', notebook: state.notebook, now, noTalkReason: '你刚说过话（10 分钟内不主动打扰）', ownSkipped: 0 });
+assert.match(instruction, /什么都不说：这很正常/u);
+assert.match(instruction, /这次在 2 和 3 里选/u);
+assert.match(instruction, /把房间收拾了一下/u);
+assert.match(instruction, /提前醒/u);
+
+// The split limits: wake floors vs talk limits, and her own 1/h.
+assert.equal(wakeBlockedBy({ chatBusy: false, enabled: true, idleMs: 0, quietHours: false }), null);
+assert.match(wakeBlockedBy({ chatBusy: false, enabled: true, idleMs: 11 * MIN, quietHours: false }) ?? '', /不在电脑前/u);
+const log = [{ at: now - 30 * MIN, concernText: 'x', kind: 'self-wake' as const, name: 'A', roleId: 'a' }];
+assert.match(talkBlockedBy({ justCameBack: false, lastUserMessageAt: null, log, now, roleId: 'a' }) ?? '', /这一小时已经主动说过/u);
+assert.equal(talkBlockedBy({ justCameBack: false, lastUserMessageAt: null, log, now, roleId: 'b' }), null);
+assert.match(talkBlockedBy({ justCameBack: false, lastUserMessageAt: now - 3 * MIN, log: [], now }) ?? '', /刚说过话/u);
+console.log('self wake smoke ok');

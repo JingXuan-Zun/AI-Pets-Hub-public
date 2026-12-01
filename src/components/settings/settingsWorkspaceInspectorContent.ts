@@ -129,6 +129,11 @@ export const SETTINGS_WORKSPACE_INSPECTOR_MODULE_GUIDES: Record<
     useCases: ['不在电脑前时用手机找角色聊天', '在手机上让角色帮你在电脑上做事、回复确认'],
     affects: ['只回复你填写的 QQ 号发来的私信', '桌宠和电脑需要开着'],
   },
+  'platform-web-learning': {
+    purpose: '角色有空时先问你，你同意后用她自己的浏览器上网学点东西，回来跟你讲。',
+    useCases: ['让角色自己长见识、遇到新东西', '设置所有角色每天学习最多花多少钱'],
+    affects: ['所有角色合计每天一个花费上限（默认 ¥3）', '每次去之前都会先问你'],
+  },
   'platform-weixin': {
     purpose: '通过微信官方的 ClawBot 通道，在手机微信上跟角色聊天。',
     useCases: ['不在电脑前时用手机微信找角色聊天', '在手机上回复角色的确认'],

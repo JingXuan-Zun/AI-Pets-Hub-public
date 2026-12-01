@@ -1,14 +1,18 @@
+import { phoneRelayReason, readAway, registerPhoneSender } from '../web-learning/phoneShare';
+import { listBackgroundTasks } from '../agent/background/backgroundTasks';
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { desktopPetChatStore } from '../chatStore';
 import { pushFrontendRuntimeError, pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
 import type { PetConfig } from '../types';
 import { judgeApprovalAnswerWithModel, resolvePendingApprovalBySpeech } from '../components/chat/voiceApproval';
 import { latestPendingAgentLoopApprovalId } from '../components/chat/runController/agentLoopApprovalRegistry';
+import { findPendingApproval, replyWhileApprovalWaits } from '../components/chat/approvalExplain';
+import { composeApprovalAck, composeApprovalQuestion } from '../components/chat/approvalLines';
 import { expressionLibraryBridge } from '../expression/expressionLibraryBridge';
 import { createOneBotClient, type OneBotImage, type OneBotPrivateMessage } from './oneBotClient';
 import type { DesktopPetChatSendOptions } from '../chatState';
 import { createChatImageAttachmentsFromFiles, MAX_CHAT_IMAGE_ATTACHMENTS } from '../components/chat/chatImageAttachmentUtils';
-import { collectQqRelayOutgoing, createQqRelayState, type QqRelayState } from './qqBridgeRelay';
+import { collectQqRelayOutgoing, createQqRelayState, formatQqReplyText, type QqRelayState } from './qqBridgeRelay';
 import { normalizeQqBridgeSettings, resolveQqBridgeBlocker, wantsVoiceReply, usesSnowLumaHelpers } from './qqBridgeSettings';
 import { prepareSpeechText } from '../voice/speechText';
 import { resolvePetVoiceSettings } from '../voice/petVoiceSettings';
@@ -22,8 +26,10 @@ import { synthesizeBridgeVoice } from './bridgeVoiceAudio';
 // as a spoken one does. Messages from anyone else are ignored: she can operate this computer.
 
 // After this long without a message from the phone, replies stop going to QQ.
-const RELAY_WINDOW_MS = 10 * 60 * 1000;
 const RELAY_POLL_MS = 1000;
+const AWAY_CHECK_MS = 15_000;
+/** A background job or a waiting confirmation: something started from the phone may still be going. */
+const workOngoing = () => listBackgroundTasks().length > 0 || Boolean(latestPendingAgentLoopApprovalId());
 // A voice message says at most this much (cut at a sentence end); the full reply is in the text.
 const MAX_VOICE_CHARS = 300;
 
@@ -127,12 +133,16 @@ export function useQqBridge({ config, configRef, sendMessage }: {
         }
         if (latestPendingAgentLoopApprovalId()) {
           // Typed on the phone, so never her own voice: answered even while she is still asking out loud.
+          const asked = findPendingApproval()?.title ?? '';
           const decision = await resolvePendingApprovalBySpeech(message.text, judgeApprovalAnswerWithModel(configRef.current.settings), () => false);
           if (decision) {
-            reply(decision === 'deny' ? '好，这一步不做了。' : decision === 'approve-day' ? '好，今天的操作都不再问你了（发送、删除、付款这类还会问）。' : '好，这就去做。');
-          } else {
-            reply('还在等你确认上一步：回复“好”“今天都好”或“不要”就可以。');
+            // In her own words (approvalLines.ts), the fixed sentence only as a fallback.
+            reply(formatQqReplyText(await composeApprovalAck(configRef.current, desktopPetChatStore.getState().activePetId, decision, asked)));
+            return;
           }
+          // Not a yes/no: she answers it (explains the card, or anything else) and the card keeps waiting.
+          const answered = await replyWhileApprovalWaits(configRef.current, message.text);
+          reply(answered ?? '还在等你确认上一步：回复“好”“今天都好”或“不要”就可以。');
           return;
         }
         relay = relay ?? createQqRelayState(Date.now());
@@ -147,13 +157,22 @@ export function useQqBridge({ config, configRef, sendMessage }: {
     };
 
     const flush = () => {
-      if (!relay) return;
-      if (Date.now() - lastPhoneMessageAt > RELAY_WINDOW_MS) {
+      // After a phone message, while something started there is still going, or while the user is
+      // away from the computer (phoneShare.ts phoneRelayReason): her chat goes to the phone.
+      const reason = phoneRelayReason({ away: awayState.away, channel: 'qq', lastPhoneMessageAt: lastPhoneMessageAt, now: Date.now(), workOngoing: workOngoing() });
+      if (!reason) {
         relay = null;
         return;
       }
+      relay = relay ?? createQqRelayState(reason === 'away' ? awayState.since : Date.now());
       const { isTyping, messages } = desktopPetChatStore.getState();
       collectQqRelayOutgoing(messages, relay, isTyping).forEach((item) => {
+        if (item.approval) {
+          // The confirmation question in her own words (approvalLines.ts).
+          const approval = item.approval;
+          void composeApprovalQuestion(configRef.current, desktopPetChatStore.getState().activePetId, approval).then((line) => reply(formatQqReplyText(line)));
+          return;
+        }
         if (item.text) reply(item.text);
         item.imageDataUrls.forEach((dataUrl) => {
           if (!client.sendPrivateImage(owner, dataUrl.replace(/^data:[^,]*,/u, ''))) pushFrontendRuntimeLog('qq-bridge', 'picture not sent: not connected');
@@ -214,15 +233,24 @@ export function useQqBridge({ config, configRef, sendMessage }: {
       }
     };
     const timer = setInterval(flush, RELAY_POLL_MS);
+    // Away from the computer? Looked up now and then (the relay decides with it).
+    let awayState = { away: false, since: 0 };
+    const checkAway = () => { void readAway().then((state) => { awayState = state; }); };
+    checkAway();
+    const awayTimer = setInterval(checkAway, AWAY_CHECK_MS);
     const unsubscribe = desktopPetChatStore.subscribe(flush);
     // A reload or closing window ends the page without unmounting: close the socket properly
     // so the OneBot service sees a normal goodbye instead of a reset connection.
     const onPageHide = () => client.stop();
     window.addEventListener('pagehide', onPageHide);
     pushFrontendRuntimeLog('qq-bridge', 'bridge started', { url: settings.wsUrl });
+    // Others (online learning) can reach the owner while the bridge is on.
+    const unregisterPhone = registerPhoneSender('qq', async (text) => client.sendPrivateText(owner, text));
 
     return () => {
+      unregisterPhone();
       clearInterval(timer);
+      clearInterval(awayTimer);
       unsubscribe();
       window.removeEventListener('pagehide', onPageHide);
       client.stop();

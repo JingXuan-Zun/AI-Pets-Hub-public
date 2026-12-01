@@ -124,6 +124,14 @@ contextBridge.exposeInMainWorld('desktopPetShell', {
     installMarket: (url, sha256) => ipcRenderer.invoke('desktop-pet:plugins-install-market', { url, sha256 }),
     publish: (id, apiUrl) => ipcRenderer.invoke('desktop-pet:plugins-publish', { id, apiUrl }),
     writeDraft: (id, files) => ipcRenderer.invoke('desktop-pet:plugins-write-draft', { id, files }),
+    dshSearch: (query) => ipcRenderer.invoke('desktop-pet:plugins-dsh-search', { query }),
+    dshStudy: (name) => ipcRenderer.invoke('desktop-pet:plugins-dsh-study', { name }),
+    // API plugins: keys can be saved, checked and removed here, never read back.
+    apiCall: (id, tool, args) => ipcRenderer.invoke('desktop-pet:plugins-api-call', { id, tool, args }),
+    apiTest: (manifest, tool, args) => ipcRenderer.invoke('desktop-pet:plugins-api-test', { manifest, tool, args }),
+    secretStatus: (id) => ipcRenderer.invoke('desktop-pet:plugins-secret-status', { id }),
+    setSecret: (id, key, value) => ipcRenderer.invoke('desktop-pet:plugins-secret-set', { id, key, value }),
+    clearSecrets: (id) => ipcRenderer.invoke('desktop-pet:plugins-secret-clear', { id }),
   },
   dataBackup: {
     list: () => ipcRenderer.invoke('desktop-pet:data-backup-list'),

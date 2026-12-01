@@ -19,12 +19,12 @@ function lines(value: string) {
   return value.split(/\r?\n|；|;/u).map((line) => line.replace(/^[-*·\d.、\s]+/u, '').trim()).filter(Boolean);
 }
 
-function makerName(context: PlatformCapabilityContext) {
+export function makerName(context: PlatformCapabilityContext) {
   const name = context.petId ? getDesktopPetSlot(context.configRef.current, context.petId)?.personality.name.trim() : '';
   return name ? `和${name}一起做的` : '和角色一起做的';
 }
 
-async function nextVersion(id: string) {
+export async function nextVersion(id: string) {
   const existing = (await listPluginPackages()).find((pack) => pack.id === id);
   if (!existing) return { exists: false, version: '0.1.0' };
   const [major = 0, minor = 1, patch = 0] = existing.version.split('.').map((part) => Number.parseInt(part, 10) || 0);

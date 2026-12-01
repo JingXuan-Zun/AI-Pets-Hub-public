@@ -1,4 +1,5 @@
 import type { ChatMessage } from '../types';
+import { normalizeMemoryTopic } from './memoryTopics';
 import {
   isNeuralMemoryProposalType,
   NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH,
@@ -15,6 +16,10 @@ const MAX_PROPOSALS_PER_JUDGEMENT = 2;
 export interface NeuralMemoryJudgementInput {
   /** Memories the character already holds or has already proposed. */
   knownMemories: string[];
+  /** Topics her memories are already grouped under (reused when one fits). */
+  knownTopics?: string[];
+  /** Memories the user already said no to: never propose these or anything that means the same. */
+  declinedMemories?: string[];
   messages: ChatMessage[];
   roleId: string;
   roleName: string;
@@ -43,7 +48,9 @@ export function buildNeuralMemoryJudgementPrompt(input: NeuralMemoryJudgementInp
     payload: JSON.stringify({
       character: input.roleName,
       dialogue: lines.map((line, index) => ({ index, speaker: line.speaker, text: line.text })),
-      knownMemories: input.knownMemories.slice(0, MAX_KNOWN_MEMORIES).map((memory) => compact(memory, 160)),
+      knownMemories: input.knownMemories.slice(0, MAX_KNOWN_MEMORIES).map((memory, index) => ({ index, text: compact(memory, 160) })),
+      knownTopics: (input.knownTopics ?? []).slice(0, 40),
+      declinedMemories: (input.declinedMemories ?? []).slice(-30).map((memory) => compact(memory, 120)),
     }),
     systemInstruction: [
       `You decide whether the character "${input.roleName}" should keep a long-term memory from the latest dialogue.`,
@@ -51,13 +58,23 @@ export function buildNeuralMemoryJudgementPrompt(input: NeuralMemoryJudgementInp
       'Only propose memories that will still matter later: facts the user shared about themselves, their preferences or boundaries,',
       'promises or plans made together, meaningful shared experiences, or emotional moments that change the relationship.',
       'Do not propose small talk, momentary moods, role-play actions, or anything already covered by knownMemories.',
+      'The user already declined everything in declinedMemories: never propose any of them again, nor anything that means the same.',
       'If the user explicitly asks the character to remember something, propose it.',
+      'If the latest dialogue changes or corrects something in knownMemories (stopped, started, moved, no longer, a different number), propose the memory as it is now and put the index of that known memory in "replaces"; it will replace the old one. A change is not "already covered". Only use "replaces" when it is clearly the same matter.',
+      'If the user tells how a planned thing in knownMemories went (an interview, a trip, an exam, a meeting), propose the outcome with its date, e.g. "12月2日去开会了，拿到了offer", with the index of the plan in "replaces"; it will replace the plan. An outcome is not "already covered".',
       `Write each memory in Chinese from the character's first-person view, at most ${NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH} characters.`,
-      `Return JSON only: {"proposals":[{"content":"...","type":"experience","reason":"short reason","sourceIndexes":[0]}]}.`,
+      'Give each memory a short Chinese topic of 2-8 characters naming what it is about (家人, 工作, 游戏…), reusing one of knownTopics when it fits.',
+      `Return JSON only: {"proposals":[{"content":"...","type":"experience","topic":"...","reason":"short reason","sourceIndexes":[0],"replaces":null}]}.`,
       `Allowed type values: ${NEURAL_MEMORY_PROPOSAL_TYPES.join(', ')}.`,
       `Return at most ${MAX_PROPOSALS_PER_JUDGEMENT} proposals. Most turns deserve none: return {"proposals":[]}.`,
     ].join(' '),
   };
+}
+
+/** The known memory a proposal says it replaces, by its index in knownMemories (anything else is ignored). */
+function knownReplaced(value: unknown, input: NeuralMemoryJudgementInput) {
+  const index = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/u.test(value.trim()) ? Number(value) : -1;
+  return Number.isInteger(index) && index >= 0 && index < Math.min(input.knownMemories.length, MAX_KNOWN_MEMORIES) ? input.knownMemories[index] : '';
 }
 
 function firstJsonObject(text: string) {
@@ -76,7 +93,7 @@ export function parseNeuralMemoryJudgement(
   const items = parsed && typeof parsed === 'object' && Array.isArray((parsed as { proposals?: unknown }).proposals)
     ? (parsed as { proposals: unknown[] }).proposals : [];
   const lines = dialogueLines(input);
-  const known = new Set(input.knownMemories.map(normalizedMemoryText));
+  const known = new Set([...input.knownMemories, ...(input.declinedMemories ?? [])].map(normalizedMemoryText));
   const proposals: NeuralMemoryProposal[] = [];
   for (const item of items.slice(0, MAX_PROPOSALS_PER_JUDGEMENT)) {
     if (!item || typeof item !== 'object') continue;
@@ -97,6 +114,8 @@ export function parseNeuralMemoryJudgement(
       roleId: input.roleId,
       sourceExcerpt: compact(sourceLines.map((line) => `${line.speaker}：${line.text}`).join(' / '), 240),
       sourceMessageIds: sourceLines.map((line) => line.id).filter(Boolean),
+      ...(normalizeMemoryTopic(record.topic) ? { topic: normalizeMemoryTopic(record.topic) } : {}),
+      ...(knownReplaced(record.replaces, input) ? { replacesHint: knownReplaced(record.replaces, input) } : {}),
       type: isNeuralMemoryProposalType(record.type) ? record.type : 'experience',
     });
   }

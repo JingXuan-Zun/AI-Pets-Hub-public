@@ -39,12 +39,16 @@ async function load() {
   $('status').textContent = data.items.length ? '待审核 ' + data.items.length + ' 个' : '没有待审核的插件。';
   $('list').replaceChildren(...data.items.map((item) => {
     const m = item.manifest; const card = el('div', undefined, 'card');
-    card.append(el('h3', m.name + '  ' + m.id + ' v' + m.version + '（' + (m.kind === 'mcp' ? 'MCP 工具' : '技能') + '）'));
+    card.append(el('h3', m.name + '  ' + m.id + ' v' + m.version + '（' + (m.kind === 'mcp' ? 'MCP 工具' : m.kind === 'api' ? 'API 工具' : '技能') + '）'));
     if (item.replaces) card.append(el('div', '会替换已发布的 v' + item.replaces + '：确认是同一个作者的更新。', 'warn'));
     card.append(el('p', m.description));
     card.append(el('div', '作者：' + (m.author || '未填') + '　大小：' + Math.round(item.size / 1024) + ' KB　上传：' + item.uploadedAt, 'meta'));
     card.append(el('div', '权限：' + m.permissions.join('、'), 'meta'));
     if (m.mcp) card.append(el('pre', '启动方式：' + (m.mcp.url || [m.mcp.command, ...m.mcp.args].join(' '))));
+    if (m.api) card.append(el('pre', '只访问：' + m.api.baseUrl + '
+工具：' + m.api.tools.map((t) => t.method + ' ' + t.path + '（' + t.name + '）').join('；') + (m.api.secrets.length ? '
+要用户填：' + m.api.secrets.map((s) => s.label).join('、') : '')));
+    if (m.basedOn) card.append(el('div', '照着 ' + m.basedOn.name + ' 做的' + (m.basedOn.license ? '（许可证 ' + m.basedOn.license + '，确认允许改编）' : '（没写许可证，确认允许改编）'), 'warn'));
     if (m.requires.length) card.append(el('div', '需要：' + m.requires.map((r) => r.name).join('、'), 'meta'));
     const actions = el('div'); actions.style.marginTop = '10px';
     const zip = el('button', '下载检查', 'ghost');
