@@ -43,14 +43,31 @@
 - 🗣️ **Settings by voice** — "Bigger text", "make yourself bigger", "read slower" — changes apply instantly
 - 🎙️ **Characters with real voices** — GPT-SoVITS voices with swappable voice packs; say a wake word and just talk
 - 🧠 **They remember you** — Characters propose what to remember and save it only after you approve; every character shares what they know "about you"
-- 👀 **Life companion** — Only with your consent does a character look at what you're doing and check in on you; she can keep you company while you game; disconnect with one click
+- 🆕 **Memories that age and get corrected** — Every memory has a history; she asks how a plan went once its day has passed, holds old news loosely, and rewrites an old memory when you say otherwise; a knowledge-memory character's memories are a 3D brain you can click into
+- 👀 **Life companion** — Only with your consent does a character look at what you're doing and check in on you; she watches videos and games with you; disconnect with one click
+- 🆕 **She goes online to learn** — When you haven't talked for a while she asks whether she may go and learn something, browses in her own browser once you agree, and tells you about it; you set the daily budget
 - 📞 **Interactive dialogue** — Like a video call: the character appears in the chat window and talks with you face to face (preview)
-- 📱 **Chat from your phone** — Connect QQ or WeChat to chat with her, send pictures, and get her voice replies on your phone; her drawings and questions that need your OK reach you there too
+- 📱 **Chat from your phone** — Connect QQ or WeChat to chat with her, send pictures, and get her voice replies on your phone; 🆕 while you're away from the computer, reminders, finished drawings and questions that need your OK reach you there
+- 🆕 **Pictures** — "Send me a screenshot", "find a few pictures of Zhongli from Genshin", "send me that photo on my desktop" — in the chat and on your phone
 - 🧩 **Plugin market** — Install from the online plugin market in one click; send her a plugin's GitHub link and she explains what it is and installs it only after you agree; nothing fits? Build one together
 - 🌐 **Her own browser** — She browses, clicks, fills in forms and takes screenshots in her own browser with her own accounts, kept apart from yours
 - 🔌 **Extensible** — MCP tool servers, ComfyUI image generation, SillyTavern presets; save several model setups and switch with one click
 - 🔄 **Updates inside the app** — New versions download only what changed and apply after a restart; don't like a new version? Switch back to an earlier one
 - 🔐 **Privacy first** — API keys are encrypted on your machine; chats and memories stay on your own computer
+
+<a id="whats-new"></a>
+
+### 🆕 What's new (v0.5.2)
+
+- **Memory lifecycle** — A memory is no longer simply "true once saved": it has a history (when it was noted, how often it was corrected or mentioned); a plan with a date is followed up after the day ("how did it go?") and becomes its outcome when you tell her; old news is marked "may have changed"; when you say the opposite she offers to rewrite the old memory; memories not recalled for a long time fade (never deleted on their own); a growth whose evidence changed is flagged; a new "check-up" gathers the memories that may be wrong for you to decide.
+- **3D memory brain and a "living" brain** — The knowledge-memory workbench is now a 3D brain; recently recalled memories glow, things you often mention together get linked; she finds memories said in other words ("can't sleep" finds "insomnia"); the workbench panes can be resized and the view moved to the middle.
+- **Online learning** — She asks whether she may go online to learn something, can watch videos muted and bring other characters along, and keeps a diary.
+- **Pictures** — Screenshots, pictures found on the web (in the background; she tells you how long first) and image files on your computer, in the chat and on your phone.
+- **Easier confirmations** — Ask her "what is this permission?" and she explains it plainly; talking about something else no longer interrupts the task; confirmations on the phone are in her own words.
+- **Reaches you when you're away** — When you leave the computer, what she says, reminders and questions that need your OK go to WeChat / QQ.
+- **Steadier** — One way to understand "yes / no" everywhere; sending, recalling or paying always asks; steps that did not work are no longer marked done; open files with any program; in voice chat, sound from the speakers is no longer taken for you.
+
+Full notes on [Releases](https://github.com/JingXuan-Zun/AI-Pets-Hub-public/releases).
 
 ---
 
@@ -87,6 +104,9 @@ The key difference from "have the model emit a list of commands and run them" is
 - **Task-scoped approval** — Clicks and typing can continue once you approve the task; opening files or URLs, steps that name a file path, and local project actions ask for fresh approval every time.
 - **Verify after acting** — After each action it observes again to confirm the target state; if not reached, it recovers by re-locating or trying another way.
 - **Knows when to stop** — On login or captcha screens that shouldn't be automated, it stops and hands control back to you.
+- 🆕 **Each tool says whether it worked** — A tool reports whether its step worked and whether to stop and ask you, instead of the loop guessing from the first words of its text; a step like "window not found" is never ticked off.
+- 🆕 **Each tool says whether it can be undone** — Steps that cannot be taken back (sending, deleting, running commands, extension tools that don't say otherwise) are asked every time, even after "allow for today".
+- 🆕 **A waiting confirmation is not interrupted** — While a card waits, nothing you say except a clear yes / no stops the task; she answers in between. "Yes / no" is understood the same way in the chat window, by voice, on WeChat and on QQ (common phrasings first, then the model).
 - **Works with elevated windows** — For apps running as administrator (such as game launchers), clicks and typing go through a local helper authorized once per session, so the pet itself never needs to run as administrator.
 - **Safety boundaries** — Tool output is treated as data, never as instructions; agent file tools stay away from credentials and app data; IPC is trusted only from the bundled app page.
 
@@ -194,7 +214,10 @@ A pink glass look across the chat window and settings center; the settings cente
 
 - **Three modes** — Solo chat for one-on-one company; group chat where characters talk and reply to each other; story mode for playing out a scene.
 - **Hand a task over by name** — While chatting with one character, say "have XX help me…" and another character takes over, answering under her own name and in her own voice.
-- **They speak up when something is on their mind** — Each character has her own mood and things she keeps thinking about (say, the interview you mentioned); once it builds up she brings that up, never in quiet hours, right after you spoke, or while you are away.
+- **They speak up when something is on their mind** — Each character has her own mood and things she keeps thinking about (say, the meeting you mentioned); once it builds up she brings that up, never in quiet hours, right after you spoke, or while you are away.
+- **She plans her own day** — When to come and talk, when to stay quiet, when to write in her own notebook is up to her, by her persona.
+- **Switching characters keeps the thread** — The new character speaks first and picks up what you were talking about, as if she had been there all along.
+- **Family wording** — Characters whose persona makes them family say "our home"; a wording you corrected once is remembered for good.
 - **Personality and knowledge** — Every character has its own name, personality, system prompt, knowledge base, and conversation context; SillyTavern presets can be imported and switched entry by entry.
 - **Long chats without forgetting** — History stays on your machine, and very long conversations get automatic summaries.
 - **Long chats that stay cheap** — Requests are laid out so the model service can reuse its cache (DeepSeek, measured: about 95% of each message billed at the cache price), so long conversations cost far less.
@@ -212,8 +235,11 @@ A pink glass look across the chat window and settings center; the settings cente
 
 - **Memory approval** — When something worth remembering comes up, the character asks "should I remember that?"; you approve, edit, or reject it in the sidebar. **Nothing enters long-term memory without your approval.**
 - **Shared "about you" memory** — Tell one character "remember this" and every character knows; "forget it" asks to confirm before deleting.
-- **Memory workspace** — Obsidian-style memory notes: drag to link, add tags, and browse the relationship graph, just like organizing notes.
-- **Neural Persona** — Organizes a character's long-term information into a browsable, maintainable persona graph.
+- **Knowledge-memory persona** — Each character can switch between "persona prompt" and "knowledge-memory persona". A knowledge-memory character's memories are a 3D brain: grouped by topic into clusters you can click into, read and edit, with brightness and size you can adjust; memories are grouped by topic and can be deleted several at once; the list, editor and 3D view of the workbench can be resized and the view moved to the middle.
+- **Growth** — Once enough approved memories have built up, she looks back for new likes, views or small habits (her character itself stays the same); each one needs your OK and appears in her "growth diary", where you can edit or delete it.
+- 🆕 **Memories that age and get corrected** — Every memory has a history (when it was noted, how often it was corrected, how often you mentioned it). When a plan's day has passed she wants to ask how it went, and when you tell her the plan becomes its outcome; news like "busy lately with…" is held loosely once it is old; when you say the opposite of a memory she offers to rewrite it; memories not recalled for a long time slowly fade (never deleted on their own; permanent ones never fade); a growth whose evidence changed is flagged.
+- 🆕 **Memory check-up** — "Check-up" at the top of the memory window lists the memories that may no longer be right: still right, make permanent, edit or delete, all in one place.
+- 🆕 **A living brain** — Recently recalled memories glow softly in the 3D brain; things you often mention together get linked; she finds memories said in other words ("can't sleep" finds "insomnia", "kitty" finds "cat"); what you just said is still with her in the next sentence.
 - **Groups and relationships** — Group memory, directed relationships between characters, and a social timeline lay the groundwork for characters living together.
 
 <p align="center">
@@ -227,6 +253,8 @@ A pink glass look across the chat window and settings center; the settings cente
 - **Many voice sources** — Browser speech, OpenAI / Gemini speech APIs, a local voice runtime, or GPT-SoVITS.
 - **Hands-free conversation** — Just talk to your character; each one has its own wake words, matched by sound so misheard homophones still work.
 - **Visible status** — Mic status appears under the character: "waiting for wake word" or "listening to you".
+- 🆕 **Speakers aren't you** — Videos playing through the speakers, or a computer connected to a TV, are no longer taken for you talking.
+- **Say yes to a memory** — In voice chat she asks out loud before remembering something; say "OK" and it is kept.
 - **Smooth long replies** — Long replies are synthesized in complete sentence groups and played as they are ready.
 
 See [`docs/voice-pack-format.md`](./docs/voice-pack-format.md) for the voice pack format.
@@ -242,6 +270,8 @@ See [`docs/voice-pack-format.md`](./docs/voice-pack-format.md) for the voice pac
 - **Speaks up when something's on her mind** — Each character has her own mood and things she keeps thinking about (seeded from her persona, changing as you talk). Only when something has built up does she come to you, and she talks about exactly that; otherwise she leaves you be. There are limits, and she stays quiet right after you spoke, in quiet hours, and while you're away.
 - **Between characters** — In group chat, what's on each one's mind decides who wants to speak; relationship changes are decided by the characters themselves, by their personas; and you can turn on "characters share recent news" (off by default) so they know what the others are up to — what you say is never passed on.
 - **Gaming buddy** — While you play, she glances at the game now and then and says a word at the right moment; how often is adjustable (Settings → Advanced → Game companion), and you can stop it anytime.
+- **Watch videos together** — Say "watch a video with me": she watches the window you're watching and listens to the computer's sound, mostly quiet, saying a short line when something is worth it; "stop watching" stops at once. An unchanged picture is not looked at again.
+- 🆕 **Online learning** — When you haven't talked for a while she asks whether she may go online to learn something (not only her persona's hobbies — new fields, or following up on last time). Once you agree she browses in her own browser, can watch videos muted, avoids sites that don't load and may bring other characters along; she tells you about it, on your phone if you're away. The home page has her online diary; it is a built-in plugin, can be turned on per character, and you set how much it may spend a day.
 
 <p align="center">
   <img src="./docs/image/screenshot-screen-consent.webp" alt="Left: the character asks before looking; right: watching, with a disconnect button" width="680">
@@ -265,8 +295,11 @@ See [`docs/voice-pack-format.md`](./docs/voice-pack-format.md) for the voice pac
 - **A process you can see** — One card per task shows each step as it happens; failed steps are marked, and she tries another way.
 - **She stops and asks when stuck** — When an app wants a sign-in or activation, or several steps in a row fail, she stops, says where she is stuck and asks whether you handle it or she tries another way; a task you interrupt is marked "not finished", and she offers to pick it up again.
 - **Tested** — 20 everyday tasks (chat, reminders, settings, Calculator and Notepad, moving windows, tidying the second screen, her browser, looking things up online, reading and writing files, plugins) all completed, including one-sentence tasks across 3–4 apps; using your own browser at the same time does not disturb her.
-- **Permissions you control** — Read-only observation and actions that change things are handled separately; she asks before any change (or "allow for today"), and always asks again before sending, deleting or paying; you can press "stop" at any time.
-- **Works while chatting** — Slow jobs such as drawing run in the background; she keeps chatting and tells you when it's done, and "stop drawing" stops it.
+- **Permissions you control** — Read-only observation and actions that change things are handled separately; she asks before any change (or "allow for today"). Steps that cannot be taken back — sending, deleting, recalling, paying, running commands — and extension tools that don't say they can be undone are asked every time; you can press "stop" at any time.
+- 🆕 **Talk about a confirmation** — Don't understand a card? Ask "what is this permission?" or "will it delete my files?" and she explains plainly; talking about something else or asking for something new doesn't interrupt the task — she answers, then reminds you which step is waiting. Casual answers work too ("go ahead", "not now").
+- 🆕 **Pictures** — "Send me a screenshot" (all screens, or just the main / second one), "find a few pictures of Zhongli from Genshin" (she searches, downloads and checks each matches, with adult content strictly filtered), "send me that photo on my desktop"; pictures appear in the chat and on your phone when you chat from WeChat / QQ.
+- 🆕 **Open files with any program** — "Open this sheet in WPS", "open this file in VS Code" — any installed program.
+- **Works while chatting** — Slow jobs such as drawing or finding pictures online run in the background; she first says about how long, keeps chatting, then tells you when it's done and asks whether it's what you wanted; "stop drawing" stops it.
 - **Firm limits** — Even through commands she cannot touch the app's own settings files, keys or browser login data; when a plugin fails to install she tells you why instead of editing configs herself.
 
 See [The Agent Loop](#agent-loop) above for how it works.
@@ -285,11 +318,13 @@ See [The Agent Loop](#agent-loop) above for how it works.
 
 - **Plugin market** — Settings → Extensions → Plugin market: online plugins are public only after review, and you see the permissions before installing; each plugin can be turned on per character and has its own page and settings.
 - **Install from a link** — Send her a plugin's GitHub link; she works out what it is (a skill, an MCP tool or a plugin package), what your computer needs and where it comes from, says it has not been reviewed, and **installs only after you agree** (asked every time).
-- **Build plugins together** — Nothing in the market fits? Describe what you want and she writes a skill or a small tool and installs it.
+- **Build plugins together** — Nothing in the market fits? Describe what you want and she writes a skill or a small tool and installs it; something another platform has (such as DeepSeek Harness) but you can't install here, she can rebuild our way — calls to web services become API plugins, with any key entered on the plugin page (she never sees it).
+- **Official plugins** — The dev assistant, QQ, WeChat and ComfyUI aren't installed by default; when you need one she introduces it and walks you through the setup.
 - **MCP** — Paste the config from a README into "Add MCP tool"; once added it gets a plain one-line description, she knows which tools are installed and what each does, and screenshots a tool returns appear in the chat.
 - **Her own browser** — The app comes with a separate browser (its own data, not shared with your browser or accounts); with the chrome-devtools plugin she opens pages, clicks, fills in forms and takes screenshots there, without pulling the focus away from the window you are using. Click "Open her browser" on the plugin page and sign in her accounts.
 - **QQ** — Connect QQ through NapCat (or another OneBot v11 tool) to chat on your phone, send pictures and voice messages; she replies with voice messages in her own voice.
 - **WeChat** — Scan a QR code with phone WeChat (official ClawBot channel, no desktop WeChat needed); family members can each connect; her voice is sent as a short video.
+- 🆕 **Reaches you when you're away** — When you leave the computer (no keyboard or mouse for ten minutes), what she says, reminders, finished drawings and questions that need your OK go to WeChat (QQ if WeChat is off); something you asked for from your phone keeps reporting there until it's done. Confirmations on the phone are asked and answered in her own words.
 - **ComfyUI image generation** — Connect your own ComfyUI (another computer on your network works too), say "draw…" and she writes the prompt and draws in the background; the image appears in the chat and on QQ / WeChat; with the sync extension, settings you change in ComfyUI are picked up automatically.
 - **Model setups** — Save several model setups (OpenAI-compatible / Gemini) and switch with one click when one has trouble, or just tell her "switch to the backup model".
 - **Dev assistant** — Hand coding work (fix a bug, add a feature, build a plugin) to Claude Code or a compatible coding model; she tells you the result when it is done, and you choose which project folders it may change.
@@ -389,14 +424,18 @@ What she can and can't do, when she asks you, and what data leaves your computer
 | Character chat (solo / group / story) | ✅ Ready | Requires your own model service |
 | Say it, she does it (conversation agent) | ✅ Ready | 20 everyday tasks tested, all completed, including tasks across several apps; she stops and asks when an app needs a sign-in or activation |
 | Reminders / to-dos / pomodoro | ✅ Ready | Data stays on your machine |
-| Memory approval and "about you" memory | ✅ Ready | Deeper Neural Persona integration with chat is in progress |
+| Memory approval and "about you" memory | ✅ Ready | Nothing enters long-term memory without your approval |
+| Knowledge-memory persona (3D memory brain) | ✅ Ready | 🆕 Memory lifecycle (history, ageing, corrections, fading, check-up) and the living brain (links, other wordings) are in; the persona prompt is still the default, switchable per character |
+| Online learning | ✅ Ready | 🆕 Built-in plugin; uses her own browser, daily budget set by you |
+| Pictures (screenshot / web / file) | ✅ Ready | 🆕 Finding pictures online takes half a minute to a minute, in the background |
+| Watch videos together | 🧪 Preview | Needs visual recognition on; hearing the sound needs local speech recognition |
 | First-run guide (Xiaoling) | ✅ Ready | Xiaoling sets up the model with you on first launch |
 | Voice and wake words | ✅ Ready | Xiaoling's real voice installs in one click (a few GB to download; faster with a GPU) |
 | Life companion / gaming buddy | 🧪 Preview | Screen watching needs your consent and can be disconnected anytime; very small numbers in games can be misread |
 | Interactive dialogue (video call) | 🧪 Preview | The character talks with you in the chat window; lip sync and expressions are in progress |
 | 2D / Live2D / VRM / MMD characters | ⚙️ Needs assets | Runtimes are ready; bring your own models and motions |
 | Plugin market / install from a link | ✅ Ready | Skills, MCP tools, plugin packages; GitHub plugins install only after you agree |
-| QQ / WeChat | ✅ Ready | QQ through NapCat or another OneBot tool; WeChat uses the official ClawBot channel, voice is sent as a short video |
+| QQ / WeChat | ✅ Ready | QQ through NapCat or another OneBot tool; WeChat uses the official ClawBot channel, voice is sent as a short video; 🆕 reaches your phone when you're away |
 | Her own browser (chrome-devtools) | ✅ Ready | Needs Node.js and Chrome; you sign in her accounts |
 | ComfyUI image generation | ✅ Ready | Tested with a real ComfyUI on another computer; workflows differ, some need the prompt box picked by hand |
 | In-app updates | ✅ Ready | From v0.4.0 |
@@ -415,8 +454,8 @@ What she can and can't do, when she asks you, and what data leaves your computer
 - Interactive dialogue, next step: lip sync and expressions that follow what she says, and her suggesting a call herself.
 - A plugin process host: plugins in any language running in their own process, with clearer permissions.
 - Importing characters from other desktop-pet platforms (starting with VPet character animations, only from copies you installed yourself).
-- Characters that go online to learn and slowly grow their own personality (what they learn is kept only with your OK).
-- Let Neural Persona and long-term memory play a bigger part in everyday chat.
+- Browse and install DeepSeek Harness plugins right in the plugin market (its server side isn't live yet, so the tab is hidden in this version; having her rebuild one our way already works).
+- Keep polishing the knowledge-memory persona: more of what you mention together linked automatically, and emotional colour for memories.
 
 </details>
 
