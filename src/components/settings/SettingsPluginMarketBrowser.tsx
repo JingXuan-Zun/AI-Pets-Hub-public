@@ -5,6 +5,9 @@ import { listPluginPackages } from '../../plugins/pluginPackages';
 import { PLUGIN_PERMISSION_LABELS } from '../../plugins/pluginTypes';
 import { SettingsDshMarketBrowser } from './SettingsDshMarketBrowser';
 
+/** The DeepSeek Harness market tab (server side not deployed yet). */
+const DSH_MARKET_LIVE = false;
+
 /**
  * The online plugin market: browse what others published (after review) and install it; or the
  * DeepSeek Harness plugins (2026-11-21), whose skills can be installed too.
@@ -47,14 +50,16 @@ export function SettingsPluginMarketBrowser({ currentPetId, petName, onInstalled
   };
 
   const shown = query.trim() ? items.filter((plugin) => matchesMarketQuery(plugin, query)) : items;
-  const sourceTabs = (
+  // The DeepSeek Harness tab needs the market Worker's /dsh routes and their schedule, not deployed
+  // yet (v0.5.2: hidden until it is). Having her rebuild a DSH plugin our way works without it.
+  const sourceTabs = !DSH_MARKET_LIVE ? null : (
     <div className="mb-3 flex gap-1.5">
       {([['ours', '本市场'], ['dsh', 'DeepSeek Harness']] as const).map(([id, label]) => (
         <button key={id} type="button" data-market-source={id} onClick={() => setSource(id)} className={`rounded-full border px-3 py-1 text-xs font-semibold ${source === id ? 'border-primary bg-primary text-white' : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'}`}>{label}</button>
       ))}
     </div>
   );
-  if (source === 'dsh') {
+  if (DSH_MARKET_LIVE && source === 'dsh') {
     return (
       <section className="rounded-lg border border-border bg-card p-4 shadow-sm">
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-foreground"><Store className="h-4 w-4 text-primary" />在线插件市场</div>
