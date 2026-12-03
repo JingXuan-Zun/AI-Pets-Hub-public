@@ -3,6 +3,7 @@ import { Application, Container, type IApplicationOptions, UPDATE_PRIORITY } fro
 import { pushFrontendRuntimeError, pushFrontendRuntimeLog } from '../../frontendRuntimeLogger';
 import { isLive2DDragReleaseProbeEnabled } from './live2dDragProbeFlag';
 import { installLive2DSharedRendererFrameBoundary } from './live2dSharedRendererFrame';
+import { isPetMoving, subscribePetMotion } from './petMotionActivity';
 
 type Live2DSharedApplicationOptions = IApplicationOptions & {
   premultipliedAlpha?: boolean;
@@ -45,6 +46,30 @@ type Live2DModelTickerOptions = {
 };
 
 let sharedRendererState: Live2DSharedRendererState | null = null;
+
+// 12-02 (user: settings stutters, worst on the memory page): the shared canvas covers the whole
+// window and drew at the screen's rate (165 Hz here) even while the memory workspace covered the
+// preview, next to the 3D brain — the GPU was so busy that the page waited seconds on it.
+// Panel windows (settings, chat) only show small previews: 60 fps is plenty there. The pet window
+// keeps the screen's rate (smooth movement on high-refresh screens).
+const IN_PANEL_WINDOW = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('panel');
+let coverCount = 0;
+
+/**
+ * A view that covers the whole window (the memory workspace) is open: stop drawing the Live2D
+ * previews under it. Call the returned function when it closes; drawing resumes then.
+ */
+export function coverLive2DPreviews(): () => void {
+  coverCount += 1;
+  sharedRendererState?.app.stop();
+  let uncovered = false;
+  return () => {
+    if (uncovered) return;
+    uncovered = true;
+    coverCount = Math.max(0, coverCount - 1);
+    if (!coverCount && sharedRendererState?.registrations.size) sharedRendererState.app.start();
+  };
+}
 
 export function resolveLive2DSharedLayerPosition(options: {
   canvasLeft: number;
@@ -135,7 +160,15 @@ function createSharedRendererState(): Live2DSharedRendererState {
   app.ticker.add(state.syncLayouts, state, UPDATE_PRIORITY.HIGH);
   window.addEventListener('resize', state.resize);
   state.resize();
-  app.start();
+  if (IN_PANEL_WINDOW) {
+    app.ticker.maxFPS = 60;
+  } else {
+    // The pet window: 60 fps while the pets stand still, the screen's rate while one moves
+    // (user, 12-02). The window is transparent and covers every screen, so each frame is costly.
+    app.ticker.maxFPS = isPetMoving() ? 0 : 60;
+    subscribePetMotion((moving) => { app.ticker.maxFPS = moving ? 0 : 60; });
+  }
+  if (!coverCount) app.start();
   return state;
 }
 
@@ -175,7 +208,8 @@ export function acquireLive2DSharedRenderer(
   // A later mount (for example when adding a companion pet) must resume it;
   // otherwise every remaining/new model renders only its last frame and
   // pointer-look, physics, motions, and mouth updates appear frozen.
-  state.app.start();
+  // (Not while a full-window view covers the previews; it starts them again when it closes.)
+  if (!coverCount) state.app.start();
 
   let released = false;
   return {

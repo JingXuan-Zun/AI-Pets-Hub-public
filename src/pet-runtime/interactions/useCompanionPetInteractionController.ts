@@ -12,6 +12,7 @@ import { applyFoodConsumedStats } from '../../components/pet/petStatsMath';
 import { type CompanionPetConfig, type PetConfig, type PetConfigUpdateHandler } from '../../types';
 import { hasExceededPetDragActivationThreshold } from './petDragController';
 import { createPointerFrameScheduler } from './pointerFrameScheduler';
+import { notePetMotion } from '../../components/pet/petMotionActivity';
 
 type Position = {
   x: number;
@@ -347,6 +348,7 @@ export function useCompanionPetInteractionController({
     };
     const pointerFrameScheduler = createPointerFrameScheduler(applyPointerMove);
     const handlePointerMove = (event: PointerEvent) => {
+      notePetMotion();
       pointerFrameScheduler.push(resolveLatestPointerViewportPosition(event));
     };
 

@@ -297,6 +297,48 @@ const RUNNERS = 120;
 const RUNNER_TRAIL = 1;
 const GHOST_SLOTS = 3;
 const SPARE_SLOTS = 240;
+
+/**
+ * The renderer, its effect chain and the compiled shaders, kept between brains (12-02, user:
+ * opening and closing the memory page froze it). In this app creating a WebGL renderer costs
+ * about half a second, its first resize as much again, and every shader was compiled anew — the
+ * page froze 2.4–3.4 s each time the workspace opened or closed. Now the next brain borrows the
+ * same set and only resizes it when its size really differs. One set is kept; a second brain
+ * shown at the same time gets its own, which is freed with it.
+ */
+interface RenderKit { renderer: THREE.WebGLRenderer; composer: EffectComposer; renderPass: RenderPass; bloom: UnrealBloomPass; size: string; inUse: boolean }
+let keptKit: RenderKit | null = null;
+/** The core's engraving (her persona prompt as gold letters), for the words it was made from. */
+let engravingCache: { canvas: HTMLCanvasElement; text: string } | null = null;
+
+function takeRenderKit(): RenderKit {
+  if (keptKit && !keptKit.inUse && !keptKit.renderer.getContext().isContextLost()) {
+    keptKit.inUse = true;
+    return keptKit;
+  }
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // Checking every shader for errors makes the page wait for each one to compile.
+  renderer.debug.checkShaderErrors = false;
+  const renderPass = new RenderPass(new THREE.Scene(), new THREE.PerspectiveCamera());
+  const composer = new EffectComposer(renderer);
+  composer.addPass(renderPass);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.95, 0.55, 0.12);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  const kit: RenderKit = { bloom, composer, inUse: true, renderPass, renderer, size: '' };
+  if (!keptKit || keptKit.renderer.getContext().isContextLost()) keptKit = kit;
+  return kit;
+}
+
+function giveBackRenderKit(kit: RenderKit) {
+  kit.renderer.domElement.remove();
+  kit.renderer.domElement.style.cursor = '';
+  if (kit === keptKit) { kit.inUse = false; return; }
+  kit.composer.dispose();
+  kit.renderer.dispose();
+  kit.renderer.forceContextLoss();
+}
 /** Region names shown at a time (the ones furthest right on screen). */
 const LABELS_PER_ROUND = 3;
 const DYNAMIC_LINK_SLOTS = 3000;
@@ -338,6 +380,7 @@ export interface BrainSceneOptions {
 export class BrainScene {
   readonly layout: BrainLayout;
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly kit: RenderKit;
   private readonly labelRenderer: CSS2DRenderer;
   private readonly scene = new THREE.Scene();
   private readonly camera: THREE.PerspectiveCamera;
@@ -503,6 +546,8 @@ export class BrainScene {
   /** Memories the guard took out, waiting for the user's word. */
   readonly holding: Array<{ index: number; along: number; across: number; reportDay: number; reminders: number }> = [];
   private readonly keptUntil = new Map<number, number>();
+  /** Real memories (12-02): how many wait on each strip, drawn as dots; the page lists them. */
+  private liveStrip = { delete: 0, memory: 0 };
   private pendingPoints!: THREE.Points;
   private holdingPoints!: THREE.Points;
   private pendingCount = 0;
@@ -559,8 +604,11 @@ export class BrainScene {
       this.layout.memoryIndex.set(memory.id, this.layout.memories.length);
       this.layout.memories.push(memory);
     }
-    this.renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.kit = takeRenderKit();
+    this.renderer = this.kit.renderer;
+    // setPixelRatio reallocates the canvas: only when the screen's ratio changed since last time.
+    const pixelRatio = Math.min(window.devicePixelRatio, 2);
+    if (this.renderer.getPixelRatio() !== pixelRatio) { this.renderer.setPixelRatio(pixelRatio); this.kit.size = ''; }
     this.renderer.setClearColor(0x000000, 1);
     container.appendChild(this.renderer.domElement);
     this.labelRenderer = new CSS2DRenderer();
@@ -627,25 +675,29 @@ export class BrainScene {
     this.root.add(this.memoryLabel);
     this.applyTheme();
 
-    this.composer = new EffectComposer(this.renderer);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.95, 0.55, 0.12);
-    this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
+    this.composer = this.kit.composer;
+    this.kit.renderPass.scene = this.scene;
+    this.kit.renderPass.camera = this.camera;
+    this.bloom = this.kit.bloom;
+    this.bloom.strength = 0.95; this.bloom.radius = 0.55; this.bloom.threshold = 0.12;
 
     this.resize();
     window.addEventListener('resize', this.resize);
     this.renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
     this.renderer.domElement.addEventListener('pointerup', this.onPointerUp);
     this.renderer.domElement.addEventListener('pointermove', this.onPointerMove);
-    this.renderer.domElement.addEventListener('pointerleave', () => { this.pointerAt = null; this.hovered = null; this.renderer.domElement.style.cursor = ''; });
+    this.renderer.domElement.addEventListener('pointerleave', this.onPointerLeave);
     // On the container, so the wheel also works over the note cards and labels.
     this.container.addEventListener('wheel', this.onWheel, { passive: false });
     window.addEventListener('keydown', this.onKey);
     this.placeForLevel(false);
     this.memSizeTarget = (SIZE_PIXELS.brain * this.levelViewDistance()) / 320;
     this.memSizeScale.value = this.memSizeTarget * this.neuronSizeHere();
-    this.loop();
+    // Compile the shaders in the background (KHR_parallel_shader_compile) and start drawing when
+    // they are ready, instead of compiling them all inside the first frame (12-02).
+    void this.renderer.compileAsync(this.scene, this.camera)
+      .catch(() => undefined)
+      .then(() => { if (!this.disposed) this.loop(); });
   }
 
   // ---------- building ----------
@@ -829,12 +881,25 @@ export class BrainScene {
     // The engraving, drawn flat (longitude across, latitude down) and wrapped round the ball:
     // red = inside the letters, green = their lit upper edge. Rows only round the middle, where
     // letters keep their shape; the rest is plain gold (11-24: no rings).
-    const canvas = document.createElement('canvas');
+    const text = (this.options.coreText?.trim() || CORE_PROMPT).replace(/\s/gu, '');
+    // The same words give the same picture: kept for the next brain (12-02: making it took ~0.4 s).
+    const kept = engravingCache?.text === text ? engravingCache.canvas : null;
+    const canvas = kept ?? document.createElement('canvas');
+    if (!kept) this.drawEngraving(canvas, text);
+    engravingCache = { canvas, text };
+    const engraving = new THREE.CanvasTexture(canvas);
+    engraving.anisotropy = 8;
+    const material = new THREE.ShaderMaterial({ fragmentShader: GOLD_FRAGMENT, uniforms: { engraving: { value: engraving }, gain: this.promptGain, glow: this.promptGlow }, vertexShader: GOLD_VERTEX });
+    this.promptBall = new THREE.Mesh(new THREE.SphereGeometry(3.1, 96, 64), material);
+    this.coreGroup.add(this.promptBall);
+  }
+
+  private drawEngraving(canvas: HTMLCanvasElement, text: string) {
     canvas.width = 2048; canvas.height = 1024;
-    const context = canvas.getContext('2d')!;
+    // Read back below: a canvas kept on the CPU side makes that cheap.
+    const context = canvas.getContext('2d', { willReadFrequently: true })!;
     context.fillStyle = '#000';
     context.fillRect(0, 0, canvas.width, canvas.height);
-    const text = (this.options.coreText?.trim() || CORE_PROMPT).replace(/\s/gu, '');
     const font = "bold 46px 'Microsoft YaHei', 'PingFang SC', sans-serif";
     context.font = font;
     context.textBaseline = 'middle';
@@ -856,11 +921,6 @@ export class BrainScene {
     const image = context.getImageData(0, 0, canvas.width, canvas.height);
     for (let i = 0; i < image.data.length; i += 4) if (image.data[i] > 40) image.data[i + 1] = 0;
     context.putImageData(image, 0, 0);
-    const engraving = new THREE.CanvasTexture(canvas);
-    engraving.anisotropy = 8;
-    const material = new THREE.ShaderMaterial({ fragmentShader: GOLD_FRAGMENT, uniforms: { engraving: { value: engraving }, gain: this.promptGain, glow: this.promptGlow }, vertexShader: GOLD_VERTEX });
-    this.promptBall = new THREE.Mesh(new THREE.SphereGeometry(3.1, 96, 64), material);
-    this.coreGroup.add(this.promptBall);
   }
 
   /** Links between categories bundled into a few streams of light (through near the core), and each galaxy tied to the core. */
@@ -1420,13 +1480,17 @@ export class BrainScene {
       }
       position.needsUpdate = true; size.needsUpdate = true; color.needsUpdate = true;
     };
-    fill(this.pendingPoints, this.pending.map((item) => ({
+    // Fixed spots per dot (golden-angle spread), so they do not jump when the counts change.
+    const liveDots = (count: number, color: [number, number, number]) => Array.from({ length: count }, (_, i) => ({
+      across: (((i * 0.618034) % 1) - 0.5) * 1.2, along: (((i * 0.381966 + 0.13) % 1) - 0.5) * 1.7, color, size: 2.6,
+    }));
+    fill(this.pendingPoints, liveDots(this.liveStrip.memory, [1.8, 1.35, 0.75]).concat(this.pending.map((item) => ({
       across: item.across, along: item.along,
       color: item.permanent === 'yes' ? [2.2, 2.0, 1.5] as [number, number, number] : [1.8, 1.35, 0.75] as [number, number, number],
       size: item.permanent === 'yes' ? 3.4 : 2.4,
-    })).concat(this.pendingExperiences.map((item) => ({ across: item.across, along: item.along, color: [1.5, 1.4, 2.1] as [number, number, number], size: 3 }))), this.stripPlace.memory);
-    fill(this.holdingPoints, this.holding.map((item) => ({ across: item.across, along: item.along, color: [1.8, 0.7, 0.45] as [number, number, number], size: 2.6 }))
-      .concat(this.heldExperiences.map((item) => ({ across: item.across, along: item.along, color: [1.6, 1.2, 2.0] as [number, number, number], size: 3 }))), this.stripPlace.delete);
+    }))).concat(this.pendingExperiences.map((item) => ({ across: item.across, along: item.along, color: [1.5, 1.4, 2.1] as [number, number, number], size: 3 }))), this.stripPlace.memory);
+    fill(this.holdingPoints, liveDots(this.liveStrip.delete, [1.8, 0.7, 0.45]).concat(this.holding.map((item) => ({ across: item.across, along: item.along, color: [1.8, 0.7, 0.45] as [number, number, number], size: 2.6 }))
+      .concat(this.heldExperiences.map((item) => ({ across: item.across, along: item.along, color: [1.6, 1.2, 2.0] as [number, number, number], size: 3 })))), this.stripPlace.delete);
     this.options.onKeepingChange?.();
   }
 
@@ -1542,6 +1606,20 @@ export class BrainScene {
       this.holding.push({ across: (Math.random() - 0.5) * 1.2, along: (Math.random() - 0.5) * 1.7, index: found, reminders: 0, reportDay: this.brainDay });
       this.refreshKeepingPoints();
     });
+  }
+
+  /**
+   * Real memories (12-02, user: wire the two strips in): the memory strip holds her newest
+   * memories (still easy to change), the deletion strip the ones the 体检 flagged. Only counts
+   * reach the scene; the page lists the memories when a strip is opened.
+   */
+  setStripCounts(counts: { memory: number; delete: number }) {
+    this.liveStrip = { delete: Math.min(counts.delete, 32), memory: Math.min(counts.memory, 64) };
+    this.stripLabels.forEach((label, index) => {
+      const kind = index === 0 ? 'memory' : 'delete';
+      label.element.textContent = `${kind === 'memory' ? '记忆' : '删除'}${counts[kind] ? ` · ${counts[kind]}` : ''}`;
+    });
+    this.refreshKeepingPoints();
   }
 
   /** Open a strip: it slows to a stop and stays lit; the page lists what is on it. Again or null closes. */
@@ -3676,16 +3754,22 @@ export class BrainScene {
     }
   }
 
+  private onPointerLeave = () => { this.pointerAt = null; this.hovered = null; this.renderer.domElement.style.cursor = ''; };
+
   private resize = () => {
     const width = this.container.clientWidth || window.innerWidth;
     const height = this.container.clientHeight || window.innerHeight;
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
-    this.renderer.setSize(width, height);
     this.labelRenderer.setSize(width, height);
-    this.composer?.setSize(width, height);
-    this.bloom?.setSize(width, height);
     this.controls?.handleResize();
+    // Resizing reallocates the canvas and every bloom target (slow here): only when the size
+    // really changed — the page reports the same size several times while it lays out, and the
+    // kept renderer may already have it (12-02). The composer resizes the bloom pass too.
+    if (`${width}x${height}` === this.kit.size) return;
+    this.kit.size = `${width}x${height}`;
+    this.renderer.setSize(width, height);
+    this.composer?.setSize(width, height);
   };
 
   /**
@@ -3733,9 +3817,16 @@ export class BrainScene {
     position.needsUpdate = true; size.needsUpdate = true; color.needsUpdate = true;
   }
 
+  private lastDrawAt = 0;
+
   private loop = () => {
     if (this.disposed) return;
     this.frame = requestAnimationFrame(this.loop);
+    // At most ~60 fps (12-02): on a 165 Hz screen every frame with bloom was 2.75× the GPU work
+    // for no visible gain, and it starved the rest of the page (resizes, sliders, other views).
+    const drawAt = performance.now();
+    if (drawAt - this.lastDrawAt < 15) return;
+    this.lastDrawAt = drawAt;
     const dt = Math.min(this.clock.getDelta(), 0.05);
     const now = this.clock.elapsedTime;
     this.uniforms.time.value = now;
@@ -3899,7 +3990,28 @@ export class BrainScene {
     cancelAnimationFrame(this.frame);
     window.removeEventListener('resize', this.resize);
     window.removeEventListener('keydown', this.onKey);
-    this.renderer.dispose();
+    const canvas = this.renderer.domElement;
+    canvas.removeEventListener('pointerdown', this.onPointerDown);
+    canvas.removeEventListener('pointerup', this.onPointerUp);
+    canvas.removeEventListener('pointermove', this.onPointerMove);
+    canvas.removeEventListener('pointerleave', this.onPointerLeave);
+    this.controls.dispose();
+    this.container.removeEventListener('wheel', this.onWheel);
+    // The renderer stays for the next brain. This brain's buffers and materials are freed a little
+    // later, so a brain opened right after (workspace and preview) reuses the compiled shaders.
+    const owned = new Set<{ dispose: () => void }>();
+    this.scene.traverse((object) => {
+      const item = object as THREE.Object3D & { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] };
+      if (item.geometry) owned.add(item.geometry);
+      for (const material of Array.isArray(item.material) ? item.material : item.material ? [item.material] : []) {
+        owned.add(material);
+        for (const value of Object.values(material as unknown as Record<string, unknown>)) if (value instanceof THREE.Texture) owned.add(value);
+        for (const uniform of Object.values((material as THREE.ShaderMaterial).uniforms ?? {})) if (uniform?.value instanceof THREE.Texture) owned.add(uniform.value);
+      }
+    });
+    this.renderer.renderLists.dispose();
+    giveBackRenderKit(this.kit);
+    window.setTimeout(() => { for (const item of owned) item.dispose(); }, 4000);
     this.container.innerHTML = '';
   }
 }

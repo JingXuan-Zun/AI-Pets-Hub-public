@@ -7,6 +7,8 @@ import '../../../brain-galaxy/brainScene.css';
 import { personaNodeId } from './personaNode';
 import { LIVING_BRAIN, learnedWeight, warmMemories } from '../../../neural-memory/neuralActivity';
 import { clearNeuralActivity, useNeuralActivity } from '../../../neural-memory/neuralActivityStore';
+import type { CheckupItem } from '../../../neural-memory/memoryCheckup';
+import { BrainStripPanel, type BrainStripActions, type BrainStripRecent } from './BrainStripPanel';
 
 /**
  * Her knowledge memory as the 3D brain (2026-11-25, replacing the 2D graph): categories as
@@ -18,6 +20,9 @@ import { clearNeuralActivity, useNeuralActivity } from '../../../neural-memory/n
  * are with the neuron count, and a gear menu with the look (size per level, brightness, glow,
  * threshold), colour, the growth replay and a preview of the coming days. Look and colour are
  * saved per character.
+ *
+ * 2026-12-02 (user): the two strips carry real memories — the memory strip her newest ones, the
+ * deletion strip what the 体检 flagged. Click a strip (or its chip) to see and decide on them.
  */
 
 type Look = ReturnType<BrainScene['getLook']>;
@@ -55,10 +60,19 @@ export function BrainMemoryView(props: {
   personaPrompt?: string;
   roleId: string;
   selectedNodeId?: string;
+  /** The two strips' memories and what can be done with them (the workspace only). */
+  strips?: BrainStripActions & { recent: BrainStripRecent[]; checkup: CheckupItem[] };
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<BrainScene | null>(null);
   const clickedRef = useRef<string | undefined>(undefined);
+  // Flying to a memory from outside (list, search) is not a click: it must not call onSelect —
+  // the settings preview opens the workspace on a click, so closing the workspace reopened it (12-02).
+  const flyingRef = useRef(false);
+  const flyTo = (id: string) => {
+    flyingRef.current = true;
+    try { sceneRef.current?.focusMemory(id); } finally { flyingRef.current = false; }
+  };
   const onSelectRef = useRef(props.onSelect);
   onSelectRef.current = props.onSelect;
   const [path, setPath] = useState<BrainLevel[]>([]);
@@ -67,6 +81,7 @@ export function BrainMemoryView(props: {
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [openStrip, setOpenStrip] = useState<'memory' | 'delete' | null>(null);
   const [look, setLookState] = useState<Look | null>(null);
   const [theme, setThemeState] = useState<BrainTheme>(() => readSaved(props.roleId).theme ?? 'amber');
   const [growth, setGrowthState] = useState(1);
@@ -107,11 +122,12 @@ export function BrainMemoryView(props: {
       },
       onSelect: (memory) => {
         setOpened(memory ? memory.summary : '');
-        if (!memory) return;
+        if (!memory || flyingRef.current) return;
         clickedRef.current = memory.id;
         onSelectRef.current(memory.id);
       },
       onSelectCore: () => onSelectRef.current(personaNodeId(props.roleId)),
+      onOpenStrip: (kind) => { setOpenStrip(kind); if (kind) { setMenuOpen(false); setSearchOpen(false); } },
     });
     sceneRef.current = scene;
     // Her saved look and colour (the size of the level you are in is taken from the per-level sizes).
@@ -125,6 +141,7 @@ export function BrainMemoryView(props: {
     // For checking it in development (counts, levels) without reading her memories on screen.
     if (import.meta.env.DEV) (window as unknown as { __brainLive?: BrainScene }).__brainLive = scene;
     setPath(scene.path);
+    setOpenStrip(null);
     setNeuronsHere(scene.neuronsHere());
     const observer = new ResizeObserver(() => scene?.fitToContainer());
     observer.observe(host);
@@ -140,7 +157,8 @@ export function BrainMemoryView(props: {
     const id = props.selectedNodeId;
     if (!id || id === clickedRef.current) return;
     clickedRef.current = id;
-    sceneRef.current?.showMemory(id);
+    flyingRef.current = true;
+    try { sceneRef.current?.showMemory(id); } finally { flyingRef.current = false; }
   }, [props.selectedNodeId]);
 
   useEffect(() => {
@@ -150,6 +168,19 @@ export function BrainMemoryView(props: {
   useEffect(() => {
     sceneRef.current?.setWarmth(new Map(warm.map((item) => [item.nodeId, item.charge / LIVING_BRAIN.maxCharge])));
   }, [warm, shapeKey, generation]);
+
+  const recentCount = props.strips?.recent.length ?? 0;
+  const checkupCount = props.strips?.checkup.length ?? 0;
+  useEffect(() => {
+    sceneRef.current?.setStripCounts({ delete: checkupCount, memory: recentCount });
+  }, [recentCount, checkupCount, shapeKey, coreText, generation]);
+  const toggleStrip = (kind: 'memory' | 'delete' | null) => {
+    const scene = sceneRef.current;
+    if (!scene) return;
+    // The strips can only be opened on the whole brain: go back up first.
+    if (kind && scene.path.length > 1) scene.goTo(0);
+    scene.openStrip(kind);
+  };
 
   const saveLook = (nextTheme = theme) => {
     const scene = sceneRef.current;
@@ -189,8 +220,8 @@ export function BrainMemoryView(props: {
       <div className="absolute right-2 top-2 z-20 flex items-center gap-1">
         {path.length > 1 ? <button type="button" className={BUTTON} onClick={() => sceneRef.current?.back()} title="回上一层"><ChevronLeft className="h-3.5 w-3.5" />回上一层</button> : null}
         <button type="button" className={BUTTON} onClick={() => sceneRef.current?.enterCore()} title="核心视角"><Orbit className="h-3.5 w-3.5" />核心视角</button>
-        <button type="button" className={BUTTON} aria-label="在大脑里搜索" title="在大脑里搜索" onClick={() => { setSearchOpen(!searchOpen); setMenuOpen(false); setQuery(''); }}><Search className="h-3.5 w-3.5" /></button>
-        <button type="button" className={BUTTON} aria-label="大脑设置" title="大脑设置" onClick={() => { setMenuOpen(!menuOpen); setSearchOpen(false); }}><Settings2 className="h-3.5 w-3.5" /></button>
+        <button type="button" className={BUTTON} aria-label="在大脑里搜索" title="在大脑里搜索" onClick={() => { setSearchOpen(!searchOpen); setMenuOpen(false); setQuery(''); if (openStrip) toggleStrip(null); }}><Search className="h-3.5 w-3.5" /></button>
+        <button type="button" className={BUTTON} aria-label="大脑设置" title="大脑设置" onClick={() => { setMenuOpen(!menuOpen); setSearchOpen(false); if (openStrip) toggleStrip(null); }}><Settings2 className="h-3.5 w-3.5" /></button>
       </div>
 
       {searchOpen ? (
@@ -199,7 +230,7 @@ export function BrainMemoryView(props: {
           {query.trim() ? (
             <div className="mt-1 max-h-60 overflow-y-auto">
               {results.length ? results.map((memory) => (
-                <button key={memory.id} type="button" className="block w-full truncate rounded px-1.5 py-1 text-left hover:bg-amber-200/10" onClick={() => { sceneRef.current?.focusMemory(memory.id); clickedRef.current = memory.id; onSelectRef.current(memory.id); setSearchOpen(false); }}>
+                <button key={memory.id} type="button" className="block w-full truncate rounded px-1.5 py-1 text-left hover:bg-amber-200/10" onClick={() => { flyTo(memory.id); clickedRef.current = memory.id; onSelectRef.current(memory.id); setSearchOpen(false); }}>
                   {memory.summary}
                 </button>
               )) : <div className="px-1.5 py-1 text-amber-200/60">没有找到</div>}
@@ -248,8 +279,23 @@ export function BrainMemoryView(props: {
         </div>
       ) : null}
 
-      <div className="pointer-events-none absolute bottom-2 left-2 z-10 rounded bg-black/50 px-2 py-0.5 text-2xs text-amber-100/70">
-        点星系飞进去 · 滚轮缩放 / 进出 · 点中间的金球看她的人格
+      {props.strips && openStrip ? (
+        <BrainStripPanel
+          {...props.strips}
+          kind={openStrip}
+          onClose={() => toggleStrip(null)}
+          onOpen={(nodeId) => { clickedRef.current = nodeId; props.strips?.onOpen(nodeId); }}
+        />
+      ) : null}
+      {props.strips ? (
+        <div data-brain-strip-chips className="absolute bottom-2 right-2 z-10 flex gap-1">
+          <button type="button" className={`${BUTTON} ${openStrip === 'memory' ? 'bg-amber-300/30 text-white' : ''}`} onClick={() => toggleStrip(openStrip === 'memory' ? null : 'memory')} title="这两天新记下的记忆">记忆条 {recentCount}</button>
+          <button type="button" className={`${BUTTON} ${openStrip === 'delete' ? 'bg-amber-300/30 text-white' : ''} ${checkupCount ? 'text-orange-200' : ''}`} onClick={() => toggleStrip(openStrip === 'delete' ? null : 'delete')} title="可能不对了、等你决定的记忆">删除条 {checkupCount}</button>
+        </div>
+      ) : null}
+
+      <div className={`pointer-events-none absolute bottom-2 left-2 z-10 truncate rounded bg-black/50 px-2 py-0.5 text-2xs text-amber-100/70 ${props.strips ? 'max-w-[calc(100%-11rem)]' : 'max-w-[calc(100%-1rem)]'}`}>
+        点星系飞进去 · 滚轮缩放 / 进出 · 点中间的金球看她的人格{props.strips ? ' · 点两条光带看上面的记忆' : ''}
       </div>
     </div>
   );

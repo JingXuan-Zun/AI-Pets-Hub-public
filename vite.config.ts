@@ -114,6 +114,18 @@ export default defineConfig(() => {
         '@': path.resolve(__dirname, '.'),
       },
     },
+    // 2026-12-02: windows kept vanishing in dev (user: settings disappears on clicks, comes back).
+    // Without entries Vite scans EVERY .html under the project — gradio pages in the voice venv
+    // and release/ copies — the scan fails on their imports, nothing is pre-bundled, and each
+    // dependency is found only when a panel first loads it: then Vite reloads all windows (the
+    // transparent settings window is empty while reloading). Scan the app's own page only.
+    optimizeDeps: {
+      entries: ['index.html'],
+    },
+    // One dependency cache per checkout: worktrees share node_modules through a junction, and a
+    // test copy started from one rebuilt the cache for its own folder, so the next start here
+    // "changed config" and rediscovered everything again (2026-12-02).
+    cacheDir: path.join(__dirname, 'node_modules', `.vite-${path.basename(__dirname)}`),
     build: {
       modulePreload: false,
       rollupOptions: {

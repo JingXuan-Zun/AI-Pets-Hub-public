@@ -8,6 +8,7 @@ import {
   pickMainPetAvoidanceTarget,
 } from './petMovementController';
 import { type PetRuntimePosition } from './petRuntimeTypes';
+import { notePetMotion } from '../../components/pet/petMotionActivity';
 
 const MAIN_PET_STEP_INTERVAL_MS = 32;
 
@@ -83,6 +84,7 @@ export function useMainPetMovementStepper({
       if (!plan) {
         return;
       }
+      notePetMotion();
 
       const deltaSeconds = resolvePetMovementDeltaSeconds(
         lastFrameTimeRef.current,

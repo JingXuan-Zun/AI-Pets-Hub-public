@@ -43,6 +43,8 @@ export interface WeixinBridgeStatus {
 export interface WeixinInboundMessage {
   accountId: string;
   images: string[];
+  /** Pictures that arrived but could not be downloaded (network or proxy); she says so. */
+  missedImages?: number;
   label: string;
   owner: boolean;
   text: string;

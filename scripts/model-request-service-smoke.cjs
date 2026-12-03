@@ -75,6 +75,21 @@ async function main() {
     functionCalls: [{ args: { city: '杭州' }, name: 'get_weather', thoughtSignature: 'sig' }],
     text: '我看看',
   });
+  // 12-03: a 5th request from one window waits for a free slot instead of failing; one cancelled
+  // while waiting never starts; with no slot freed in time it still fails.
+  {
+    const busy = createModelRequestService({ persistedConfigStore: { load: () => ({ ok: true, config: { settings: { customApiKey: 'saved-secret', customApiUrl: 'https://model.example' } } }) }, fetchImpl: async () => new Response('data: {}\n\n', { headers: { 'content-type': 'text/event-stream' }, status: 200 }), slotWaitMs: 300 });
+    for (let i = 0; i < 4; i += 1) await busy.open(7, { ...request, id: `busy-${i}`, stream: true });
+    const fifth = busy.open(7, { ...request, id: 'busy-4', stream: true });
+    const sixth = busy.open(7, { ...request, id: 'busy-5', stream: true });
+    busy.cancel(7, 'busy-5');
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    busy.cancel(7, 'busy-0');
+    assert.equal((await fifth).status, 200, 'the waiting request starts when a slot frees');
+    await assert.rejects(sixth, /cancelled|模型请求不可用/, 'a request cancelled while waiting does not start');
+    await assert.rejects(busy.open(7, { ...request, id: 'busy-6', stream: true }), /模型请求不可用/, 'no slot within the wait: it still fails');
+    assert.equal((await busy.open(8, { ...request, id: 'other-window', stream: true })).status, 200, 'another window is not held up');
+  }
   const failing = createModelRequestService({ persistedConfigStore: {}, fetchImpl: async () => { throw new Error('raw-secret'); } });
   await assert.rejects(failing.open(1, { ...request, credential: 'raw-secret' }), (error) => !error.message.includes('raw-secret'));
   console.log('model request service smoke ok');

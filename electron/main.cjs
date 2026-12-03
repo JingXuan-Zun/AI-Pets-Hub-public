@@ -105,6 +105,14 @@ if (
   app.commandLine.appendSwitch('disable-direct-composition');
 }
 
+// Laptops with two GPUs (12-02, user: settings, sliders and the 3D brain stutter): Electron drew
+// on the integrated Intel GPU while the NVIDIA one sat idle; the full-screen transparent pet
+// window and the panels saturated it (every window ~22 fps). Ask for the discrete GPU on Windows.
+// DESKTOP_PET_POWER_SAVING_GPU=1 keeps the integrated one (longer battery life).
+if (process.platform === 'win32' && process.env.DESKTOP_PET_POWER_SAVING_GPU !== '1') {
+  app.commandLine.appendSwitch('force_high_performance_gpu');
+}
+
 const isLocalTest = process.env.DESKTOP_PET_LOCAL_TEST === '1';
 const shouldClearRendererStartupCodeCache = process.env.DESKTOP_PET_CLEAR_RENDERER_CODE_CACHE === '1';
 const shouldAutoOpenSettingsInLocalTest = isLocalTest && process.env.DESKTOP_PET_LOCAL_TEST_OPEN_SETTINGS === '1';

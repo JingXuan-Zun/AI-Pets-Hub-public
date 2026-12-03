@@ -181,7 +181,7 @@ async function route(request, env, now, fetchImpl) {
   }
   // Updates of the app itself, uploaded by hand to R2 under updates/: the signed list, hot-update
   // zips, and (from v0.5.0) the full portable exe and installer the app can install itself.
-  const update = /^\/updates\/(latest\.json|app-update-[0-9]+\.[0-9]+\.[0-9]+\.zip|AI-Pets-Hub-(?:Setup-)?[0-9]+\.[0-9]+\.[0-9]+\.exe)$/u.exec(path);
+  const update = /^\/updates\/(latest\.json|app-update-[0-9]+\.[0-9]+\.[0-9]+(?:-from-[0-9]+\.[0-9]+\.[0-9]+)?\.zip|AI-Pets-Hub-(?:Setup-)?[0-9]+\.[0-9]+\.[0-9]+\.exe)$/u.exec(path);
   if (request.method === 'GET' && update) {
     requireConfig(env, false);
     const object = await env.PLUGINS.get(`updates/${update[1]}`);

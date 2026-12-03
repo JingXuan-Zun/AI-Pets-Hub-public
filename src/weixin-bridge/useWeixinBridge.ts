@@ -20,6 +20,17 @@ import { synthesizeBridgeVoice } from '../qq-bridge/bridgeVoiceAudio';
 import type { PetConfig } from '../types';
 import { replyToFamilyMember } from './weixinFamilyChat';
 import { normalizeWeixinBridgeSettings, type WeixinInboundMessage } from './weixinBridgeSettings';
+import { sendInPhoneConversation } from '../phoneChatTarget';
+
+/**
+ * Pictures from the phone that the PC could not download (12-02): a note goes with the text, so
+ * she tells the person in her own words instead of the picture silently vanishing.
+ */
+export function withMissedImagesNote(message: WeixinInboundMessage): WeixinInboundMessage {
+  if (!message.missedImages) return message;
+  const note = `（对方还发了 ${message.missedImages} 张图片，但电脑没能从微信下载下来，可能是网络或代理连不上微信的图片服务器。你没看到图片内容，别猜，告诉对方没收到图、可以再发一次。）`;
+  return { ...message, text: message.text ? `${message.text}\n${note}` : note };
+}
 
 // Phone WeChat ⇄ the character. Each family member scans their own login. The owner's messages
 // go into the chat like typing in the chat window (tools, approvals, everything); her replies and
@@ -114,7 +125,8 @@ export function useWeixinBridge({ config, configRef, sendMessage }: {
       if (!result.ok) pushFrontendRuntimeLog('weixin-bridge', 'sticker not sent', { assetId, reason: result.error });
     };
 
-    const handleOwnerMessage = async (message: WeixinInboundMessage) => {
+    const handleOwnerMessage = async (incoming: WeixinInboundMessage) => {
+      const message = withMissedImagesNote(incoming);
       ownerAccountId = message.accountId;
       lastOwnerMessageAt = Date.now();
       if (latestPendingAgentLoopApprovalId() && message.text) {
@@ -135,10 +147,12 @@ export function useWeixinBridge({ config, configRef, sendMessage }: {
       relay = relay ?? createQqRelayState(Date.now());
       ownerVoiceReplies = wantsVoiceReply(voiceMode(), message.voice, message.text);
       const attachments = message.images.length ? await dataUrlsToAttachments(message.images) : [];
-      await sendMessageRef.current(message.text, attachments.length ? { attachments } : undefined);
+      // In the phone's own conversation (private unless asked on the phone), not the PC window's mode.
+      await sendInPhoneConversation(configRef.current, () => sendMessageRef.current(message.text, attachments.length ? { attachments } : undefined));
     };
 
-    const handleFamilyMessage = async (message: WeixinInboundMessage) => {
+    const handleFamilyMessage = async (incoming: WeixinInboundMessage) => {
+      const message = withMissedImagesNote(incoming);
       const current = configRef.current;
       const petId = desktopPetChatStore.getState().activePetId;
       const slot = getDesktopPetSlot(current, petId);

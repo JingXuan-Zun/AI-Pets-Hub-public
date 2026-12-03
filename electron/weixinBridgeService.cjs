@@ -266,6 +266,9 @@ function createWeixinBridgeService({ userDataPath, safeStorage, log, emit, fetch
     const items = Array.isArray(message.item_list) ? message.item_list : [];
     const texts = [];
     const images = [];
+    // Pictures that came but could not be downloaded (12-02: with Clash in global mode the image
+    // CDN timed out, and a picture-only message vanished without a trace). She is told instead.
+    let missedImages = 0;
     let voice = false;
     for (const item of items) {
       if (item.type === 1 && item.text_item?.text) texts.push(item.text_item.text);
@@ -273,15 +276,21 @@ function createWeixinBridgeService({ userDataPath, safeStorage, log, emit, fetch
         voice = true;
         if (item.voice_item?.text) texts.push(item.voice_item.text); // WeChat transcribes voice itself
       }
-      if (item.type === 2 && item.image_item?.media && images.length < 4) {
+      if (item.type === 2 && images.length + missedImages < 4) {
+        if (!item.image_item?.media) {
+          missedImages += 1;
+          log?.('weixin image not received', { error: 'no media in the image item', keys: Object.keys(item.image_item ?? {}) });
+          continue;
+        }
         try {
           images.push(await downloadImage(item.image_item));
         } catch (error) {
-          log?.('weixin image not received', { error: error.message });
+          missedImages += 1;
+          log?.('weixin image not received', { error: error.cause?.code ?? error.message });
         }
       }
     }
-    return { images, text: texts.join('\n').trim(), voice };
+    return { images, ...(missedImages ? { missedImages } : {}), text: texts.join('\n').trim(), voice };
   }
 
   async function downloadImage(image) {
@@ -339,7 +348,7 @@ function createWeixinBridgeService({ userDataPath, safeStorage, log, emit, fetch
         }
         if (message.context_token) account.contextToken = message.context_token;
         const inbound = await toInbound(message);
-        if (inbound.text || inbound.images.length) emit('desktop-pet:weixin-message', { ...inbound, accountId: account.id, label: account.label, owner: account.owner });
+        if (inbound.text || inbound.images.length || inbound.missedImages) emit('desktop-pet:weixin-message', { ...inbound, accountId: account.id, label: account.label, owner: account.owner });
       }
     }
   }

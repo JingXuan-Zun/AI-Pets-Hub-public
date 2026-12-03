@@ -63,6 +63,7 @@ const fetchImpl = async (url, init = {}) => {
     uploads.push({ bytes: init.body.length, filekey: searchParams.get('filekey') });
     return { headers: { get: (name) => (name === 'x-encrypted-param' ? 'down-param' : null) }, ok: true, status: 200, text: async () => '' };
   }
+  if (url.startsWith('https://novac2c.cdn.weixin.qq.com/') && url.includes('down-fail')) throw new Error('fetch failed');
   if (url.startsWith('https://novac2c.cdn.weixin.qq.com/')) {
     return { arrayBuffer: async () => encryptedImage.buffer.slice(encryptedImage.byteOffset, encryptedImage.byteOffset + encryptedImage.byteLength), ok: true, status: 200 };
   }
@@ -150,6 +151,14 @@ const readState = () => JSON.parse(fs.readFileSync(path.join(base, 'weixin-bridg
   ] });
   await until(() => inbound().length === 3, 'mum\'s message');
   assert.deepEqual(inbound()[2], { accountId: 'bot2@im.bot', images: [], label: '妈妈', owner: false, text: '吃饭了吗', voice: false });
+
+  // A picture that cannot be downloaded (12-02: the CDN timed out behind a proxy) still arrives,
+  // as a missed picture, even without any text — it used to vanish.
+  updatesByToken['token-1'].push({ get_updates_buf: 'cursor-1b', msgs: [
+    { context_token: 'ctx-3', from_user_id: 'me@im.wechat', item_list: [{ image_item: { aeskey: imageKey.toString('hex'), media: { encrypt_query_param: 'down-fail' } }, type: 2 }], message_type: 1 },
+  ] });
+  await until(() => inbound().length === 4, 'the missed picture');
+  assert.deepEqual(inbound()[3], { accountId: 'bot1@im.bot', images: [], label: '我', missedImages: 1, owner: true, text: '', voice: false });
   assert.equal((await service.send('bot2@im.bot', '吃过啦')).ok, true);
   assert.deepEqual([sent.at(-1).to_user_id, sent.at(-1).context_token, sent.at(-1).token], ['mum@im.wechat', 'ctx-m', 'token-2']);
   assert.equal((await service.send('nobody', '?')).ok, false, 'an unknown login sends nothing');

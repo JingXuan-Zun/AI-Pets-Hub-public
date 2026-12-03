@@ -12,6 +12,7 @@ import { type FolderItem, type PetAction, type PetConfig } from '../../types';
 import { pushFrontendRuntimeLog } from '../../frontendRuntimeLogger';
 import { type PetRuntimePosition } from '../core/petRuntimeTypes';
 import { type PetDragVisualPreviewHandler } from './petDragVisualPreview';
+import { notePetMotion } from '../../components/pet/petMotionActivity';
 
 const PET_DRAG_ACTIVATION_THRESHOLD_PX = 3;
 
@@ -231,6 +232,7 @@ export function usePetDragController({
     };
 
     const handlePointerMove = (event: PointerEvent) => {
+      notePetMotion();
       pendingPointerViewportPosition = resolveLatestPointerViewportPosition(event);
       if (dragAnimationFrameId !== null) {
         return;

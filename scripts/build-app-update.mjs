@@ -9,6 +9,11 @@
 // Hot update (after `npm run build` for the new version): zip only the files that differ from the
 // installed exe's, and list it:
 //   node scripts/build-app-update.mjs --hot --base 0.4.0 --notes "…"
+// Every release also ships its own full package (user, 12-02), so installs come with different
+// versions: the hot update is also zipped for every other recorded full package with the same
+// Electron and dependencies (files-<v>.json) and listed under `bases`; apps pick the one made for
+// them (older apps only read `base`). --record-asar <app.asar of this version's full package>
+// records it (files-<version>.json), so the next releases zip for it too.
 // Both rewrite release/app-update/latest.json, signed with the private key that stays outside
 // the repositories (--key <path>, or the APP_UPDATE_SIGNING_KEY environment variable). Upload
 // latest.json (+ the zip) to R2 under updates/ and to the GitHub release.
@@ -93,7 +98,7 @@ function publish(entry) {
   const newestFull = [...catalog.versions].filter((item) => item.kind === 'full').sort((a, b) => (a.publishedAt < b.publishedAt ? 1 : -1))[0]?.version;
   const latest = [...catalog.versions]
     .sort((a, b) => (a.publishedAt < b.publishedAt ? 1 : -1))
-    .map((item) => (item.kind === 'hot' && item.base !== newestFull ? { base: item.base, kind: 'hot', notes: item.notes, page: `${REPO}/releases/tag/v${item.base}`, publishedAt: item.publishedAt, shell: item.shell, version: item.version } : item));
+    .map((item) => (item.kind === 'hot' && item.base !== newestFull && !item.bases?.length ? { base: item.base, kind: 'hot', notes: item.notes, page: `${REPO}/releases/tag/v${item.base}`, publishedAt: item.publishedAt, shell: item.shell, version: item.version } : item));
   const payload = JSON.stringify({ publishedAt: new Date().toISOString(), versions: latest });
   const signature = sign(null, Buffer.from(payload, 'utf8'), createPrivateKey(fs.readFileSync(keyPath))).toString('base64');
   fs.writeFileSync(path.join(out, 'latest.json'), `${JSON.stringify({ payload, signature })}\n`);
@@ -132,19 +137,39 @@ if (args.includes('--full')) {
   const files = workingFiles();
   const hashes = Object.fromEntries(Object.entries(files).map(([relative, bytes]) => [relative, sha256(bytes)]));
   const changed = Object.fromEntries(Object.entries(files).filter(([relative]) => hashes[relative] !== base.files[relative]));
-  const zip = zipSync(changed, { level: 9 });
-  const name = `app-update-${version}.zip`;
-  fs.writeFileSync(path.join(out, name), zip);
-  console.log(`${name}: ${Object.keys(changed).length} of ${Object.keys(files).length} files changed, ${(zip.byteLength / 1024 / 1024).toFixed(2)} MB.`);
+  const zipFrom = (baseFiles, name) => {
+    const changed = Object.fromEntries(Object.entries(files).filter(([relative]) => hashes[relative] !== baseFiles[relative]));
+    const zip = zipSync(changed, { level: 9 });
+    fs.writeFileSync(path.join(out, name), zip);
+    console.log(`${name}: ${Object.keys(changed).length} of ${Object.keys(files).length} files changed, ${(zip.byteLength / 1024 / 1024).toFixed(2)} MB.`);
+    return { name, sha256: sha256(zip), size: zip.byteLength, urls: [`${R2}/${name}`, `${REPO}/releases/download/v${version}/${name}`] };
+  };
+  const zip = zipFrom(base.files, `app-update-${version}.zip`);
+  // This version's own full package, when given: recorded as a base for the next releases.
+  const recordAsar = option('record-asar');
+  if (recordAsar) {
+    if (!fs.existsSync(recordAsar)) throw new Error(`--record-asar not found: ${recordAsar}`);
+    const recorded = asarHashes(recordAsar);
+    fs.writeFileSync(path.join(out, `files-${version}.json`), `${JSON.stringify({ electronVersion, files: recorded, shell, version }, null, 2)}\n`);
+    console.log(`files-${version}.json: ${Object.keys(recorded).length} files in this version's full package.`);
+  }
+  // The same update for every other full package out there (same Electron and dependencies).
+  const otherBases = fs.readdirSync(out)
+    .map((name) => /^files-(\d+\.\d+\.\d+)\.json$/u.exec(name)?.[1])
+    .filter((other) => other && other !== baseVersion && other !== version)
+    .map((other) => ({ other, recorded: JSON.parse(fs.readFileSync(path.join(out, `files-${other}.json`), 'utf8')) }))
+    .filter(({ recorded }) => recorded.shell === shell);
+  const bases = otherBases.map(({ other, recorded }) => ({ base: other, shell, zip: zipFrom(recorded.files, `app-update-${version}-from-${other}.zip`) }));
   publish({
     base: baseVersion,
+    ...(bases.length ? { bases } : {}),
     files: hashes,
     kind: 'hot',
     notes,
     publishedAt,
     shell,
     version,
-    zip: { name, sha256: sha256(zip), size: zip.byteLength, urls: [`${R2}/${name}`, `${REPO}/releases/download/v${version}/${name}`] },
+    zip,
   });
 } else if (args.includes('--history')) {
   // A full release from before hot updates existed, listed so its installer can be downloaded.

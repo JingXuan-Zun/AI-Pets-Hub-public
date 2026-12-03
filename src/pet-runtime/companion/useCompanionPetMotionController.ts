@@ -5,6 +5,7 @@ import { type CompanionPetConfig, type PetAction, type PetConfig } from '../../t
 import { type PetRuntimePosition } from '../core/petRuntimeTypes';
 import { type CompanionPlan, type CompanionPositionClamp, resolveUsableRoamTarget } from './companionPetRuntimeUtils';
 import { advanceCompanionMotionTick } from './advanceCompanionMotionTick';
+import { notePetMotion } from '../../components/pet/petMotionActivity';
 
 const COMPANION_LIVE_SYNC_INTERVAL_MS = 140;
 const COMPANION_LIVE_SYNC_DISTANCE = 28;
@@ -215,6 +216,7 @@ export function useCompanionPetMotionController({
       });
 
       const nextRenderPosition = renderPositionRef.current;
+      if (!areRuntimePositionsEqual(previousRenderPosition, nextRenderPosition)) notePetMotion();
       if (
         areRuntimePositionsEqual(previousRenderPosition, nextRenderPosition)
         || draggingCompanionPetIdRef?.current === slot.id

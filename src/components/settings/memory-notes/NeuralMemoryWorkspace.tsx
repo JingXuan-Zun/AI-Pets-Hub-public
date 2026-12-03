@@ -15,12 +15,13 @@ import type { PetConfig } from '../../../types';
 import { useStandaloneWindowDrag } from '../../../standaloneWindowDrag';
 import { useStandaloneWindowFrame } from '../../../standaloneWindowFrame';
 import { BrainMemoryView } from './BrainMemoryView';
+import { coverLive2DPreviews } from '../../pet/live2dSharedRenderer';
 import { NeuralMemoryNoteEditor, type MemoryCommandResult } from './NeuralMemoryNoteEditor';
 import { NeuralMemoryNoteList } from './NeuralMemoryNoteList';
 import { groupMemoryNotes, memoryNotes } from './neuralMemoryNotes';
 import { memoryTopicOf, ungroupedMemories } from '../../../neural-memory/memoryTopics';
 import { deleteMemories, tidyMemoryTopics } from '../../../neural-memory/memoryTopicStore';
-import { recordMemoryEvent, useMemoryLedger } from '../../../neural-memory/memoryLedger';
+import { memoryNotedAt, recordMemoryEvent, useMemoryLedger } from '../../../neural-memory/memoryLedger';
 import { memoryCheckup } from '../../../neural-memory/memoryCheckup';
 import { MemoryCheckupPanel } from './MemoryCheckupPanel';
 import { clamp, LIST_WIDTH, PANE_MIN, useWorkspaceLayout, WorkspaceDivider } from './workspaceLayout';
@@ -30,6 +31,8 @@ import { PersonaNodeAvatar, PersonaNodeEditor } from './PersonaNodeEditor';
 import { growthDiary, personaNodeId, withPersonaNode } from './personaNode';
 import { memoryHasTag, type MemoryTagFilter } from './neuralMemoryTags';
 
+/** How long a new memory stays on the 3D brain's memory strip (as on the trial page). */
+const RECENT_STRIP_DAYS = 2;
 const ICON_BUTTON = 'rounded p-1.5 text-muted-foreground hover:bg-black/5 hover:text-foreground';
 
 function newMemoryDraft(): NeuralPersonaNodeDraft {
@@ -116,6 +119,9 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
   const selected = notes.find((note) => note.nodeId === selectedId);
   const personaSelected = selectedId === personaId;
 
+  // While the workspace covers the window, the Live2D preview under it stops drawing (12-02).
+  useEffect(() => (props.open ? coverLive2DPreviews() : undefined), [props.open]);
+
   useEffect(() => {
     if (!selected && !personaSelected) setSelectedId(groupMemoryNotes(notes, '')[0]?.notes[0]?.nodeId ?? personaId);
   }, [selected, personaSelected, notes.length]);
@@ -160,6 +166,11 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
     ...notes.filter((note) => !growthIds.has(note.nodeId)).map((note) => ({ nodeId: note.nodeId, status: statusOf(note), text: note.influenceSummary })),
     ...graph.nodes.filter((node) => growthIds.has(node.nodeId)).map((node) => ({ growth: basisOf(node), nodeId: node.nodeId, status: null, text: node.influenceSummary })),
   ]);
+  // 记忆条 (12-02): memories noted in the last two days, newest first.
+  const recentMemories = notes
+    .map((note) => ({ nodeId: note.nodeId, notedAt: memoryNotedAt(ledger[note.nodeId], note.createdAt), permanent: Boolean(note.protected), text: note.influenceSummary }))
+    .filter((item) => Date.now() - item.notedAt < RECENT_STRIP_DAYS * 86_400_000)
+    .sort((a, b) => b.notedAt - a.notedAt);
   const deleteMany = async (nodeIds: string[]) => {
     const result = await deleteMemories(props.record.roleId, nodeIds);
     setTidyNote(result.ok ? `删掉了 ${result.deleted} 条` : `删除没完成（${result.reason}）`);
@@ -352,6 +363,15 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
             highlightNodeIds={tagFilter ? new Set(notes.filter((note) => memoryHasTag(note, tagFilter.id)).map((note) => note.nodeId)) : undefined}
             onSelect={setSelectedId}
             selectedNodeId={personaSelected ? personaId : selected?.nodeId}
+            strips={{
+              // Permanent memories never go to the deletion strip (as on the trial page).
+              checkup: checkupItems.filter((item) => !notes.find((note) => note.nodeId === item.nodeId)?.protected),
+              onDelete: deleteMany,
+              onMakePermanent: (nodeId) => props.onUpdateNode(nodeId, { protected: true }),
+              onOpen: (nodeId) => { setShowCheckup(false); setSelectedId(growthIds.has(nodeId) && !notes.some((note) => note.nodeId === nodeId) ? personaId : nodeId); },
+              onStillRight: (nodeId) => recordMemoryEvent(props.record.roleId, nodeId, { at: Date.now(), kind: 'checked' }),
+              recent: recentMemories,
+            }}
           />
         </section>
         {showTools ? (

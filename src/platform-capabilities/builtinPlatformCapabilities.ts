@@ -10,6 +10,7 @@ import type { DesktopPetChatMode, PetConfig } from '../types';
 import { listGptSovitsModels } from '../voice/gptSovitsRuntime';
 import { booleanArg, numberArg, petListText, resolvePetSlot, stringArg } from './platformCapabilityArgs';
 import type { PlatformCapability, PlatformCapabilityContext } from './platformCapabilityTypes';
+import { noteCharacterChatSwitch } from '../phoneChatTarget';
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/u;
 const CHAT_MODE_LABELS: Record<DesktopPetChatMode, string> = { group: '群聊', single: '单聊', story: '剧情' };
@@ -354,6 +355,7 @@ const setChatMode: PlatformCapability = {
       desktopPetChatStore.setActivePetId(slot.id);
     }
     desktopPetChatStore.setChatMode(mode);
+    noteCharacterChatSwitch(); // a phone conversation keeps this choice (phoneChatTarget.ts)
     // The rest of this reply is still written by the character who switched: she hands over in
     // her own voice and in her own scene (no app words); the other one then speaks first.
     if (handedOverTo) {

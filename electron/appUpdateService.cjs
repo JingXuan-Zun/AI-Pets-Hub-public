@@ -38,6 +38,17 @@ function verifyCatalog(raw, publicKey = APP_UPDATE_PUBLIC_KEY) {
 }
 
 /**
+ * The hot-update zip made for this install (12-02: every release also ships a full package, so
+ * installs differ in the version they came with). `base`/`zip` is the one older apps read;
+ * `bases` lists the same version made for other full packages. null: none fits this install.
+ */
+function hotZipFor(entry, builtInVersion, shell) {
+  if (entry?.base === builtInVersion && entry?.shell === shell && entry?.zip) return entry.zip;
+  const other = Array.isArray(entry?.bases) ? entry.bases.find((item) => item?.base === builtInVersion && item?.shell === shell && item?.zip) : null;
+  return other?.zip ?? null;
+}
+
+/**
  * Every version, newest first, with what can be done with it on this install — forward or back:
  * someone who finds a new version worse can go back to an earlier one.
  */
@@ -50,7 +61,8 @@ function describeVersions(versions, { bad = [], builtInVersion, canInstall = () 
     .map((entry) => {
       // A full version's size: what this install would download (new exe or installer).
       const fullSize = (canInstall(entry) && canInstall.download?.(entry)?.size) || entry.exe?.size;
-      const base = { kind: entry.kind === 'full' ? 'full' : 'hot', notes: String(entry.notes ?? ''), page: entry.page ?? '', publishedAt: entry.publishedAt ?? '', size: entry.zip?.size ?? fullSize ?? 0, version: entry.version };
+      const zip = hotZipFor(entry, builtInVersion, shell);
+      const base = { kind: entry.kind === 'full' ? 'full' : 'hot', notes: String(entry.notes ?? ''), page: entry.page ?? '', publishedAt: entry.publishedAt ?? '', size: zip?.size ?? entry.zip?.size ?? fullSize ?? 0, version: entry.version };
       if (entry.version === current) return { ...base, action: 'current' };
       if (entry.version === next) return { ...base, action: 'pending' };
       if (entry.version === builtInVersion) return { ...base, action: 'builtin' };
@@ -58,7 +70,7 @@ function describeVersions(versions, { bad = [], builtInVersion, canInstall = () 
       if (base.kind === 'full') return { ...base, action: canInstall(entry) ? 'install' : 'full' };
       if (bad.includes(entry.version)) return { ...base, action: 'failed' };
       // Made for another exe (or another Electron / dependencies): only that full installer fits.
-      if (entry.base !== builtInVersion || entry.shell !== shell || !entry.zip) return { ...base, action: 'needs-full' };
+      if (!zip) return { ...base, action: 'needs-full' };
       return { ...base, action: 'download' };
     });
 }
@@ -186,7 +198,7 @@ function createAppUpdateService({ app, log, fetchImpl = globalThis.fetch, source
     downloading = version;
     const staging = path.join(root, `.staging-${version}-${Date.now().toString(36)}`);
     try {
-      const changed = unzipSync(await downloadZip(entry.zip));
+      const changed = unzipSync(await downloadZip(hotZipFor(entry, builtInPackage.version, shell)));
       fs.mkdirSync(staging, { recursive: true });
       assemble(entry, changed, staging);
       const target = versionFolder(root, version);
@@ -298,4 +310,4 @@ function createAppUpdateService({ app, log, fetchImpl = globalThis.fetch, source
   return { autoUpdate, check, download, finishInstall, restartPlan, restartTarget, revert, setAutoDownload, status, stay };
 }
 
-module.exports = { createAppUpdateService, describeVersions, verifyCatalog };
+module.exports = { createAppUpdateService, describeVersions, verifyCatalog, hotZipFor };

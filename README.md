@@ -57,17 +57,15 @@
 
 <a id="whats-new"></a>
 
-### 🆕 What's new (v0.5.2)
+### 🆕 What's new (v0.5.3)
 
-- **Memory lifecycle** — A memory is no longer simply "true once saved": it has a history (when it was noted, how often it was corrected or mentioned); a plan with a date is followed up after the day ("how did it go?") and becomes its outcome when you tell her; old news is marked "may have changed"; when you say the opposite she offers to rewrite the old memory; memories not recalled for a long time fade (never deleted on their own); a growth whose evidence changed is flagged; a new "check-up" gathers the memories that may be wrong for you to decide.
-- **3D memory brain and a "living" brain** — The knowledge-memory workbench is now a 3D brain; recently recalled memories glow, things you often mention together get linked; she finds memories said in other words ("can't sleep" finds "insomnia"); the workbench panes can be resized and the view moved to the middle.
-- **Online learning** — She asks whether she may go online to learn something, can watch videos muted and bring other characters along, and keeps a diary.
-- **Pictures** — Screenshots, pictures found on the web (in the background; she tells you how long first) and image files on your computer, in the chat and on your phone.
-- **Easier confirmations** — Ask her "what is this permission?" and she explains it plainly; talking about something else no longer interrupts the task; confirmations on the phone are in her own words.
-- **Reaches you when you're away** — When you leave the computer, what she says, reminders and questions that need your OK go to WeChat / QQ.
-- **Steadier** — One way to understand "yes / no" everywhere; sending, recalling or paying always asks; steps that did not work are no longer marked done; open files with any program; in voice chat, sound from the speakers is no longer taken for you.
+- **Every version can be downloaded directly** — From this version on, each release has both the installer and the portable build, so new users download the latest one instead of installing an old version and updating.
+- **Smoother** — On computers with two GPUs the discrete one is used; a pet standing still draws at most 60 fps and goes back to the full rate while it walks or is dragged. Settings and the knowledge-memory panel no longer stutter: opening or closing the memory workbench went from a freeze of a few seconds to almost instant, and sliders are smooth.
+- **The two bands of the 3D memory brain show real memories** — The memory band holds what was noted in the last two days, the deletion band what the check-up flagged (permanent memories never appear); open one to edit, make permanent, confirm or delete each memory.
+- **Phone chats stay private** — Messages from QQ / WeChat no longer turn into a group chat because of the PC chat window; they go to the group only when you ask for it on the phone.
+- **Fixes** — Many requests at once no longer fail with "model request unavailable" (they wait their turn); when a WeChat picture cannot be downloaded she tells you; the memory workbench no longer reopens after you close it.
 
-Full notes on [Releases](https://github.com/JingXuan-Zun/AI-Pets-Hub-public/releases).
+The previous version (v0.5.2) brought the memory lifecycle and check-up, the 3D memory brain, online learning, pictures and messages to your phone when you are away. Full notes on [Releases](https://github.com/JingXuan-Zun/AI-Pets-Hub-public/releases).
 
 ---
 

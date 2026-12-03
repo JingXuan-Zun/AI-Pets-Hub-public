@@ -19,6 +19,7 @@ import { resolvePetVoiceSettings } from '../voice/petVoiceSettings';
 import { resolveConversationSttSettings } from '../voice/conversationSttModel';
 import { transcribeLocalVoice } from '../voice/runtime';
 import { synthesizeBridgeVoice } from './bridgeVoiceAudio';
+import { sendInPhoneConversation } from '../phoneChatTarget';
 
 // Phone QQ ⇄ the character: a private message from the owner's QQ goes into the chat exactly
 // like typing in the chat window (current character and chat mode); her replies and any
@@ -85,6 +86,7 @@ export function useQqBridge({ config, configRef, sendMessage }: {
     let voiceReplies = false;
     let voiceQueue: Promise<void> = Promise.resolve();
     let lastPhoneMessageAt = 0;
+    let retries = 0;
 
     const client = createOneBotClient({
       accessToken,
@@ -95,7 +97,13 @@ export function useQqBridge({ config, configRef, sendMessage }: {
       },
       url: settings.wsUrl,
       onStatus: (status, detail) => {
-        pushFrontendRuntimeLog('qq-bridge', `status ${status}`, detail ? { detail } : undefined);
+        // While QQ is not running it retries every 30 s; logging each retry pushed everything else
+        // out of the 500-line log within minutes (12-03). Log the first failure and then every 10th.
+        if (status === 'connected') retries = 0;
+        else if (status === 'disconnected') retries += 1;
+        if (status === 'connected' || retries <= 1 || retries % 10 === 0) {
+          pushFrontendRuntimeLog('qq-bridge', `status ${status}`, { ...(detail ? { detail } : {}), ...(retries > 1 ? { retries } : {}) });
+        }
         if (status === 'connected') void checkAccount();
       },
       onMessage: (message) => { void handleMessage(message); },
@@ -149,7 +157,9 @@ export function useQqBridge({ config, configRef, sendMessage }: {
         const mode = normalizeQqBridgeSettings(configRef.current.settings.qqBridge).voiceReplyMode;
         voiceReplies = wantsVoiceReply(mode, Boolean(message.voiceFile), message.text);
         const attachments = await receivePhoneImages(message.images);
-        await sendMessageRef.current(message.text, attachments.length ? { attachments } : undefined);
+        // In the phone's own conversation (private unless asked on the phone), not the PC window's mode.
+        const text = message.text;
+        await sendInPhoneConversation(configRef.current, () => sendMessageRef.current(text, attachments.length ? { attachments } : undefined));
       } catch (error) {
         pushFrontendRuntimeError('qq-bridge', 'handling a phone message failed', error);
         reply('刚才没处理好这条消息，再发一次试试？');

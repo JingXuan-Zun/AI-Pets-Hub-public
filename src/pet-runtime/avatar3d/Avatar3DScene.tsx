@@ -227,7 +227,10 @@ export function Avatar3DScene({
       targetFrameIntervalMs: runtimeSleeping
         ? Math.max(targetFrameIntervalMs, isCompanionPriority ? 160 : 96)
         : targetFrameIntervalMs,
+      // Standing still: the paced loop (about 60 fps) instead of every screen frame (user, 12-02:
+      // the full-screen transparent pet window at 165 Hz made every other window stutter).
       useDemandFrameLoop: runtimeSleeping
+        || !(actionState.visualIsMoving || dragMotionState?.active)
         || safeSceneCount !== 1
         || isInteractiveDialoguePresentation
         || isHeavyModel

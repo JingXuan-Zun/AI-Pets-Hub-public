@@ -115,13 +115,49 @@ function describeModelError(error) {
   return status ? `模型请求失败（HTTP ${status}），请检查配置后重试。` : '模型请求失败，请检查配置后重试。';
 }
 
-function createModelRequestService({ persistedConfigStore, fetchImpl = fetch, createGeminiClient }) {
+// At most this many requests run at once per window and in all; more WAIT for a free slot
+// instead of failing (12-03: one message to a character starts her reply, the decision step,
+// the animation step and background thinking together — the 5th was rejected with
+// "模型请求不可用", the error the user saw when switching characters).
+const PER_WINDOW = 4;
+const IN_ALL = 32;
+const SLOT_WAIT_MS = 60_000;
+
+function createModelRequestService({ persistedConfigStore, fetchImpl = fetch, createGeminiClient, slotWaitMs = SLOT_WAIT_MS }) {
   const sessions = new Map();
   const encoder = new TextEncoder();
+  // Requests waiting for a slot (id → owner), and those cancelled while they waited.
+  const waiting = new Map();
+  const cancelledWhileWaiting = new Set();
+  let wakeWaiters = [];
+  function slotFreed() {
+    const wake = wakeWaiters;
+    wakeWaiters = [];
+    wake.forEach((resolve) => resolve());
+  }
+  async function waitForSlot(owner, id) {
+    const deadline = Date.now() + slotWaitMs;
+    const busy = () => [...sessions.values()].filter((s) => s.owner === owner).length >= PER_WINDOW || sessions.size >= IN_ALL;
+    if (!busy()) return;
+    waiting.set(id, owner);
+    try {
+      while (busy()) {
+        if (cancelledWhileWaiting.has(id)) throw new Error('cancelled');
+        if (Date.now() >= deadline) throw new Error('模型请求不可用，请稍后重试。');
+        await new Promise((resolve) => { wakeWaiters.push(resolve); setTimeout(resolve, 1000); });
+      }
+      if (cancelledWhileWaiting.has(id)) throw new Error('cancelled');
+    } finally {
+      waiting.delete(id);
+      cancelledWhileWaiting.delete(id);
+    }
+  }
   function cancel(owner, id) {
+    if (waiting.get(id) === owner) { cancelledWhileWaiting.add(id); return; }
     const session = sessions.get(id);
     if (!session || session.owner !== owner) return;
     sessions.delete(id);
+    slotFreed();
     clearTimeout(session.timer);
     session.controller.abort();
     void session.reader?.cancel().catch(() => undefined);
@@ -159,8 +195,9 @@ function createModelRequestService({ persistedConfigStore, fetchImpl = fetch, cr
   async function open(owner, request) {
     if (!request || !['openai', 'gemini'].includes(request.provider)
       || typeof request.id !== 'string' || !/^[\w-]{1,80}$/.test(request.id)
-      || sessions.has(request.id) || [...sessions.values()].filter((s) => s.owner === owner).length >= 4
-      || sessions.size >= 32) throw new Error('模型请求不可用，请稍后重试。');
+      || sessions.has(request.id) || waiting.has(request.id)) throw new Error('模型请求不可用，请稍后重试。');
+    await waitForSlot(owner, request.id);
+    if (sessions.has(request.id)) throw new Error('模型请求不可用，请稍后重试。');
     const controller = new AbortController();
     const session = { owner, controller, bytes: 0, reading: false };
     sessions.set(request.id, session);
