@@ -11,6 +11,9 @@ import { listGptSovitsModels } from '../voice/gptSovitsRuntime';
 import { booleanArg, numberArg, petListText, resolvePetSlot, stringArg } from './platformCapabilityArgs';
 import type { PlatformCapability, PlatformCapabilityContext } from './platformCapabilityTypes';
 import { noteCharacterChatSwitch } from '../phoneChatTarget';
+import { requestPhoneVoiceReply } from '../phoneVoiceReply';
+import { desktopPetShellRuntime } from '../desktopShellRuntime';
+import type { DesktopPetGroupChatContinuationMode } from '../chatState';
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/u;
 const CHAT_MODE_LABELS: Record<DesktopPetChatMode, string> = { group: '群聊', single: '单聊', story: '剧情' };
@@ -369,6 +372,49 @@ const setChatMode: PlatformCapability = {
   title: '切换聊天模式',
 };
 
+/**
+ * Group chat: one round per message, or the characters keep talking among themselves (12-03, the
+ * last open item of audit 12-01 item 14). It is a state of the chat, not a saved setting, so the
+ * settings manifest cannot hold it; this goes through the same action as the chat window's button,
+ * which also stops a running endless chat after the current turn.
+ */
+const groupContinuation: PlatformCapability = {
+  args: [
+    { description: 'single-round: everyone answers the user once. infinite: the characters keep talking among themselves until stopped.', enumValues: ['single-round', 'infinite'], key: 'mode', required: true, type: 'string' },
+  ],
+  description: 'Whether group chat goes on by itself: “群聊别无限续聊”“让她们别一直聊了”“你们自己接着聊吧”“一直聊下去”. Turning it off stops a running group chat after the current turn.',
+  describe: (args) => (stringArg(args, 'mode') === 'infinite' ? '群聊改成自己接着聊' : '群聊改成每次只回一轮'),
+  group: '聊天',
+  id: 'chat.group_continuation',
+  risk: 'personal',
+  run: (_context, args) => {
+    const mode = stringArg(args, 'mode') as DesktopPetGroupChatContinuationMode;
+    if (mode !== 'single-round' && mode !== 'infinite') return { ok: false, text: '只能是 single-round（每次只回一轮）或 infinite（自己接着聊）。' };
+    if (desktopPetShellRuntime.isDesktopMode()) desktopPetShellRuntime.dispatch({ mode, type: 'set-group-chat-continuation-mode' });
+    else desktopPetChatStore.setGroupChatContinuationMode(mode);
+    return {
+      ok: true,
+      text: mode === 'infinite'
+        ? '完成：群聊里大家会自己接着聊，直到用户叫停。'
+        : '完成：群聊每次只回一轮；正在进行的接龙会在这一轮说完后停下。',
+    };
+  },
+  title: '群聊要不要自己接着聊',
+};
+
+const phoneVoiceReply: PlatformCapability = {
+  args: [],
+  description: 'Send your reply to the user\'s current phone message (QQ / WeChat) as a voice message too — when they want to hear you, in any words (“念一下”“说句话给我听”“用语音回我”“想听你声音”). For every future phone reply by voice, change the voice reply setting instead.',
+  describe: () => '这条用语音回到手机上',
+  group: '手机',
+  id: 'phone.voice_reply',
+  risk: 'personal',
+  run: () => (requestPhoneVoiceReply()
+    ? { ok: true, text: '好：这条回复也会用你的声音发到手机上。正常写回复就行，不用提“语音”。' }
+    : { ok: false, text: '用户现在不是在手机上和你聊（最近 10 分钟没有手机消息），这条不能用语音发到手机。' }),
+  title: '用语音回手机消息',
+};
+
 export const BUILTIN_PLATFORM_CAPABILITIES: PlatformCapability[] = [
   lifeCompanionStatus,
   screenWatch,
@@ -382,4 +428,6 @@ export const BUILTIN_PLATFORM_CAPABILITIES: PlatformCapability[] = [
   listPets,
   setPetPresence,
   setChatMode,
+  groupContinuation,
+  phoneVoiceReply,
 ];

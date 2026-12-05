@@ -23,8 +23,24 @@ export type QqRelayState = {
   sentMessageIds: Set<string>;
 };
 
-export function createQqRelayState(since: number): QqRelayState {
-  return { since, sentApprovalIds: new Set(), sentMessageIds: new Set() };
+/** What a channel already sent: kept across relay restarts (see createQqRelayState). */
+export type QqRelaySent = { approvalIds: Set<string>; messageIds: Set<string> };
+const MAX_REMEMBERED_SENT = 1000;
+
+export function createQqRelaySent(): QqRelaySent {
+  return { approvalIds: new Set(), messageIds: new Set() };
+}
+
+/**
+ * `sent`: the channel's own record. 12-05, user: lines reached the phone twice. When the phone
+ * conversation ended while the computer was idle, the relay started again as "away" from the
+ * moment the computer went idle — before the phone talk — and sent those replies once more.
+ */
+export function createQqRelayState(since: number, sent: QqRelaySent = createQqRelaySent()): QqRelayState {
+  for (const ids of [sent.approvalIds, sent.messageIds]) {
+    while (ids.size > MAX_REMEMBERED_SENT) ids.delete(ids.values().next().value!);
+  }
+  return { since, sentApprovalIds: sent.approvalIds, sentMessageIds: sent.messageIds };
 }
 
 /** One reply for QQ: its text (kaomoji and emoji inline) and its image stickers, sent after it. */

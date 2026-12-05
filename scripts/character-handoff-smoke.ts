@@ -75,4 +75,12 @@ store.requestCharacterHandoff('pet-2', 'woken');
 stop();
 check(seen.join(',') === 'primary>pet-2:switched', 'private → another private only (not to herself, not from group chat)');
 
+// 12-03: from the list she speaks on the 1st, 6th, 11th switch to her; asked / woken always.
+{
+  const { speaksOnSwitch } = await import('../src/character-handoff/handoffRules');
+  const spoken = Array.from({ length: 12 }, (_, index) => speaksOnSwitch('switched', index + 1));
+  check(spoken.map((value, index) => (value ? index + 1 : 0)).filter(Boolean).join(',') === '1,6,11', 'switched: first, then every fifth');
+  check(speaksOnSwitch('asked', 3) && speaksOnSwitch('woken', 4), 'asked / woken always speak');
+  check(/noted-quiet/u.test((await import('node:fs')).readFileSync('src/character-handoff/useCharacterHandoff.ts', 'utf8')), 'a quiet switch still keeps the handover note');
+}
 console.log(`character handoff smoke ok: ${checks} checks`);

@@ -763,7 +763,7 @@ export default function SettingsPanel({
             : activeControlCenterPageId === 'platform-dev-agent'
               ? <SettingsDevAgentTab localConfig={localConfig} onCommit={commitModelConfig} />
             : activeControlCenterPageId === 'system-health'
-              ? <SettingsHealthTab localConfig={localConfig} />
+              ? <SettingsHealthTab localConfig={localConfig} onCommit={commitModelConfig} />
       : renderSettingsTabContent()
   );
 

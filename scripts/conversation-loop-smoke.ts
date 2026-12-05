@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createConversationDesktopSession, type DesktopToolDependencies } from '../src/agent/conversation/conversationDesktopTools';
 import { listConversationToolDefinitions, runConversationToolCalls, type ConversationToolRuntime } from '../src/agent/conversation/conversationTools';
-import { looksLikeActionRequest, streamConversationWithTools } from '../src/agent/conversation/conversationToolStream';
+import { claimsSomethingDone, looksLikeActionRequest, streamConversationWithTools } from '../src/agent/conversation/conversationToolStream';
 import { createConversationToolSink, type ConversationToolTurn } from '../src/agent/conversation/conversationToolTypes';
 import { DEFAULT_LIFE_COMPANION_SETTINGS } from '../src/life-companion/lifeCompanionSettings';
 import { readOpenAITextStream } from '../src/services/openAITextStream';
@@ -287,6 +287,10 @@ check([worldKinds[0], worldKinds.at(-1)], ['agent.task-started', 'agent.task-suc
 // gets one hidden second look (benchmark 2026-11-11).
 check([looksLikeActionRequest('把记事本关掉，不用保存'), looksLikeActionRequest('上网查一下：Electron 最新的稳定版是多少？'), looksLikeActionRequest('今天有点累，随便陪我聊两句吧'), looksLikeActionRequest(undefined)],
   [true, true, false, false], 'which messages read like a request to act');
+// Audit item 7 (12-03): asked in words the list misses, she still gets the second look when her
+// reply claims it is done or found; a plain chat reply does not.
+check(['把那个窗口弄没', '声音小点', '给我放首歌', '记一下明天开会'].map(looksLikeActionRequest), [false, false, false, true], 'the request words miss some ways of asking');
+check(['好啦，已经关掉了～', '搞定！帮你调小了', '查到了，还剩 120G', '好呀，我们慢慢聊。', '今天辛苦啦，早点休息'].map(claimsSomethingDone), [true, true, true, false, false], 'her reply claims something was done');
 approve = true;
 async function runSecondLook(request: string, rounds: Array<{ calls: ConversationToolTurn['sink']['toolCalls']; text: string }>) {
   const seen: ConversationToolTurn[] = [];
@@ -322,5 +326,8 @@ const usedTools = await runSecondLook('帮我把安静时段改成晚上十点�
   { calls: [], text: '改好了。' },
 ]);
 check(usedTools.seen.length, 2, 'no second look after a reply that used tools');
+// Audit item 7: words the list misses, but her reply claims it is done with no tool: asked again.
+const oddWords = await runSecondLook('把那个窗口弄没', [{ calls: [], text: '好啦，已经关掉了～' }, { calls: [], text: '不用' }]);
+check(oddWords.seen.length, 2, 'a done-claim without a tool gets the second look whatever the request said');
 
 console.log(`conversation loop smoke ok: ${cases} checks`);

@@ -342,23 +342,15 @@ function buildLongTermMemorySummary(history: ChatMessage[]) {
     .map((message) => normalizePromptSnippet(message.text))
     .filter(Boolean);
 
-  // Recent turns are already in the prompt history, so this only keeps what the
-  // user explicitly said about how to address them and what they like.
+  // Recent turns are already in the prompt history, so this only keeps how the user asked to be
+  // addressed and what they asked to remember — until automatic memory has its own items. Likes
+  // and dislikes were cut out of sentences as fragments ("我喜欢的那个人不理我了" became a
+  // preference, audit 12-01 item 12); the memory systems note those properly.
   const preferenceNotes = dedupePromptItems(userMessages.flatMap((text) => [
     ...collectPromptMatches(
       text,
       /(?:叫我|你可以叫我)([^,.，。!?！？\s]{1,12})/gu,
       (value) => `称呼用户为${value}`,
-    ),
-    ...collectPromptMatches(
-      text,
-      /(?:我喜欢|我爱|我超喜欢)([^，。！？!?\n]{1,24})/gu,
-      (value) => `喜欢${value}`,
-    ),
-    ...collectPromptMatches(
-      text,
-      /(?:我不喜欢|我讨厌|别老是|不要总是)([^，。！？!?\n]{1,24})/gu,
-      (value) => `不喜欢${value}`,
     ),
     ...collectPromptMatches(
       text,
@@ -417,15 +409,6 @@ function extractGroupTurnSpeakerNames(userInput: string) {
   return name ? [name] : [];
 }
 
-function hasQuestionLikeIntent(userInput: string) {
-  const normalizedInput = normalizeContextMatchText(userInput);
-  if (!normalizedInput) {
-    return false;
-  }
-
-  return /[?？]|什么|是谁|在哪|哪里|多少|几|怎么|怎样|如何|为什么|为啥|是否|能不能|有没有|介绍|解释|说明|讲讲|说说|告诉我|查询|查一下|what|who|where|when|why|how|tell me|explain|describe/i.test(userInput)
-}
-
 function hasGlobalKnowledgeIntent(userInput: string) {
   const normalizedInput = normalizeContextMatchText(userInput);
   if (!normalizedInput) {
@@ -470,7 +453,7 @@ function resolveSelectiveContextAttachment(
     };
   }
 
-  if (hasGlobalOverviewIntent(userInput)) {
+  if (hasGlobalOverviewIntent(userInput, section.content, keywords)) {
     const outline = buildGlobalKnowledgeOutline(section.content, keywords);
     if (outline) {
       return {
@@ -498,10 +481,28 @@ function resolveSelectiveContextAttachment(
   };
 }
 
-/** "What do you think of the whole game / the outline of the plan" and the like. */
-function hasGlobalOverviewIntent(userInput: string) {
-  return /(整个|整体|总体|全部|全貌|大纲|总览|概览|概述|整份|全文)/u.test(userInput)
-    && /(游戏|项目|文档|资料|设定|故事|世界观|方案|设计|计划)/u.test(userInput);
+/**
+ * "What do you think of the whole game / the outline of the plan" and the like. The topic used to
+ * need a word from a fixed list; now the title of any of the user's own documents counts too, and
+ * more ways of asking about the whole (audit 12-01 item 12). Asking for an opinion ("怎么评价"
+ * "觉得怎么样") only counts with a document's title: about a single topic it gets that section.
+ */
+const OVERVIEW_WHOLE = /(整个|整体|总体|全部|全貌|大纲|总览|概览|概述|整份|全文|从头到尾|全篇|总的来说|整体上)/u;
+const OVERVIEW_OPINION = /(怎么评价|评价一下|觉得(?:咋样|怎么样|如何))/u;
+const OVERVIEW_TOPIC = /(游戏|项目|文档|资料|设定|故事|世界观|方案|设计|计划)/u;
+
+function hasGlobalOverviewIntent(userInput: string, content: string, keywords: string[]) {
+  const whole = OVERVIEW_WHOLE.test(userInput);
+  if (!whole && !OVERVIEW_OPINION.test(userInput)) return false;
+  if (whole && OVERVIEW_TOPIC.test(userInput)) return true;
+  // Document titles ("# 游戏设计") only: a section heading ("## 世界观") is one topic.
+  const titles = content.split(/\r?\n/u)
+    .filter((line) => GLOBAL_KNOWLEDGE_BOOK_HEADING_PATTERN.test(line))
+    .map((line) => normalizeContextMatchText(line.replace(/^#+\s*/u, '')))
+    .join(' ');
+  return keywords.some((keyword) => keyword.length >= 2
+    && !GLOBAL_KNOWLEDGE_OUTLINE_IGNORED_WORDS.some((word) => keyword.includes(word))
+    && titles.includes(keyword));
 }
 
 /**

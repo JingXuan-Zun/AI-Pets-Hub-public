@@ -3,6 +3,7 @@ const { createBrowserSessionPreparation } = require('./browserSearchSessionPrepa
 const { createBrowserPageController } = require('./browserSearchPageController.cjs');
 const { createBrowserControlDispatcher } = require('./browserSearchControlDispatcher.cjs');
 const { createBrowserSearchExecution } = require('./browserSearchExecution.cjs');
+const { withHerBrowserIdleClose } = require('./browserSearchIdleClose.cjs');
 const { extractTextFromDocumentLike } = require('./browserSearchPageText.cjs');
 const { isExecutableFile, getBrowserSearchCandidateRoots, buildBrowserCandidateDescriptors, getDetectedBrowserCandidates, resolveBrowserLabel } = require('./browserSearchDiscovery.cjs');
 
@@ -40,19 +41,18 @@ function createBrowserSearchService({ app, log }) {
 
   const search = createBrowserSearchExecution({ app, log, ensureBrowserSession, clearManualCloseRequest });
 
-  const controlBrowser = createBrowserControlDispatcher({ getSessionState, search, controlBrowserPage });
+  const dispatch = createBrowserControlDispatcher({ getSessionState, search, controlBrowserPage, closeSession });
+  const idle = withHerBrowserIdleClose({ closeSession, dispatch, log, search });
 
-  function dispose() {
-    closeSession();
-  }
+  function dispose() { idle.stop(); closeSession(); }
 
   return {
-    control: controlBrowser,
+    control: idle.control,
     detect,
     closeSession,
     dispose,
     getSessionState,
-    search,
+    search: idle.search,
   };
 }
 

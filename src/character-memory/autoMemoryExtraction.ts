@@ -11,6 +11,7 @@ import {
 } from './characterMemoryTypes';
 import { isMemoryRelevantChatMessage } from './conversationSummary';
 import { MEMORY_DATE_RULE, describeMemoryToday, formatMemoryDay, messageDay } from './memoryTime';
+import { classifyMemoryIntent } from './memoryIntent';
 
 /** Completed private-chat replies between background memory checks for one role. */
 export const AUTO_MEMORY_EXTRACTION_INTERVAL = 3;
@@ -25,10 +26,8 @@ const MAX_MESSAGE_CHARACTERS = 600;
 const NORMAL_LIMITS = { add: 5, remove: 3, update: 4 };
 const TIDY_LIMITS = { add: 3, remove: 40, update: 20 };
 
-const EXPLICIT_MEMORY_REQUEST_PATTERN = /记住|记得|别忘|不要忘|记下|记一下|记好|忘掉|忘了吧|别记|不要记|remember|forget/iu;
-
 export function isExplicitMemoryRequest(userText: string) {
-  return EXPLICIT_MEMORY_REQUEST_PATTERN.test(userText);
+  return classifyMemoryIntent(userText) !== null;
 }
 
 /** Runs right away when the user talks about remembering or forgetting, otherwise every few turns. */

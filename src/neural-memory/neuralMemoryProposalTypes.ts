@@ -52,6 +52,8 @@ export interface NeuralMemoryProposal {
   replacesNodeId?: string;
   /** Transient: the known memory the judging model says this one replaces (matched to a node right after). */
   replacesHint?: string;
+  /** Transient: the judging model says this tells how that (planned) memory went. */
+  outcomeHint?: boolean;
   /** The old memory's text, shown on the card. */
   replacesText?: string;
   /** The rewrite gives a past plan its ending (planOutcome.ts): the plan's day, e.g. 12月2日. */

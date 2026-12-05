@@ -16,7 +16,7 @@ import {
   settleConcerns,
   urgeToSpeak,
 } from '../src/character-cognition/characterCognitionRules';
-import { CONCERN_HALF_LIFE_MS, type CharacterCognition } from '../src/character-cognition/characterCognitionTypes';
+import { CONCERN_HALF_LIFE_MS, CONCERN_REST_MS, type CharacterCognition } from '../src/character-cognition/characterCognitionTypes';
 
 let checks = 0;
 const check = (actual: unknown, expected: unknown, label: string) => { assert.deepEqual(actual, expected, label); checks += 1; };
@@ -79,6 +79,29 @@ check(groupAttentionBonus({ cognition: null, name: 'x', now: t0, topicText: '' }
   check([typeof payload.today, typeof payload.currentConcerns[0].notedOn, /不要写今天、明天/u.test(update.systemInstruction)], ['string', 'string', true], 'the update knows today and when each concern was noted');
 }
 
+
+// 12-04, user: a vague or no answer made her bring the same thing up in every reply.
+{
+  const mind = { ...warm, concerns: warm.concerns.map((item) => ({ ...item, charge: 70, chargedAt: t0 })) } as CharacterCognition;
+  const race = mind.concerns.find((item) => item.keywords.includes('比赛'))!;
+  const asked = applyTurnToCognition(mind, { herText: '对了，比赛准备得怎么样？', userText: '嗯' }, t0);
+  const restingNote = describeCognitionForReply(asked, t0 + 60_000);
+  check(restingNote.includes('他周五比赛'), false, 'once she asked, her next replies do not see it');
+  check(restingNote.includes('想问问比赛'), false, '"想对用户说说话" about it is held back too');
+  const vague = applyTurnToCognition(asked, { herText: '好吧', userText: '比赛啊…再说吧' }, t0 + 60_000);
+  check(effectiveCharge(vague.concerns.find((item) => item.id === race.id)!, t0 + 60_000) <= effectiveCharge(asked.concerns.find((item) => item.id === race.id)!, t0 + 60_000) + 0.5, true, 'a vague answer does not feed it again');
+  const boosted = applyCognitionUpdate(vague, JSON.stringify({ concerns: [{ boost: 60, id: race.id, text: race.text }] }), t0 + 120_000)!;
+  check(Math.round(boosted.concerns.find((item) => item.id === race.id)!.charge) <= Math.round(effectiveCharge(vague.concerns.find((item) => item.id === race.id)!, t0 + 120_000)), true, 'the update does not push it up while it rests');
+  check(JSON.parse(buildCognitionUpdatePrompt({ current: vague, dialogue: [], name: '小桃', now: t0 + 120_000, otherNames: [], persona: '' }).payload).currentConcerns.some((item: { alreadyRaised?: boolean }) => item.alreadyRaised), true, 'the update is told she already raised it');
+  check(describeCognitionForReply(vague, t0 + CONCERN_REST_MS + 1000).includes('他周五比赛'), true, 'after the rest it may come back');
+  // Her words did not match the keywords, yet it sat in front of her twice: it rests anyway.
+  let quiet = mind;
+  quiet = applyTurnToCognition(quiet, { herText: '今天好热', userText: '是啊' }, t0);
+  check(describeCognitionForReply(quiet, t0).includes('他周五比赛'), true, 'shown once: still there');
+  quiet = applyTurnToCognition(quiet, { herText: '要喝水哦', userText: '好' }, t0);
+  check(describeCognitionForReply(quiet, t0).includes('他周五比赛'), false, 'shown twice without her raising it by keyword: rests');
+  check(applyTurnToCognition(mind, { userText: '比赛' }, t0).concerns.find((item) => item.id === race.id)!.shownCount ?? 0, 0, 'another character hearing it is not counted as shown');
+}
 
 // 5. The user's "feelings only grow" switch (2026-11-06): affection sits at the top, hunger never costs it.
 import('../src/life-companion/lifeCompanionGrowthController').then(({ applyLifeCompanionPassiveGrowthTick }) => {

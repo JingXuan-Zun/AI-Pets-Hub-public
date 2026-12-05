@@ -90,6 +90,16 @@ export function ChatHubMemoryPage({ config, slot, onUpdateConfig }: {
 
   return (
     <HubSettingsPage title="记忆" description={`${slot.personality.name} 记住的关于你的事`} advancedPageId="ai-memory">
+      <div className="mb-4">
+        <SettingRow label="自动记住" hint="她想记的事直接记下，不用每次点“记住”；不重要的在记忆体检和删除条里清理。关掉后每条都等你点">
+          <SettingsToggleSwitch
+            checked={config.settings.memoryAutoRemember !== false}
+            onChange={(checked) => onUpdateConfig({ ...config, settings: { ...config.settings, memoryAutoRemember: checked } })}
+            label="自动记住"
+            hideLabel
+          />
+        </SettingRow>
+      </div>
       {proposals.length || proposalActions.message ? (
         <div className="mb-4 rounded-2xl border border-primary/30 hub-glass-card px-4 py-3">
           <NeuralMemoryProposalPanel

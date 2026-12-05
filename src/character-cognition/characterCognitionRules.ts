@@ -1,5 +1,7 @@
 import {
   CONCERN_HALF_LIFE_MS,
+  CONCERN_REST_MS,
+  CONCERN_SHOWN_LIMIT,
   MAX_CONCERNS,
   type CharacterCognition,
   type CognitionConcern,
@@ -47,6 +49,16 @@ export function concernTouchedBy(concerns: CognitionConcern[], text: string) {
   return concerns.find((concern) => concern.keywords.some((word) => word.trim().length >= 2 && haystack.includes(normalize(word)))) ?? null;
 }
 
+/** She raised it lately (or it sat in front of her long enough): she lets it rest for now. */
+export function isConcernResting(concern: CognitionConcern, now: number) {
+  return typeof concern.mentionedAt === 'number' && now - concern.mentionedAt < CONCERN_REST_MS;
+}
+
+/** The concerns her next reply sees (strong enough, not resting). */
+function concernsForReply(cognition: CharacterCognition, now: number) {
+  return cognition.concerns.filter((concern) => effectiveCharge(concern, now) >= 15 && !isConcernResting(concern, now));
+}
+
 /** 0–100: how much she wants to say something right now. */
 export function urgeToSpeak(cognition: CharacterCognition, now: number) {
   const strongest = cognition.concerns.reduce((max, concern) => Math.max(max, effectiveCharge(concern, now)), 0);
@@ -67,28 +79,35 @@ export function settleConcerns(concerns: CognitionConcern[], now: number) {
  * it (she brought it up, so it is no longer pressing).
  */
 export function applyTurnToCognition(cognition: CharacterCognition, turn: { userText?: string; herText?: string }, now: number): CharacterCognition {
-  const fed = turn.userText ? concernTouchedBy(cognition.concerns, turn.userText) : null;
+  // A user's answer to something she just raised (even a vague one) is not new interest in it.
+  const fed = turn.userText ? concernTouchedBy(cognition.concerns.filter((concern) => !isConcernResting(concern, now)), turn.userText) : null;
   const spent = turn.herText ? concernTouchedBy(cognition.concerns, turn.herText) : null;
-  if (!fed && !spent) return cognition;
+  // What this reply had in front of her (only her own reply, not other characters hearing it).
+  const shown = turn.herText !== undefined ? new Set(concernsForReply(cognition, now).map((concern) => concern.id)) : new Set<string>();
+  if (!fed && !spent && !shown.size) return cognition;
   const concerns = cognition.concerns.map((concern) => {
     let charge = effectiveCharge(concern, now);
     if (fed?.id === concern.id) charge = Math.min(100, charge + 20);
     if (spent?.id === concern.id) charge *= 0.3;
-    return { ...concern, charge: Math.round(charge), chargedAt: now, ...(spent?.id === concern.id ? { mentionedAt: now } : {}) };
+    const shownCount = (concern.shownCount ?? 0) + (shown.has(concern.id) ? 1 : 0);
+    // Said out loud, or in front of her long enough (her words may not match its keywords): rest.
+    const rests = spent?.id === concern.id || shownCount >= CONCERN_SHOWN_LIMIT;
+    return { ...concern, charge: Math.round(charge), chargedAt: now, shownCount: rests ? 0 : shownCount, ...(rests ? { mentionedAt: now } : {}) };
   });
   return { ...cognition, concerns };
 }
 
 /** What her reply sees (only she sees her own). Short, and only when there is something on her mind. */
 export function describeCognitionForReply(cognition: CharacterCognition, now: number) {
-  const concerns = cognition.concerns
-    .filter((concern) => effectiveCharge(concern, now) >= 15)
-    .map((concern) => describeConcernWithDay(concern, now));
+  const concerns = concernsForReply(cognition, now).map((concern) => describeConcernWithDay(concern, now));
+  // "想对用户说说话" because of something resting would bring it back the other way.
+  const resting = cognition.concerns.filter((concern) => isConcernResting(concern, now));
+  const toward = cognition.toward && !concernTouchedBy(resting, cognition.toward.why) ? cognition.toward : null;
   const parts = [
     `今天是${describeCognitionToday(now)}`,
     `你此刻的心情：${cognition.mood.label}`,
     concerns.length ? `你心里惦记着：${concerns.join('；')}` : '',
-    cognition.toward ? `你想对${cognition.toward.target === 'user' ? '用户' : cognition.toward.target}说说话（${cognition.toward.why}）` : '',
+    toward ? `你想对${toward.target === 'user' ? '用户' : toward.target}说说话（${toward.why}）` : '',
   ].filter(Boolean);
   const text = `（这是你自己此刻的心里，只有你知道，不要直接念出来；合适的时候自然地带进话里：${parts.join('。')}。）`;
   return text.length > 300 ? `${text.slice(0, 298)}…）` : text;

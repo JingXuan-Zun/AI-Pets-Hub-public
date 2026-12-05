@@ -19,6 +19,19 @@ const LINE_CHARS = 300;
 
 export type HandoffReason = 'asked' | 'switched' | 'woken';
 
+/**
+ * Picking a character in the list (12-03, user): her speaking first every time was too much.
+ * She speaks on the first switch to her (since the app started), then on every fifth one: the
+ * 1st, 6th, 11th… She still learns what was talked about every time. Being asked for by another
+ * character or called by her wake phrase always gets an entrance.
+ */
+export const SWITCH_ENTRANCE_EVERY = 5;
+
+/** count = switches to her since the app started, this one included. */
+export function speaksOnSwitch(reason: HandoffReason, count: number) {
+  return reason !== 'switched' || count <= 1 || (count - 1) % SWITCH_ENTRANCE_EVERY === 0;
+}
+
 export interface HandoffRecord {
   at: number;
   fromName: string;

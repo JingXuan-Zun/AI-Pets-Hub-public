@@ -18,6 +18,7 @@ import {
   registerMemoryAskAnswerer,
   setPendingMemoryAsk,
 } from './voiceMemoryAsk';
+import { isAutoRememberable, isAutoRememberOn } from './useAutoRememberProposals';
 
 // Pet window, voice conversation only: a new memory proposal → she asks out loud (briefly what
 // it is), and the user's spoken answer approves or dismisses it (voiceMemoryAsk.ts).
@@ -62,7 +63,9 @@ export function useVoiceMemoryAsk(options: {
     const seen = seenRef.current;
     const fresh = proposals.filter((proposal) => !seen.has(proposal.id));
     fresh.forEach((proposal) => seen.add(proposal.id));
-    const target = fresh[fresh.length - 1];
+    // With 自动记住 on, memories are remembered anyway: only what still waits (a growth) is asked about.
+    const askable = isAutoRememberOn(config) ? fresh.filter((proposal) => !isAutoRememberable(proposal)) : fresh;
+    const target = askable[askable.length - 1];
     if (!target || askingRef.current || readPendingMemoryAsk() || !inConversation()) return;
     askingRef.current = true;
     void askAloud(configRef.current, target)

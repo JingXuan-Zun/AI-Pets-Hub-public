@@ -1,10 +1,10 @@
+import { classifyMemoryIntent } from '../character-memory/memoryIntent';
 /** Completed replies between background memory judgements for one role. */
 export const NEURAL_MEMORY_JUDGEMENT_INTERVAL = 3;
 
-const EXPLICIT_REMEMBER_PATTERN = /记住|记得|别忘|不要忘|记下|记一下|记好|remember|don'?t forget/iu;
-
+/** The user asks to remember or to forget something (one judgement for all memory kinds). */
 export function isExplicitRememberRequest(userText: string) {
-  return EXPLICIT_REMEMBER_PATTERN.test(userText);
+  return classifyMemoryIntent(userText) !== null;
 }
 
 /**

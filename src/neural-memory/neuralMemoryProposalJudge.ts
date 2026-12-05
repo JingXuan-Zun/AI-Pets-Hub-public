@@ -7,6 +7,7 @@ import {
   normalizedMemoryText,
   type NeuralMemoryProposal,
 } from './neuralMemoryProposalTypes';
+import { synonymExpansions } from './synonyms';
 
 const MAX_DIALOGUE_MESSAGES = 8;
 const MAX_MESSAGE_CHARACTERS = 600;
@@ -41,6 +42,30 @@ function dialogueLines(input: NeuralMemoryJudgementInput) {
     }));
 }
 
+/**
+ * Known memories, the ones about what is being talked about first (audit 12-01 item 10, 12-03):
+ * the model sees only the first MAX_KNOWN_MEMORIES, and the old memory a change replaces must be
+ * among them for "replaces" to name it ("他每天喝美式" when he says he quit caffeine). Ranked by
+ * shared two-character pieces with the dialogue, its same-meaning words included; ties keep the
+ * original order.
+ */
+export function rankKnownMemories(knownMemories: string[], dialogue: string) {
+  const text = `${dialogue} ${synonymExpansions(dialogue).join(' ')}`;
+  const pieces = new Set<string>();
+  const chars = text.replace(/[^\p{L}\p{N}]/gu, '');
+  for (let index = 0; index < chars.length - 1; index += 1) pieces.add(chars.slice(index, index + 2));
+  const score = (memory: string) => {
+    const own = memory.replace(/[^\p{L}\p{N}]/gu, '');
+    let hits = 0;
+    for (let index = 0; index < own.length - 1; index += 1) if (pieces.has(own.slice(index, index + 2))) hits += 1;
+    return hits;
+  };
+  return knownMemories
+    .map((memory, order) => ({ memory, order, score: score(memory) }))
+    .sort((left, right) => right.score - left.score || left.order - right.order)
+    .map((item) => item.memory);
+}
+
 export function buildNeuralMemoryJudgementPrompt(input: NeuralMemoryJudgementInput) {
   const lines = dialogueLines(input);
   return {
@@ -61,10 +86,10 @@ export function buildNeuralMemoryJudgementPrompt(input: NeuralMemoryJudgementInp
       'The user already declined everything in declinedMemories: never propose any of them again, nor anything that means the same.',
       'If the user explicitly asks the character to remember something, propose it.',
       'If the latest dialogue changes or corrects something in knownMemories (stopped, started, moved, no longer, a different number), propose the memory as it is now and put the index of that known memory in "replaces"; it will replace the old one. A change is not "already covered". Only use "replaces" when it is clearly the same matter.',
-      'If the user tells how a planned thing in knownMemories went (an interview, a trip, an exam, a meeting), propose the outcome with its date, e.g. "12月2日去开会了，拿到了offer", with the index of the plan in "replaces"; it will replace the plan. An outcome is not "already covered".',
+      'If the user tells how a planned thing in knownMemories went (an interview, a trip, an exam, a meeting), propose the outcome with its date, e.g. "12月2日去开会了，拿到了offer", with the index of the plan in "replaces" and "outcome": true; it will replace the plan. An outcome is not "already covered".',
       `Write each memory in Chinese from the character's first-person view, at most ${NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH} characters.`,
       'Give each memory a short Chinese topic of 2-8 characters naming what it is about (家人, 工作, 游戏…), reusing one of knownTopics when it fits.',
-      `Return JSON only: {"proposals":[{"content":"...","type":"experience","topic":"...","reason":"short reason","sourceIndexes":[0],"replaces":null}]}.`,
+      `Return JSON only: {"proposals":[{"content":"...","type":"experience","topic":"...","reason":"short reason","sourceIndexes":[0],"replaces":null,"outcome":false}]}.`,
       `Allowed type values: ${NEURAL_MEMORY_PROPOSAL_TYPES.join(', ')}.`,
       `Return at most ${MAX_PROPOSALS_PER_JUDGEMENT} proposals. Most turns deserve none: return {"proposals":[]}.`,
     ].join(' '),
@@ -115,7 +140,7 @@ export function parseNeuralMemoryJudgement(
       sourceExcerpt: compact(sourceLines.map((line) => `${line.speaker}：${line.text}`).join(' / '), 240),
       sourceMessageIds: sourceLines.map((line) => line.id).filter(Boolean),
       ...(normalizeMemoryTopic(record.topic) ? { topic: normalizeMemoryTopic(record.topic) } : {}),
-      ...(knownReplaced(record.replaces, input) ? { replacesHint: knownReplaced(record.replaces, input) } : {}),
+      ...(knownReplaced(record.replaces, input) ? { replacesHint: knownReplaced(record.replaces, input), ...(record.outcome === true ? { outcomeHint: true } : {}) } : {}),
       type: isNeuralMemoryProposalType(record.type) ? record.type : 'experience',
     });
   }

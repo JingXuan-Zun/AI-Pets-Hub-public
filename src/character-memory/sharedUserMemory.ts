@@ -11,20 +11,20 @@ import {
   type CharacterMemoryItem,
   type CharacterMemoryKind,
 } from './characterMemoryTypes';
+import { classifyMemoryIntent } from './memoryIntent';
 
 // "关于你": facts about the user that every character knows. Written only after the
 // user approves a proposal (or edits the list in settings); stored in settings so it
 // is shared across all pet slots.
 
-const SHARED_REMEMBER_PATTERN = /记住|别忘|不要忘|记下|记一下|记好|remember|don'?t forget/iu;
 const AGENT_MEMORY_LINE_PATTERN = /^Agent memory(?: \[([^\]]+)\])?:\s*(.+)$/u;
 const MAX_DIALOGUE_MESSAGES = 6;
 const MAX_MESSAGE_CHARACTERS = 400;
 const MAX_PROPOSALS_PER_REQUEST = 2;
 
-/** True when the user explicitly asks to remember something (not "do you remember"). */
+/** True when the user explicitly asks to remember something (not "do you remember"), see memoryIntent.ts. */
 export function isSharedRememberRequest(userText: string) {
-  return SHARED_REMEMBER_PATTERN.test(userText);
+  return classifyMemoryIntent(userText) === 'remember';
 }
 
 export function listSharedUserMemory(config: PetConfig): CharacterMemoryItem[] {

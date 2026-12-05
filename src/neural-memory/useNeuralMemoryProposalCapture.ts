@@ -4,7 +4,8 @@ import { buildScopedChatHistory } from '../components/chat/chatScopedContextUtil
 import { pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
 import type { DesktopPetChatMode, PetConfig, PetConfigUpdateHandler } from '../types';
 import { appendNeuralMemoryProposals, listDeclinedMemoryProposals, listNeuralMemoryProposals } from './neuralMemoryProposalConfig';
-import { buildNeuralMemoryJudgementPrompt, parseNeuralMemoryJudgement } from './neuralMemoryProposalJudge';
+import { buildNeuralMemoryJudgementPrompt,
+  rankKnownMemories, parseNeuralMemoryJudgement } from './neuralMemoryProposalJudge';
 import { createNeuralMemoryJudgementTrigger } from './neuralMemoryProposalTrigger';
 import { loadNeuralMemoryNotes, loadNeuralMemorySummaries } from './neuralMemoryStaging';
 import { markMemoryConflicts } from './memoryConflictProposal';
@@ -55,11 +56,12 @@ export function useNeuralMemoryProposalCapture(options: {
         const messages = buildScopedChatHistory(
           desktopPetChatStore.getState().messages, 'single', event.roleId,
         );
-        const knownMemories = [
+        // The ones about what is being talked about first: only the first few reach the model.
+        const knownMemories = rankKnownMemories([
           ...await loadNeuralMemorySummaries(event.roleId),
           ...listNeuralMemoryProposals(configRef.current, event.roleId).map((proposal) => proposal.content),
           ...listSharedUserMemory(configRef.current).map((item) => item.text),
-        ];
+        ], messages.slice(-8).map((message) => message.text).join(' '));
         const knownTopics = await loadMemoryTopics(event.roleId);
         const declinedMemories = listDeclinedMemoryProposals(configRef.current, event.roleId).map((item) => item.content);
         const input = { declinedMemories, knownMemories, knownTopics, messages, roleId: event.roleId, roleName: event.roleName };

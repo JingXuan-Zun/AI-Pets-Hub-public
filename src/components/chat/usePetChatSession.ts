@@ -36,6 +36,7 @@ import { getDesktopPetSlot } from '../../multiPetRoster';
 const initialChatTarget = loadChatTargetSnapshot();
 import { registerCompanionLineSpeaker } from '../../life-companion/companionLineSpeech';
 import { useWeixinBridge } from '../../weixin-bridge/useWeixinBridge';
+import { useAutoRememberProposals } from '../../neural-memory/useAutoRememberProposals';
 
 interface UsePetChatSessionOptions {
   config: PetConfig;
@@ -131,6 +132,7 @@ export function usePetChatSession({
   useCharacterHandoff({ configRef });
   // Voice conversation: she asks out loud before remembering; a spoken yes/no answers it.
   useVoiceMemoryAsk({ config, configRef, onUpdateConfig, publishStatusMessage });
+  useAutoRememberProposals({ config, configRef, onUpdateConfig });
   // Online learning: she asks to go learn something; a yes sends her off in the background.
   useWebLearning({ configRef, onUpdateConfig });
   useRelationshipSelfReview({ configRef, onUpdateConfig });

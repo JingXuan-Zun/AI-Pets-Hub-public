@@ -43,6 +43,8 @@ interface LearningState {
   entries: LearningDiaryEntry[];
   lastDeclinedAt: number;
   lastOfferAt: number;
+  /** When she asked lately (two days kept), for "at most N a day". */
+  offerTimes?: number[];
   /** Spent per day (all characters together), last few days kept. */
   spent: Record<string, number>;
   /** Sites whose pages did not load here (“B站”), until when they are avoided. */
@@ -66,6 +68,7 @@ function read(): LearningState {
       entries: Array.isArray(parsed?.entries) ? parsed!.entries : [],
       lastDeclinedAt: Number(parsed?.lastDeclinedAt) || 0,
       lastOfferAt: Number(parsed?.lastOfferAt) || 0,
+      offerTimes: Array.isArray(parsed?.offerTimes) ? parsed!.offerTimes.map(Number).filter(Number.isFinite) : [],
       spent: parsed?.spent && typeof parsed.spent === 'object' ? parsed.spent : {},
       unreachable: parsed?.unreachable && typeof parsed.unreachable === 'object' ? parsed.unreachable : {},
     };
@@ -119,7 +122,16 @@ export const webLearningStore = {
     const day = dayKey(time);
     write({ ...state, spent: { ...state.spent, [day]: (state.spent[day] ?? 0) + yuan } });
   },
-  markOffered(time = Date.now()) { write({ ...read(), lastOfferAt: time }); },
+  markOffered(time = Date.now()) {
+    const keepFrom = time - 2 * 24 * 60 * 60 * 1000;
+    write({ ...read(), lastOfferAt: time, offerTimes: [...(read().offerTimes ?? []).filter((at) => at >= keepFrom), time] });
+  },
+  /** How many times she asked to go since local midnight. */
+  offersOn(time = Date.now()) {
+    const day = new Date(time);
+    day.setHours(0, 0, 0, 0);
+    return (read().offerTimes ?? []).filter((at) => at >= day.getTime()).length;
+  },
   /** A site that did not load: avoided for a day (the network or a block, not her choice). */
   markUnreachable(site: string, time = Date.now()) {
     if (!site.trim()) return;

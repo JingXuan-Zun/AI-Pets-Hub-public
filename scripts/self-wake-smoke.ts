@@ -29,6 +29,22 @@ assert.equal(parseWakeAnswer('选择：说话\n内容：在吗\n下次：30分�
 assert.equal(parseWakeAnswer('嗯……我想想，还是不打扰了吧', true).choice, 'quiet', 'off-format → quiet, nothing said');
 assert.equal(parseWakeAnswer('选择：说话\n内容：\n下次：30分钟', true).choice, 'quiet', 'talk with nothing to say → quiet');
 assert.equal(parseWakeAnswer('选择：说话\n内容：hi\n下次：9999', true).nextMinutes, SELF_WAKE.maxMinutes);
+// 12-05: going online is her own choice at a wake, only when she may ask.
+assert.deepEqual(parseWakeAnswer('选择：上网\n内容：想看看极光是怎么来的\n下次：90分钟', true, true), { choice: 'learn', nextMinutes: 90, text: '想看看极光是怎么来的' });
+assert.equal(parseWakeAnswer('选择：上网\n内容：极光\n下次：90分钟', true, false).choice, 'quiet', 'not allowed now → quiet');
+assert.equal(parseWakeAnswer('选择：上网\n内容：极光\n下次：90分钟', false, true).choice, 'learn', 'going online is not limited by the talk limits (12-05, user)');
+{
+  const offered = buildWakeInstruction({ learn: { blocked: null }, mindText: '', notebook: [], noTalkReason: null, now: Date.now(), ownSkipped: 0 });
+  assert.match(offered, /4\. 去网上看看/u);
+  const withNotes = buildWakeInstruction({ learn: { blocked: null, notes: ['上次你问他想不想让你去网上看看，他还没回'] }, mindText: '', notebook: [], noTalkReason: '你刚说过话', now: Date.now(), ownSkipped: 0 });
+  assert.match(withNotes, /4\. 去网上看看/u, 'still offered: she decides');
+  assert.match(withNotes, /他还没回/u);
+  assert.match(withNotes, /你自己看着办/u);
+  assert.match(withNotes, /2、3、4 里选/u, 'talk limited, going online still open');
+  assert.doesNotMatch(buildWakeInstruction({ learn: { blocked: '额度用完' }, mindText: '', notebook: [], noTalkReason: null, now: Date.now(), ownSkipped: 0 }), /4\. 去网上看看/u, 'money spent: not offered');
+  assert.doesNotMatch(buildWakeInstruction({ mindText: '', notebook: [], noTalkReason: null, now: Date.now(), ownSkipped: 0 }), /上网/u, 'plugin off: not offered');
+  assert.equal(applyWakeAnswer(newSelfWakeState('a', 0), { choice: 'learn', nextMinutes: 60, text: 'x' }, 1000).ownSkipped, 0, 'going to look counts as her own thing');
+}
 
 // Own life: skipped count, notebook, reminder after 3.
 let state = a;

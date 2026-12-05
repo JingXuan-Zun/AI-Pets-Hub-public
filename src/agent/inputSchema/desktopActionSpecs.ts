@@ -69,6 +69,14 @@ export const AGENT_DESKTOP_ACTION_INPUT_SPECS = {
       key: 'readPage',
       type: 'boolean',
     },
+    {
+      key: 'minutes',
+      type: 'number',
+    },
+    {
+      key: 'reason',
+      type: 'string',
+    },
   ],
   organize_desktop_icons: [
     {

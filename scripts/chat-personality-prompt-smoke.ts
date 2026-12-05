@@ -412,4 +412,16 @@ const twoBookOverviewPrompt = buildCharacterReplySystemInstruction(personality, 
 assert.ok(twoBookOverviewPrompt.includes('## 3. 三位守护星君'), 'the game document is outlined');
 assert.ok(!twoBookOverviewPrompt.includes('## 星灯'), 'the characters\' archive is left out of a game outline');
 
+// Audit item 12 (12-03): more ways of asking about the whole, and the user's own document titles
+// count as the topic; an opinion about a single topic still gets only that section.
+const fromStartPrompt = buildCharacterReplySystemInstruction(personality, twoBookSettings, history, '这个游戏你从头到尾看下来觉得咋样');
+assert.ok(fromStartPrompt.includes('## 3. 三位守护星君'), '"从头到尾" asks about the whole');
+const titleOpinionPrompt = buildCharacterReplySystemInstruction(personality, twoBookSettings, history, '姐妹档案你们怎么评价');
+assert.ok(titleOpinionPrompt.includes('## 星灯') && titleOpinionPrompt.includes('目录和每一节的开头'), 'a document named by its title is outlined');
+assert.ok(!titleOpinionPrompt.includes('## 3. 三位守护星君'), 'only the named document');
+const fragmentPrompt = buildCharacterReplySystemInstruction(personality, settings, [
+  { createdAt: 1, petId: 'primary', role: 'user', text: '我喜欢的那个人不理我了' },
+], '唉');
+assert.ok(!fragmentPrompt.includes('- 喜欢的那个人不理我了'), 'no "preference" cut out of a sentence');
+
 console.log('chat personality prompt smoke ok');

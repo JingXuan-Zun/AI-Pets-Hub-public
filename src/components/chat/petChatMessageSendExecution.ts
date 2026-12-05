@@ -1,6 +1,7 @@
 import { handleOnboardingMessage } from '../../onboarding/onboardingController';
 import { createConversationChatRuntime, createConversationToolActorGate } from './runController/conversationChatRuntime';
-import { beginDelegatedScope, resolveDelegatedSlotId } from './runController/chatDelegation';
+import { beginDelegatedScope, findMentionedSlotId, resolveDelegatedSlotId } from './runController/chatDelegation';
+import { judgeDelegation } from './runController/chatDelegationJudge';
 import { createChatMessageId, resolveChatTargetSlots } from './chatTargetResolutionUtils';
 import { latestPendingAgentLoopApprovalId } from './runController/agentLoopApprovalRegistry';
 import { replyWhileApprovalWaits } from './approvalExplain';
@@ -178,9 +179,15 @@ async function runDelegatedRequest(context: PetChatMessageSenderContext, prepare
   const chatting = preparedRequest.targetSlots[0];
   if (!chatting) return false;
   const others = resolveChatTargetSlots(context.configRef.current, 'group', null);
-  const helperId = resolveDelegatedSlotId(preparedRequest.outgoingText, others, chatting.id);
-  const helper = helperId ? others.find((slot) => slot.id === helperId) : null;
+  // Naming another character is only a candidate; a short judgement decides (the strict words when
+  // it cannot answer).
+  const candidateId = findMentionedSlotId(preparedRequest.outgoingText, others, chatting.id);
+  const helper = candidateId ? others.find((slot) => slot.id === candidateId) : null;
   if (!helper) return false;
+  const judged = await judgeDelegation(preparedRequest.outgoingText, helper.personality.name, chatting.personality.name, context.configRef.current.settings);
+  const handOff = judged ?? resolveDelegatedSlotId(preparedRequest.outgoingText, others, chatting.id) === helper.id;
+  pushFrontendRuntimeLog('chat', 'hand-off judged', { by: judged === null ? 'words' : 'model', handOff, to: helper.id });
+  if (!handOff) return false;
   pushFrontendRuntimeLog('chat', 'message handed to another character', { from: chatting.id, to: helper.id });
   const endScope = beginDelegatedScope(helper.id, chatting.id);
   try {

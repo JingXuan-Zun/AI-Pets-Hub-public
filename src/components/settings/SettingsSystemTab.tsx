@@ -449,6 +449,12 @@ export function SettingsSystemTab({
           当前方式：{getWebSearchProviderLabel(localConfig.settings.webSearchProvider)}
         </div>
 
+        <div className="mt-4 space-y-2">
+          <SettingsToggleSwitch label="用完自动关浏览器" checked={localConfig.settings.browserCloseAfterUse !== false}
+            onChange={(enabled) => applySettings({ browserCloseAfterUse: enabled })} />
+          <p className="text-2xs text-muted-foreground">角色用她自己的浏览器查完、做完一件事后，自动把它关掉；里面正在放视频或音乐时不关。</p>
+        </div>
+
         <div className="mt-4 space-y-3">
           <select
             value={localConfig.settings.webSearchProvider}

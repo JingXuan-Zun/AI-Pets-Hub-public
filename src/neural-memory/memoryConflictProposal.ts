@@ -3,6 +3,14 @@ import type { MemoryLedger } from './memoryLedger';
 import { findPlanForOutcome } from './planOutcome';
 import { findSupersededMemory } from './memorySupersede';
 import type { NeuralMemoryProposal } from './neuralMemoryProposalTypes';
+import { memoryNotedAt } from './memoryLedger';
+import { formatPlanDay, memoryPlanDay } from './memoryTime';
+
+/** The day of a planned memory, e.g. 12月2日 ('' when it names no day). */
+function planDayOf(note: { nodeId: string; text: string; createdAt?: number }, plans: { ledger: MemoryLedger; now: number }) {
+  const day = memoryPlanDay(note.text, memoryNotedAt(plans.ledger[note.nodeId], note.createdAt ?? plans.now));
+  return day === null ? '' : formatPlanDay(day);
+}
 
 /**
  * Proposals that contradict an old memory become "rewrite that one" (12-01, learned from
@@ -16,14 +24,16 @@ export function markMemoryConflicts(
   return proposals.map((proposal) => {
     if (proposal.scope === 'shared' || proposal.growth || proposal.replacesNodeId) return proposal;
     // The judging model named the memory it replaces: use it when that text is one of her memories.
-    const { replacesHint, ...clean } = proposal;
+    const { replacesHint, outcomeHint, ...clean } = proposal;
     const named = replacesHint ? notes.find((note) => note.text.trim() === replacesHint.trim()) : undefined;
     if (named) {
-      const plan = plans ? findPlanForOutcome(clean.content, [named], plans.ledger, plans.now) : null;
+      // The model's "outcome" (audit item 10, 12-03): the plan's day straight from the plan, no done-words needed.
+      const modelDay = outcomeHint && plans ? planDayOf(named, plans) : '';
+      const planDay = modelDay || (plans ? findPlanForOutcome(clean.content, [named], plans.ledger, plans.now)?.day ?? '' : '');
       return {
         ...clean,
-        ...(plan ? { outcomeOfPlanDay: plan.day } : {}),
-        reason: `${plan ? `这是以前那件安排（${plan.day}）的结果` : '和以前记的不一样'}，批准后会改写以前那条${clean.reason ? `；${clean.reason}` : ''}`.slice(0, 200),
+        ...(planDay ? { outcomeOfPlanDay: planDay } : {}),
+        reason: `${planDay ? `这是以前那件安排（${planDay}）的结果` : '和以前记的不一样'}，批准后会改写以前那条${clean.reason ? `；${clean.reason}` : ''}`.slice(0, 200),
         replacesNodeId: named.nodeId,
         replacesText: named.text,
       };

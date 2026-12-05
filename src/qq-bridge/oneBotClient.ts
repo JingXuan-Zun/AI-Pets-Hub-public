@@ -154,6 +154,8 @@ export function createOneBotClient(options: OneBotClientOptions) {
   let retryMs = RECONNECT_MIN_MS;
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
   let echo = 0;
+  // The token the open connection was made with (see checkHealth).
+  let connectedToken = '';
   const retryDelays = options.sendRetryDelaysMs ?? SEND_RETRY_DELAYS_MS;
   // Sends still waiting for QQ's answer, by echo: the piece and how many retries it had.
   const pendingSends = new Map<string, { attempt: number; message: OneBotOutgoingMessage; userId: number }>();
@@ -217,6 +219,7 @@ export function createOneBotClient(options: OneBotClientOptions) {
       : options.accessToken;
     if (stopped) return;
     let current: SocketLike;
+    connectedToken = accessToken ?? '';
     try {
       current = createSocket(buildOneBotUrl(options.url, accessToken));
     } catch (error) {
@@ -332,7 +335,42 @@ export function createOneBotClient(options: OneBotClientOptions) {
   /** The QQ number SnowLuma is logged in as. */
   const getLoginUin = async () => String((await callAction('get_login_info', {}, 10000)).user_id ?? '');
 
+  /** Drops the open connection; the usual retry opens a new one at once (with a fresh token). */
+  const reconnect = () => {
+    if (stopped) return;
+    retryMs = RECONNECT_MIN_MS;
+    const current = socket;
+    if (current && current.readyState === OPEN) current.close();
+    else if (!retryTimer) void connect();
+  };
+
+  /**
+   * A connection that looks open but carries nothing (12-03, user: QQ only worked after clicking
+   * 测试连接 in the settings). SnowLuma writes a new token for the account once QQ has logged in,
+   * and a connection made before that stays open with the old one; or SnowLuma stops answering.
+   * Called now and then: reconnects when the token changed or SnowLuma does not answer.
+   */
+  const checkHealth = async (): Promise<'ok' | 'not-connected' | 'token-changed' | 'no-answer'> => {
+    if (stopped || !socket || socket.readyState !== OPEN) return 'not-connected';
+    if (options.resolveAccessToken) {
+      const fresh = await options.resolveAccessToken().catch(() => '');
+      if (fresh && fresh !== connectedToken) {
+        reconnect();
+        return 'token-changed';
+      }
+    }
+    try {
+      await getLoginUin();
+      return 'ok';
+    } catch {
+      if (stopped) return 'not-connected';
+      reconnect();
+      return 'no-answer';
+    }
+  };
+
   return {
+    checkHealth,
     /** Replies waiting for SnowLuma to come back. */
     pendingOfflineCount: () => offlineQueue.length,
     getImageUrl,

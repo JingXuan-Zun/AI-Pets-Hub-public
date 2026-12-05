@@ -24,6 +24,8 @@ import {
 import { readProactiveSpeechLog, recordProactiveSpeech, setProactiveWaitingReason } from './proactiveSpeechStore';
 import { applyWakeAnswer, buildWakeInstruction, newSelfWakeState, parseWakeAnswer, pickWaker, soonestWake, type SelfWakeState } from './selfWakeRules';
 import { readSelfWake, saveSelfWake } from './selfWakeStore';
+import { webLearningWake } from '../web-learning/webLearningOffer';
+import { webLearningStore } from '../web-learning/webLearningStore';
 
 // The character speaks first (cognition layer phase 2). A heartbeat checks once a minute without
 // the model. Since 2026-11-25 she schedules herself (selfWakeRules): when her own wake time comes,
@@ -126,7 +128,7 @@ function wakePlanFor(roleId: string, now: number, index: number) {
 }
 
 const STALE_WAKE_MS = 60 * 60_000;
-const WAKE_CHOICE_LABELS = { own: '写了小本子', quiet: '醒了，没说话', talk: '主动开口' } as const;
+const WAKE_CHOICE_LABELS = { learn: '想去网上看看，问了你', own: '写了小本子', quiet: '醒了，没说话', talk: '主动开口' } as const;
 
 /** One wake: she decides what to do and when to wake next. */
 async function wakeCharacter(config: PetConfig, slot: DesktopPetSlot, candidate: ProactiveCandidate, state: SelfWakeState, early: boolean) {
@@ -134,8 +136,15 @@ async function wakeCharacter(config: PetConfig, slot: DesktopPetSlot, candidate:
   const cognition = candidate.cognition;
   const noTalkReason = talkBlockedBy({ justCameBack: false, lastUserMessageAt: lastUserMessageAt(), log: readProactiveSpeechLog(now), now, roleId: slot.id });
   const best = strongestConcern(cognition, now);
+  // Going online is offered only when she may ask now (the user's limits, the plugin, the budget).
+  const learnBlocked = webLearningWake.blockedFor(slot.id);
+  const lastTrip = webLearningStore.get().entries.filter((entry) => entry.petId === slot.id).reduce((max, entry) => Math.max(max, entry.startedAt), 0);
+  // How long since she last went: a reason of her own to want to (she still decides).
+  const daysSince = lastTrip ? Math.floor((now - lastTrip) / (24 * 60 * 60_000)) : null;
+  const learn = { blocked: learnBlocked, daysSince, notes: learnBlocked === null ? webLearningWake.notesFor(slot.id) : [] };
   const instruction = buildWakeInstruction({
     earlyBecause: early ? best?.concern.text : undefined,
+    learn,
     mindText: describeCognitionForReply(cognition, now),
     notebook: state.notebook,
     noTalkReason,
@@ -150,7 +159,17 @@ async function wakeCharacter(config: PetConfig, slot: DesktopPetSlot, candidate:
     // that keeps failing is not asked again every minute.
     pushFrontendRuntimeLog('主动说话', `${slot.personality.name} 醒来时生成失败`, { error: error instanceof Error ? error.message : String(error) });
   }
-  const answer = parseWakeAnswer(raw, !noTalkReason);
+  const answer = parseWakeAnswer(raw, !noTalkReason, learnBlocked === null);
+  if (answer.choice === 'learn') {
+    const notAsked = await webLearningWake.ask(slot.id, answer.text);
+    if (notAsked) {
+      pushFrontendRuntimeLog('主动说话', `${slot.personality.name} 想去网上看看，没问成`, { petId: slot.id, reason: notAsked });
+      answer.choice = 'quiet';
+      answer.text = '';
+    } else {
+      recordProactiveSpeech({ at: Date.now(), concernText: `想去网上看看：${answer.text}`, kind: 'self-wake', name: slot.personality.name, roleId: slot.id });
+    }
+  }
   if (answer.choice === 'talk') {
     if (postLine(slot, answer.text)) {
       const spokenAt = Date.now();
@@ -163,7 +182,7 @@ async function wakeCharacter(config: PetConfig, slot: DesktopPetSlot, candidate:
   }
   saveSelfWake(applyWakeAnswer(readSelfWake(slot.id) ?? state, answer, Date.now()));
   if (answer.choice !== 'talk') setProactiveWaitingReason(`${slot.personality.name}${WAKE_CHOICE_LABELS[answer.choice]}，${answer.nextMinutes} 分钟后再醒`, Date.now());
-  pushFrontendRuntimeLog('主动说话', `${slot.personality.name} 醒来：${WAKE_CHOICE_LABELS[answer.choice]}`, { early, nextMinutes: answer.nextMinutes, petId: slot.id });
+  pushFrontendRuntimeLog('主动说话', `${slot.personality.name} 醒来：${WAKE_CHOICE_LABELS[answer.choice]}`, { early, learn: learnBlocked ?? 'offered', nextMinutes: answer.nextMinutes, petId: slot.id });
 }
 
 export function useProactiveSpeech({ configRef }: { configRef: MutableRefObject<PetConfig> }) {

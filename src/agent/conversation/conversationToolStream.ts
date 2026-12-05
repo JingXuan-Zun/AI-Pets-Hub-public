@@ -13,6 +13,7 @@ import {
 } from './conversationTools';
 import { createConversationToolSink, type ConversationToolTurn } from './conversationToolTypes';
 import { describeGoalCheckOutcome, type GoalVerification } from './conversationGoalCheck';
+import { asksToCloseHerBrowser, closeHerBrowserAfterUse, herBrowserCallKind, opensHerBrowserForUser } from './herBrowserAfterUse';
 
 export const CONVERSATION_LOOP_MAX_ROUNDS = 8;
 /** Operating the computer takes a round per action (each one needs to see the last result). */
@@ -33,12 +34,33 @@ const STOP_AND_ASK = /【注意】|先停下/u;
 // card either. So when the user's message reads like a request to do or look up something and the
 // reply used no tool, she is asked once more, out of the user's sight: act now, or say 不用.
 // The words only decide whether to ask again; what to do stays her decision.
-const ACTION_REQUEST = /(?:打开|关掉|关闭|关了|启动|运行|安装|卸载|搜索|搜一下|搜搜|查一下|查查|查询|上网|网上|浏览器|截图|截个图|新建|创建|删除|删掉|重命名|改名|整理|移到|挪到|放到|拖到|移动|保存|输入|写上|写进|写入|发给|发送|下载|提醒我|定个|设成|设为|设置成|改成|改回|调成|调到|切换|换成|播放|暂停|看看我|看一下我|读一下|算一下|发我|发张|发几张|来张|来几张|找.{0,12}?(?:图|照片|壁纸)|(?:图|照片|壁纸)(?:发|给)我|帮我(?:把|开|关|查|找|搜|建|写|改|设|记|算|截|发|装|看|弄|整|移|挪|放|订|定))/u;
+const ACTION_REQUEST = /(?:记一下|记下来|打开|关掉|关闭|关了|启动|运行|安装|卸载|搜索|搜一下|搜搜|查一下|查查|查询|上网|网上|浏览器|截图|截个图|新建|创建|删除|删掉|重命名|改名|整理|移到|挪到|放到|拖到|移动|保存|输入|写上|写进|写入|发给|发送|下载|提醒我|定个|设成|设为|设置成|改成|改回|调成|调到|切换|换成|播放|暂停|看看我|看一下我|读一下|算一下|发我|发张|发几张|来张|来几张|找.{0,12}?(?:图|照片|壁纸)|(?:图|照片|壁纸)(?:发|给)我|帮我(?:把|开|关|查|找|搜|建|写|改|设|记|算|截|发|装|看|弄|整|移|挪|放|订|定))/u;
 const SECOND_LOOK = '【系统提示，用户看不到这条】你刚才的回复没有调用任何工具。如果用户这条消息是要你在电脑上做事、查东西、改设置或记东西，那么到现在什么都还没有发生：现在就调用工具真正去做，做完用一两句话如实告诉用户（刚才说早了就直接承认）。如果用户只是在聊天、确实不需要任何工具，只回复两个字：不用。';
+
+// A standing request (12-03, user: "用完浏览器记得关" got "知道了" with no way to do it). A promise
+// with no tool behind it is the failure, so such a message also earns the second look, and that
+// look asks her to check her tools and settings before promising.
+const STANDING_REQUEST = /(?:以后|今后|下次|下回|每次|每回|每当|之后都|从现在起|从今天起)|(?<![还不])记得(?![吗嘛不啊])|别忘了|不要忘了|(?:用完|做完|看完|弄完|结束)(?:了|之?后)?(?:要|记得|就|把|帮|再|都)/u;
+const STANDING_SECOND_LOOK = '【系统提示，用户看不到这条】用户这条像是一个长期要求（以后/每次/用完记得……），你的回复没有调用任何工具。答应之前先核对你能不能做到：设置里有对应的开关就用 settings.find / settings.set 直接改好；有现成的工具能做到，就说清楚以后会用哪个工具去做；工具和设置都做不到，就调用 abilities.note_missing 记下来，然后老实告诉用户你现在做不到、缺的是什么。不要只说“知道了/好的/下次会”。如果用户其实不是在提要求、只是在聊天，只回复两个字：不用。';
+
+/** The message asks for something from now on (see STANDING_REQUEST). */
+export function looksLikeStandingRequest(request: string | undefined) {
+  return STANDING_REQUEST.test(request ?? '');
+}
 
 /** The message reads like a request to do or look up something (see ACTION_REQUEST). */
 export function looksLikeActionRequest(request: string | undefined) {
   return ACTION_REQUEST.test(request ?? '');
+}
+
+// Audit 12-01 item 7: the request words miss many ways of asking ("把那个窗口弄没""声音小点""给我放
+// 首歌"). The failure itself shows in HER reply: she says it is done or found while no tool ran. So
+// that also earns the second look, whatever the user's words were.
+const CLAIMS_DONE = /(?:好啦|好了|搞定|完成了|做好了|弄好了|弄完了|办好了|放好了|设好了|改好了|调好了|关掉了|关好了|关上了|打开了|开好了|放上了|记下了|记好了|记住了|发给你了|发你了|发过去了|查到了|找到了|搜到了|已经(?:帮你|给你|替你)?[^，。！？\n]{0,12}(?:了|好)|(?:帮|给|替)你[^，。！？\n]{1,12}(?:了|好))/u;
+
+/** Her reply says something was done or found (see CLAIMS_DONE). */
+export function claimsSomethingDone(reply: string | undefined) {
+  return CLAIMS_DONE.test(reply ?? '');
 }
 
 const VERIFY_REMINDER = '（这一步改动了电脑上的东西。整件事做完后，先调用 verify_goal 核对结果，再告诉用户做完了没有。）';
@@ -84,6 +106,8 @@ export async function* streamConversationWithTools(options: {
   let lastVerification: GoalVerification | null = null;
   // The hidden second look (see SECOND_LOOK): asked at most once, its text shown only if she then acts.
   let secondLook: 'no' | 'asking' | 'done' = 'no';
+  // Her browser was used / closed by her in this reply (herBrowserAfterUse.ts).
+  const herBrowser: { use: 'unused' | 'used' | 'closed' | 'kept' } = { use: 'unused' };
   try {
     for (let round = 1; round <= maxRounds; round += 1) {
       const sink = createConversationToolSink();
@@ -124,9 +148,11 @@ export async function* streamConversationWithTools(options: {
           const trace = ((globalThis as { __conversationLoopTrace?: string[] }).__conversationLoopTrace ??= []);
           trace.push(`${new Date().toLocaleTimeString()} 第1轮没有调用工具（提供了 ${tools.length} 个）：${text.replace(/\s+/gu, ' ').slice(0, 60)}`);
         }
-        if (round === 1 && secondLook === 'no' && tools.length > 0 && text.trim() && looksLikeActionRequest(options.runtime.request)) {
+        const standing = looksLikeStandingRequest(options.runtime.request);
+        if (round === 1 && secondLook === 'no' && tools.length > 0 && text.trim()
+          && (standing || looksLikeActionRequest(options.runtime.request) || claimsSomethingDone(text))) {
           secondLook = 'asking';
-          extraMessages.push({ content: text, role: 'assistant' }, { content: SECOND_LOOK, role: 'user' });
+          extraMessages.push({ content: text, role: 'assistant' }, { content: standing ? STANDING_SECOND_LOOK : SECOND_LOOK, role: 'user' });
           continue;
         }
         const checkFailed = Boolean(lastVerification?.failed) && !uncheckedChange;
@@ -147,6 +173,11 @@ export async function* streamConversationWithTools(options: {
           ...(call.thoughtSignature ? { thought_signature: call.thoughtSignature } : {}),
           type: 'function',
         })),
+      });
+      sink.toolCalls.forEach((call) => {
+        const kind = herBrowserCallKind(call);
+        if (kind === 'closed' || kind === 'kept') herBrowser.use = kind;
+        else if (kind === 'used' && herBrowser.use !== 'kept') herBrowser.use = 'used';
       });
       const results = await runConversationToolCalls(options.runtime, sink.toolCalls);
       anyToolSucceeded ||= results.some((result) => result.ok);
@@ -208,6 +239,15 @@ export async function* streamConversationWithTools(options: {
     throw error;
   } finally {
     if (worldOutcome && stoppedFromOutside) worldOutcome = 'cancelled';
+    // Done with it: closed, unless she stopped to ask the user (a sign-in page waits there) or a
+    // new message cut the task off (it may go on in the next reply).
+    // 12-04: the user said "把浏览器关了", she looked up a setting and said it was closed. When the
+    // user asks for it and she did not close it herself, the app does it (whatever she said).
+    if (!stoppedFromOutside && herBrowser.use !== 'closed' && asksToCloseHerBrowser(options.runtime.request)) {
+      closeHerBrowserAfterUse(options.runtime.configRef, { asked: true, why: 'user-asked' });
+    } else if (herBrowser.use === 'used' && !stoppedFromOutside && !toldToStop && !opensHerBrowserForUser(options.runtime.request)) {
+      closeHerBrowserAfterUse(options.runtime.configRef);
+    }
     if (worldOutcome) publishAgentRuntimeWorldResult({ status: worldOutcome, taskState: { ...taskState, phase: worldOutcome } });
     if (worldOutcome) {
       options.runtime.progress?.finish(

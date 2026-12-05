@@ -4,7 +4,7 @@
 // 10 min of the user's last message, not in quiet hours, not while the user is away (when they come
 // back only the most eager one says hello), at most 8 a day.
 
-import { describeCognitionToday, describeConcernWithDay, effectiveCharge } from './characterCognitionRules';
+import { describeCognitionToday, describeConcernWithDay, effectiveCharge, isConcernResting } from './characterCognitionRules';
 import type { CharacterCognition, CognitionConcern } from './characterCognitionTypes';
 
 const MINUTE_MS = 60_000;
@@ -70,6 +70,7 @@ function startOfLocalDay(now: number) {
 export function strongestConcern(cognition: CharacterCognition, now: number) {
   let best: { concern: CognitionConcern; charge: number } | null = null;
   for (const concern of cognition.concerns) {
+    if (isConcernResting(concern, now)) continue;
     const charge = effectiveCharge(concern, now);
     if (!best || charge > best.charge) best = { concern, charge };
   }

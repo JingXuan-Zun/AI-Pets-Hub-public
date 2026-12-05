@@ -1085,6 +1085,11 @@ interface Window {
     /** Saves a diagnostics text file (no chat text, no keys) where the user picks. */
     exportDiagnostics?: () => Promise<{ cancelled?: boolean; error?: string; ok: boolean; path?: string }>;
     incidents?: import('./incidents/incidentTypes').IncidentBridge;
+    /** Shutdown / restart (with a countdown), sleep, cancel, status (electron/powerControlService.cjs). */
+    powerControl?: (request: { action: 'shutdown' | 'restart' | 'sleep' | 'cancel' | 'status'; delaySeconds?: number; ignoreUnsaved?: boolean; reason?: string }) => Promise<{
+      at?: number; cancelled?: boolean; command?: string[]; dryRun?: boolean; error?: string; kind?: string; ok: boolean; reason?: string;
+      scheduled?: { at: number; kind: string } | null; seconds?: number; unsaved?: string[]; was?: { at: number; kind: string } | null;
+    }>;
     knownFolders?: {
       list: () => Promise<{ drives?: string[]; error?: string; folders?: Array<{ label: string; path: string }>; ok: boolean }>;
       reveal: (path: string) => Promise<{ error?: string; kind?: 'directory' | 'file'; ok: boolean; path?: string }>;

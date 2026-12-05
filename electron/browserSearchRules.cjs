@@ -132,6 +132,12 @@ function normalizeBrowserControlAction(value) {
     case 'open_browser':
     case 'ensure_open':
       return 'open_browser';
+    // Closed when she is done (browserSearchClose.cjs); kept open for the user (browserSearchIdleClose.cjs).
+    case 'close':
+    case 'close_browser':
+      return 'close_browser';
+    case 'keep_open':
+      return 'keep_open';
     // Watching a video while learning (browserSearchVideo.cjs).
     case 'video_state':
     case 'video_control':

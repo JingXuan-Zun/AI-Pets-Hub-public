@@ -1,5 +1,5 @@
 import { MAX_CONCERNS, type CharacterCognition, type CognitionBaseline, type CognitionConcern } from './characterCognitionTypes';
-import { describeCognitionToday, effectiveCharge, formatCognitionDay, settleConcerns } from './characterCognitionRules';
+import { describeCognitionToday, effectiveCharge, formatCognitionDay, isConcernResting, settleConcerns } from './characterCognitionRules';
 
 // Concerns are kept for days; "明天" in one written on 11-06 was read on 11-08 as tomorrow again.
 const DATE_RULE = '写到时间就写具体日期（如“11月7日下午”），不要写今天、明天、昨天这类说法。';
@@ -53,7 +53,7 @@ export function buildCognitionUpdatePrompt(input: CognitionPersonaInput & {
     payload: JSON.stringify({
       baselineRules: current.baseline.rules,
       character: input.name,
-      currentConcerns: current.concerns.map((concern) => ({ about: concern.about, id: concern.id, notedOn: formatCognitionDay(concern.createdAt), text: concern.text })),
+      currentConcerns: current.concerns.map((concern) => ({ about: concern.about, id: concern.id, notedOn: formatCognitionDay(concern.createdAt), text: concern.text, ...(isConcernResting(concern, now) ? { alreadyRaised: true } : {}) })),
       currentMood: current.mood,
       dialogue: input.dialogue.map((line) => ({ speaker: line.speaker, text: clip(line.text, 300) })),
       ...(input.familyNews?.length ? { familyNews: input.familyNews.map((line) => clip(line, 200)) } : {}),
@@ -68,6 +68,7 @@ export function buildCognitionUpdatePrompt(input: CognitionPersonaInput & {
       `concerns：她现在心里惦记的事，最多 ${MAX_CONCERNS} 条，用她自己的口吻一句话。还惦记着的旧事带上它的 id；新的事不带 id。已经聊完、放下了的旧事放进 drop。`,
       '只写真正会让她挂念的：用户说要去做的事、没聊完的话题、她在意的人的近况、她想分享的发现。普通寒暄不算。',
       `${DATE_RULE}today 是今天；旧事的 notedOn 是记下那天，旧事里的“明天”指那天的第二天。约好的时间已经过去的事放进 drop，或改写成已经发生过的事。`,
+      'alreadyRaised 的旧事她刚提过：用户没接话或回得含糊，就是暂时不想聊，boost 写 0，别改写成新的一条再提；用户明确说了结果就放进 drop。',
       'boost：这件事现在有多想说出口 0～60。about：关于用户写 user，关于别的角色写名字，都不是写 null。keywords：让她想起这件事的 2～4 个词。',
       'toward：她现在最想跟谁说话（user / 角色名 / null）和一句原因。change：用一句话说这次她心里变了什么。',
       // 11-19: family matters on her mind too, so "我们家某某…" can come up without being asked.
@@ -157,7 +158,9 @@ export function applyCognitionUpdate(current: CharacterCognition, text: string, 
     const existing = typeof record.id === 'string' ? kept.get(record.id) : undefined;
     if (existing) {
       kept.delete(existing.id);
-      next.push({ ...existing, charge: Math.min(100, effectiveCharge(existing, now) + boost * 0.5), chargedAt: now, keywords: words(record.keywords).length ? words(record.keywords) : existing.keywords, text: str(record.text, 60) || existing.text });
+      // Something she just raised is not pushed up again by the update (see CONCERN_REST_MS).
+      const added = isConcernResting(existing, now) ? 0 : boost * 0.5;
+      next.push({ ...existing, charge: Math.min(100, effectiveCharge(existing, now) + added), chargedAt: now, keywords: words(record.keywords).length ? words(record.keywords) : existing.keywords, text: str(record.text, 60) || existing.text });
       continue;
     }
     const added = readConcern(record, now, boost);

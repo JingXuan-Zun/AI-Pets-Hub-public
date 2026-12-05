@@ -4,7 +4,6 @@ import { listBackgroundTasks, startBackgroundTask } from '../agent/background/ba
 import { desktopPetChatStore } from '../chatStore';
 import { buildScopedChatHistory } from '../components/chat/chatScopedContextUtils';
 import { createChatMessageId } from '../components/chat/multiPetChat';
-import { resolveLifeCompanionPromptTarget } from '../life-companion/companionLineTarget';
 import { speakCompanionLine } from '../life-companion/companionLineSpeech';
 import { getDesktopPetSlot, getDesktopPetSlots } from '../multiPetRoster';
 import { appendNeuralMemoryProposals } from '../neural-memory/neuralMemoryProposalConfig';
@@ -14,10 +13,11 @@ import { isPluginEnabledForPet } from '../plugins/pluginRoleAccess';
 import { dailyBudgetOf } from './webLearningSettings';
 import type { PetConfig, PetConfigUpdateHandler } from '../types';
 import { awayRelayChannel, type PhoneChannel } from './phoneShare';
-import { webLearningOfferStore } from './webLearningOffer';
+import { webLearningOfferStore, webLearningWake } from './webLearningOffer';
+import { closeHerBrowserAfterUse } from '../agent/conversation/herBrowserAfterUse';
 import {
   buildCompanionReactionInstruction, buildPlanInstruction, buildShareInstruction, chooseLearningDirection, estimateCostFromText, OFFER_LIMITS,
-  parseLearningPlan, shouldOfferLearning, type LearningPlan,
+  learningOfferBlockedBy, learningOfferNotes, parseLearningPlan, type LearningPlan,
 } from './webLearningRules';
 import { canLearnWith, runLearningSession } from './webLearningSession';
 import { webLearningStore } from './webLearningStore';
@@ -56,14 +56,15 @@ async function askInCharacter(config: PetConfig, petId: string, instruction: str
  * What she wants to look at this time: mostly a field she has not been to lately, sometimes a
  * thread from what she learned before, sometimes her own interests (chooseLearningDirection).
  */
-export async function makeLearningPlan(config: PetConfig, petId: string, random: () => number = Math.random): Promise<LearningPlan | null> {
+export async function makeLearningPlan(config: PetConfig, petId: string, random: () => number = Math.random, interest = ''): Promise<LearningPlan | null> {
   const slot = getDesktopPetSlot(config, petId);
   if (!slot) return null;
   const past = webLearningStore.get().entries.filter((entry) => entry.petId === petId).sort((a, b) => a.startedAt - b.startedAt);
-  const direction = chooseLearningDirection(past, random);
+  // Her own wish from a wake decides; otherwise the old mix of new fields and follow-ups.
+  const direction = interest.trim() ? { kind: 'own-interest' as const } : chooseLearningDirection(past, random);
   const recentTopics = past.slice(-4).map((entry) => `${entry.site}·${entry.topic}`);
   const companions = getDesktopPetSlots(config).filter((other) => other.id !== petId && other.personality.name.trim() && isWebLearningOnFor(other.id)).map((other) => ({ name: other.personality.name.trim(), petId: other.id }));
-  const raw = await askInCharacter(config, petId, buildPlanInstruction({ companions: companions.map((item) => item.name), direction, name: slot.personality.name, recentTopics, unreachable: webLearningStore.unreachableSites() }));
+  const raw = await askInCharacter(config, petId, buildPlanInstruction({ companions: companions.map((item) => item.name), direction, interest, name: slot.personality.name, recentTopics, unreachable: webLearningStore.unreachableSites() }));
   return parseLearningPlan(raw, direction, companions);
 }
 
@@ -100,6 +101,8 @@ export function startLearningSession(options: {
     run: async (signal, report) => {
       const startedAt = Date.now();
       const outcome = await runLearningSession({ config: () => configRef.current, personality: slot.personality, plan, report, signal });
+      // 12-04: she came back from 上网学习 and her browser stayed open (only replies closed it).
+      closeHerBrowserAfterUse(configRef, { finished: true, why: 'web-learning' });
       let memoriesProposed = 0;
       if (outcome.result.memories.length && readPersonaMode(slot.personality) === 'memory') {
         const proposals: NeuralMemoryProposal[] = outcome.result.memories.map((memory, index) => ({
@@ -168,16 +171,17 @@ export function startLearningSession(options: {
 }
 
 /**
- * Online learning: now and then (not while the user is chatting, ¥3 a day left) the character
- * the user talks to asks to go and learn something; a yes (pill or chat) starts it.
+ * Online learning. 12-05, user: it asked on a timer (every 90 minutes, and again when nobody
+ * answered) — code, not her. Now she asks when she herself wants to go: it is one of her choices
+ * when she wakes (useProactiveSpeech → webLearningWake). This hook only says when she may not
+ * (learningOfferBlockedBy), turns her wish into a plan and her question, and starts the session on
+ * a yes (pill or chat).
  */
 export function useWebLearning(options: { configRef: MutableRefObject<PetConfig>; onUpdateConfig: PetConfigUpdateHandler }) {
   const { configRef, onUpdateConfig } = options;
   useEffect(() => {
     let disposed = false;
     let planning = false;
-    // Just started counts as just active: the first offer comes no sooner than the quiet time.
-    const mountedAt = Date.now();
     const answer = (yes: boolean) => {
       const offer = webLearningOfferStore.get();
       if (!offer) return;
@@ -187,35 +191,50 @@ export function useWebLearning(options: { configRef: MutableRefObject<PetConfig>
       if (!started.ok) postLineAs(offer.petId, offer.petName, started.text);
     };
     webLearningOfferStore.setAnswer(answer);
-    const check = async () => {
+    // An open question is withdrawn quietly after a while; it still counts as unanswered (she
+    // does not ask again until the user says something).
+    const check = () => {
       const offer = webLearningOfferStore.get();
       if (offer && Date.now() - offer.askedAt > (offer.viaPhone ? OFFER_LIMITS.phoneOfferOpenMs : OFFER_LIMITS.offerOpenMs)) webLearningOfferStore.set(null);
-      const config = configRef.current;
       // The limit the user set, mirrored for the other windows (diary card, settings).
-      webLearningStore.setBudget(dailyBudgetOf(config.settings));
-      if (planning || offer || !canLearnWith(config)) return;
-      const chat = desktopPetChatStore.getState();
-      const lastUser = [...chat.messages].reverse().find((message) => message.role === 'user');
+      webLearningStore.setBudget(dailyBudgetOf(configRef.current.settings));
+    };
+    const blockedFor = (petId: string) => {
+      const config = configRef.current;
+      if (!canLearnWith(config)) return '上网学习要用 OpenAI 兼容接口的聊天模型';
+      if (!isWebLearningOnFor(petId)) return '“上网学习”对她是关着的';
+      const busy = planning || Boolean(webLearningOfferStore.get()) || listBackgroundTasks().some((task) => task.kind === WEB_LEARNING_TASK_KIND);
+      return learningOfferBlockedBy({ budget: webLearningStore.budget(), busy, spentToday: webLearningStore.spentOn() });
+    };
+    const notesFor = () => {
+      const lastUser = [...desktopPetChatStore.getState().messages].reverse().find((message) => message.role === 'user');
       const state = webLearningStore.get();
-      const busy = chat.isTyping || chat.isSpeaking || chat.chatMode !== 'single' || listBackgroundTasks().some((task) => task.kind === WEB_LEARNING_TASK_KIND);
-      if (!shouldOfferLearning({ busy, lastDeclinedAt: state.lastDeclinedAt, lastOfferAt: state.lastOfferAt, lastUserMessageAt: Math.max(lastUser?.createdAt ?? 0, mountedAt), budget: webLearningStore.budget(), now: Date.now(), spentToday: webLearningStore.spentOn() })) return;
-      // The plugin switched off for the character the user talks to: she does not ask (and no wait starts).
-      if (!isWebLearningOnFor(resolveLifeCompanionPromptTarget(config).petId)) return;
+      return learningOfferNotes({ lastDeclinedAt: state.lastDeclinedAt, lastOfferAt: state.lastOfferAt, lastUserMessageAt: lastUser?.createdAt ?? 0, now: Date.now(), offersToday: webLearningStore.offersOn() });
+    };
+    const ask = async (petId: string, interest: string) => {
+      const blocked = blockedFor(petId);
+      if (blocked) return blocked;
+      const slot = getDesktopPetSlot(configRef.current, petId);
+      if (!slot) return '找不到这个角色';
       planning = true;
       webLearningStore.markOffered();
       try {
-        const target = resolveLifeCompanionPromptTarget(config);
-        const plan = await makeLearningPlan(config, target.petId);
-        if (disposed || !plan) return;
-        postLineAs(target.petId, target.petName, plan.ask);
+        const plan = await makeLearningPlan(configRef.current, petId, Math.random, interest);
+        if (disposed || !plan) return '想去哪儿没想好（计划没生成出来）';
+        const name = slot.personality.name;
+        postLineAs(petId, name, plan.ask);
         // Away from the computer: the phone relay carries her question there; a reply comes into the chat and answers it.
         const viaPhone = await awayRelayChannel();
-        webLearningOfferStore.set({ askedAt: Date.now(), petId: target.petId, petName: target.petName, plan, ...(viaPhone ? { viaPhone } : {}) });
-      } catch { /* try again at the next offer time */ } finally {
+        webLearningOfferStore.set({ askedAt: Date.now(), petId, petName: name, plan, ...(viaPhone ? { viaPhone } : {}) });
+        return null;
+      } catch (error) {
+        return `没问成：${error instanceof Error ? error.message : String(error)}`;
+      } finally {
         planning = false;
       }
     };
-    const timer = window.setInterval(() => { void check(); }, OFFER_LIMITS.checkEveryMs);
+    webLearningWake.set({ ask, blockedFor, notesFor });
+    const timer = window.setInterval(check, OFFER_LIMITS.checkEveryMs);
     // A yes / no typed (or said) in chat while she is asking.
     let lastSeenId = desktopPetChatStore.getState().messages.at(-1)?.id;
     const unsubscribe = desktopPetChatStore.subscribe(() => {
@@ -234,6 +253,7 @@ export function useWebLearning(options: { configRef: MutableRefObject<PetConfig>
       window.clearInterval(timer);
       unsubscribe();
       webLearningOfferStore.setAnswer(() => undefined);
+      webLearningWake.set(null);
     };
   }, [configRef, onUpdateConfig]);
 }

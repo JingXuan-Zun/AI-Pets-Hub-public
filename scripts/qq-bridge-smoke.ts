@@ -8,7 +8,7 @@ import {
   parseOneBotPrivateMessage,
   splitOneBotText,
 } from '../src/qq-bridge/oneBotClient';
-import { collectQqRelayOutgoing, createQqRelayState, formatQqApprovalQuestion } from '../src/qq-bridge/qqBridgeRelay';
+import { collectQqRelayOutgoing, createQqRelaySent, createQqRelayState, formatQqApprovalQuestion } from '../src/qq-bridge/qqBridgeRelay';
 import { asksForVoiceReply, normalizeQqBridgeSettings, resolveQqBridgeBlocker, usesSnowLumaHelpers, wantsVoiceReply } from '../src/qq-bridge/qqBridgeSettings';
 import { limitVoiceText } from '../src/qq-bridge/useQqBridge';
 import { readFileSync } from 'node:fs';
@@ -132,6 +132,37 @@ assert.equal(sockets.length, 1, 'a deliberate stop does not reconnect');
   assert.deepEqual(urls.slice(0, 2), ['ws://127.0.0.1:3001', 'ws://127.0.0.1:3001?access_token=after-login']);
 }
 
+// 12-03 (user: QQ only worked after clicking 测试连接): a connection that OPENED with the token from
+// before QQ logged in is replaced once SnowLuma has a new token; a healthy one is left alone.
+{
+  const urls: string[] = [];
+  let token = 'before-login';
+  const opened: Array<Record<string, any>> = [];
+  const healthy = createOneBotClient({
+    createSocket: (url) => {
+      urls.push(url);
+      const socket: Record<string, any> = { close: () => { socket.readyState = 3; setTimeout(() => socket.onclose?.({}), 0); }, onclose: null, onerror: null, onmessage: null, onopen: null, readyState: 0,
+        // Answers get_login_info like SnowLuma does.
+        send: (data: string) => { const { echo } = JSON.parse(data); setTimeout(() => socket.onmessage?.({ data: JSON.stringify({ data: { user_id: 10001 }, echo, retcode: 0, status: 'ok' }) }), 0); } };
+      setTimeout(() => { socket.readyState = 1; socket.onopen?.({}); }, 0);
+      opened.push(socket);
+      return socket as never;
+    },
+    onMessage: () => undefined,
+    resolveAccessToken: async () => token,
+    url: 'ws://127.0.0.1:3001',
+  });
+  for (let i = 0; i < 40 && opened[0]?.readyState !== 1; i += 1) await new Promise((resolve) => { setTimeout(resolve, 10); });
+  assert.equal(await healthy.checkHealth(), 'ok', 'same token, SnowLuma answers: left alone');
+  assert.equal(urls.length, 1);
+  token = 'after-login';
+  assert.equal(await healthy.checkHealth(), 'token-changed');
+  for (let i = 0; i < 100 && urls.length < 2; i += 1) await new Promise((resolve) => { setTimeout(resolve, 50); });
+  assert.equal(urls[1], 'ws://127.0.0.1:3001?access_token=after-login', 'reconnected with the new token, by itself');
+  healthy.stop();
+  assert.equal(await healthy.checkHealth(), 'not-connected');
+}
+
 // A send QQ refuses ("网络连接异常") is retried after a pause; one that keeps failing is reported.
 {
   const sent: Array<{ echo: string; message: string }> = [];
@@ -218,6 +249,15 @@ const texts = (items: Array<{ text: string }>) => items.map((item) => item.text)
 assert.deepEqual(collectQqRelayOutgoing(messages, state, true), [], 'the last reply is still being typed');
 assert.deepEqual(texts(collectQqRelayOutgoing(messages, state, false)), ['马上查'], 'finished reply, bold markers removed');
 assert.deepEqual(collectQqRelayOutgoing(messages, state, false), [], 'each reply is sent once');
+{
+  // 12-05: the phone talk ended while the computer was idle, the relay began again as "away"
+  // from before the phone talk and sent the same replies twice. The channel's record is kept.
+  const sent = createQqRelaySent();
+  const first = createQqRelayState(1000, sent);
+  assert.deepEqual(texts(collectQqRelayOutgoing(messages, first, false)), ['马上查']);
+  const again = createQqRelayState(0, sent);
+  assert.deepEqual(texts(collectQqRelayOutgoing(messages, again, false)), ['之前的话'], 'only what was never sent');
+}
 messages.push(message({
   agentLoopRun: { pendingApproval: { detail: '', id: 'p1', title: '打开浏览器查天气' } } as ChatMessage['agentLoopRun'],
   id: 'b',

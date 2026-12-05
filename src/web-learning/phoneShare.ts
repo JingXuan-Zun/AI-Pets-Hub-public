@@ -16,15 +16,40 @@ export function registerPhoneSender(channel: PhoneChannel, send: Sender) {
   return () => { if (senders.get(channel) === send) senders.delete(channel); };
 }
 
+// The app the user last wrote from comes first (12-03, user: her question about going online and
+// the confirmation questions never reached the phone). With both bridges on, everything went to
+// WeChat, whose messages from the pet Tencent may drop without an error, so QQ never got them.
+// WeChat-then-QQ only when the user never wrote from either. Kept across restarts.
+const LAST_CHANNEL_KEY = 'desktop-pet.phone-last-channel.v1';
+
+/** Called when the owner writes from the phone. */
+export function notePhoneChannelUsed(channel: PhoneChannel) {
+  try {
+    globalThis.localStorage?.setItem(LAST_CHANNEL_KEY, channel);
+  } catch { /* the default order then */ }
+}
+
+export function lastPhoneChannelUsed(): PhoneChannel | null {
+  try {
+    const value = globalThis.localStorage?.getItem(LAST_CHANNEL_KEY);
+    return value === 'qq' || value === 'weixin' ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Channels that can reach the owner now, the one they last wrote from first. */
 export function phoneChannelsAvailable() {
-  return ORDER.filter((channel) => senders.has(channel));
+  const last = lastPhoneChannelUsed();
+  const order = last ? [last, ...ORDER.filter((channel) => channel !== last)] : ORDER;
+  return order.filter((channel) => senders.has(channel));
 }
 
 /** Sends to the first channel that takes it; the channel used, or null. */
 export async function sendToPhone(text: string): Promise<PhoneChannel | null> {
   const body = text.trim();
   if (!body) return null;
-  for (const channel of ORDER) {
+  for (const channel of phoneChannelsAvailable()) {
     const send = senders.get(channel);
     if (!send) continue;
     try {

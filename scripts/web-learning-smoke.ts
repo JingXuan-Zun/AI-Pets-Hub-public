@@ -27,15 +27,20 @@ check(Math.abs(rules.costOfUsage(usage) - (1500 * 4 + 500 * 1 + 1000 * 16) / 1e6
 check(rules.readUsage({ prompt_tokens: 10, prompt_tokens_details: { cached_tokens: 4 } }).cachedTokens === 4, 'OpenAI-style cached tokens');
 check(rules.estimateCostFromText(1500, 150) > 0, 'no usage: estimated from text');
 
-// When she asks.
+// When she may NOT ask: only what cannot be (12-05, user: anytime, only her wish).
 const H = 60 * 60 * 1000;
-const base = { busy: false, lastDeclinedAt: 0, lastOfferAt: 0, lastUserMessageAt: 0, now: 10 * H, spentToday: 0 };
-check(rules.shouldOfferLearning(base), 'quiet, budget left: she may ask');
-check(!rules.shouldOfferLearning({ ...base, lastUserMessageAt: 10 * H - 5 * 60 * 1000 }), 'not while the user is chatting');
-check(!rules.shouldOfferLearning({ ...base, lastOfferAt: 10 * H - H }), 'not again within 90 minutes');
-check(!rules.shouldOfferLearning({ ...base, lastDeclinedAt: 10 * H - 2 * H }), 'not within 3 hours of 不用了');
-check(!rules.shouldOfferLearning({ ...base, spentToday: 2.8 }), 'not when the ¥3 is nearly used up');
-check(!rules.shouldOfferLearning({ ...base, busy: true }), 'not while busy or another session runs');
+const base = { busy: false, lastDeclinedAt: 0, lastOfferAt: 0, lastUserMessageAt: 0, now: 10 * H, offersToday: 0, spentToday: 0 };
+const may = (state: typeof base & { budget?: number }) => rules.learningOfferBlockedBy(state) === null;
+check(may(base), 'budget left, nothing pending: she may ask');
+check(may({ ...base, lastOfferAt: 10 * H - 0.2 * H, offersToday: 9, lastDeclinedAt: 10 * H - 0.5 * H }), 'no limit on how often or how soon after a no');
+check(!may({ ...base, spentToday: 2.8 }), 'not when the ¥3 is nearly used up');
+check(!may({ ...base, busy: true }), 'not while a session runs or her question is still open');
+{
+  const notes = rules.learningOfferNotes({ lastDeclinedAt: 10 * H - 2 * H, lastOfferAt: 10 * H - H, lastUserMessageAt: 10 * H - 3 * H, now: 10 * H, offersToday: 2 });
+  check(notes.length === 3 && notes[0].includes('还没回') && notes[1].includes('2 小时前') && notes[2].includes('2 次'), 'she is told the facts (unanswered, said no, how many) and decides');
+  check(rules.learningOfferNotes({ ...base }).length === 0, 'nothing to say: no notes');
+}
+check(rules.buildPlanInstruction({ interest: '想看看极光是怎么形成的', name: '小桃', recentTopics: [] }).includes('极光'), 'her own wish decides what the plan is about');
 
 // Her plan and the answer to her question.
 const plan = rules.parseLearningPlan('好的 {"site":"B站","topic":"看看最近的独立游戏","query":"独立游戏 推荐","ask":"我想去B站刷一会儿视频区，看看最近的独立游戏，可以吗？"}');
@@ -160,7 +165,7 @@ webLearningStore.addSpend(2.5);
 check(webLearningStore.budget() === 3 && Math.abs(webLearningStore.leftToday() - 0.5) < 1e-9, 'without a setting: ¥3');
 webLearningStore.setBudget(10);
 check(webLearningStore.budget() === 10 && Math.abs(webLearningStore.leftToday() - 7.5) < 1e-9, 'the user\'s ¥10 is what is left from');
-check(rules.shouldOfferLearning({ ...base, budget: 10, spentToday: 2.8 }) && !rules.shouldOfferLearning({ ...base, budget: 3, spentToday: 2.8 }), 'offers follow the user\'s limit');
+check(may({ ...base, budget: 10, spentToday: 2.8 }) && !may({ ...base, budget: 3, spentToday: 2.8 }), 'offers follow the user\'s limit');
 webLearningStore.setBudget(1000);
 check(webLearningStore.budget() === 50, 'the store also keeps the limit in range');
 webLearningStore.reset();

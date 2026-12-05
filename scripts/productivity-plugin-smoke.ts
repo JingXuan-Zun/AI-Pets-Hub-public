@@ -41,7 +41,14 @@ check(added.ok, true, 'reminder added');
 await run('reminders.add', { at: '23:59', repeat: 'daily', text: '吃药' });
 check(config.settings.productivity.reminders.map((item) => [item.text, item.repeat]), [['喝水', 'none'], ['吃药', 'daily']], 'two reminders stored');
 check((await run('reminders.add', { at: '明天下午', text: 'x' })).ok, false, 'unreadable time refused');
-assert.match((await run('reminders.list')).text, /现在是 .*\n1\. .*喝水/u);
+// Both listed, soonest first; which one comes first depends on the clock (after 23:29 "in 30
+// minutes" falls after 23:59), so the order is not checked here.
+{
+  const listed = (await run('reminders.list')).text;
+  assert.match(listed, /现在是 .*\n1\. /u);
+  assert.match(listed, /喝水/u);
+  assert.match(listed, /吃药/u);
+}
 cases++;
 check((await run('reminders.remove', { match: '喝水' })).ok, true, 'cancel by keyword');
 check(config.settings.productivity.reminders.map((item) => item.text), ['吃药'], 'only that one removed');

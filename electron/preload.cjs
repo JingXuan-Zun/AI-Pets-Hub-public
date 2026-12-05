@@ -33,6 +33,7 @@ contextBridge.exposeInMainWorld('desktopPetShell', {
     setAutoDownload: (enabled) => ipcRenderer.invoke('desktop-pet:app-update-set-auto', { enabled }),
   },
   exportDiagnostics: () => ipcRenderer.invoke('desktop-pet:export-diagnostics'),
+  powerControl: (request) => ipcRenderer.invoke('desktop-pet:power-control', request ?? {}),
   incidents: {
     list: () => ipcRenderer.invoke('desktop-pet:incidents-list'),
     get: (fingerprint) => ipcRenderer.invoke('desktop-pet:incidents-get', String(fingerprint ?? '')),

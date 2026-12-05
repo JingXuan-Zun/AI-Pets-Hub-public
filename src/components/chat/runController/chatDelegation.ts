@@ -20,7 +20,23 @@ function namesOf(slot: DelegationSlot) {
   return [slot.personality.name, ...wakeWords].map((name) => name.trim()).filter((name) => name.length >= 2);
 }
 
-/** The character the user hands this message to, if it is not the one being chatted with. */
+/**
+ * Another character the message names (audit 12-01 item 13, 2026-12-03): only a CANDIDATE for a
+ * hand-off. "我让小玲生气了""请小玲吃饭好不好" name her without handing anything over, and "这事小玲
+ * 比较拿手，给她做吧" hands over without the words below — so whether it is a hand-off is decided
+ * by a short model judgement (chatDelegationJudge.ts); the strict words are only its fallback.
+ */
+export function findMentionedSlotId(text: string, slots: DelegationSlot[], chattingPetId: string) {
+  const message = text.trim();
+  if (!message) return null;
+  for (const slot of slots) {
+    if (slot.id === chattingPetId) continue;
+    if (namesOf(slot).some((name) => message.includes(name))) return slot.id;
+  }
+  return null;
+}
+
+/** Strict words for a hand-off: the fallback when the model cannot judge. */
 export function resolveDelegatedSlotId(text: string, slots: DelegationSlot[], chattingPetId: string) {
   const message = text.trim();
   if (!message) return null;

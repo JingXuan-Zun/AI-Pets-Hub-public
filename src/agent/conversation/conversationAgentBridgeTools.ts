@@ -78,19 +78,27 @@ const BRIDGE_SPECS: BridgeSpec[] = [
   {
     call: (args) => {
       const action = str(args, 'action');
-      if (!['open_url', 'read_page', 'list_tabs', 'focus_tab', 'status'].includes(action)) return `不支持的 action “${action}”。`;
+      if (!['open_url', 'read_page', 'list_tabs', 'focus_tab', 'status', 'close_browser', 'keep_open'].includes(action)) return `不支持的 action “${action}”。`;
+      if (action === 'keep_open') {
+        const minutes = Number(args.minutes);
+        return { input: { action, minutes: Number.isFinite(minutes) && minutes > 0 ? minutes : 30, ...(str(args, 'reason') ? { reason: str(args, 'reason') } : {}) }, name: 'control_browser' };
+      }
       if (action === 'open_url' && !/^https?:\/\//iu.test(str(args, 'url'))) return 'open_url 需要以 http:// 或 https:// 开头的网址。';
       // She opens a page because the user asked: her browser comes back even after the user closed it
       // (the "closed by hand, stay closed" rule is for things she does on her own).
       const reopen = action === 'open_url' ? { forceOpen: true } : {};
       return { input: { action, ...(str(args, 'url') ? { url: str(args, 'url') } : {}), ...(str(args, 'tab_id') ? { tabId: str(args, 'tab_id') } : {}), ...reopen }, name: 'control_browser' };
     },
-    description: '应用自带的浏览器：open_url 打开网页，read_page 读取当前页面的文字（总结网页、视频页、文章时用），list_tabs / focus_tab 管理标签页。要读网页内容用它；只是给用户打开网页看用 open_url 工具。',
-    describe: (args) => (str(args, 'action') === 'open_url' ? `在应用浏览器里打开：${clip(str(args, 'url'), 100)}` : `浏览器：${str(args, 'action')}`),
+    description: '应用自带的浏览器（你自己的浏览器）：open_url 打开网页，read_page 读取当前页面的文字（总结网页、视频页、文章时用），list_tabs / focus_tab 管理标签页，close_browser 关掉整个浏览器（用户让你关、或者你用完了；不用问用户）；keep_open 让浏览器先别自动关（用户要自己用：登录账号、扫码、看页面、等一会儿再用；minutes 默认 30，reason 写一句为什么），用户用完或让你关就 close_browser。要读网页内容用它；只是给用户打开网页看用 open_url 工具。',
+    describe: (args) => (str(args, 'action') === 'open_url' ? `在应用浏览器里打开：${clip(str(args, 'url'), 100)}` : str(args, 'action') === 'close_browser' ? '关掉她的浏览器' : str(args, 'action') === 'keep_open' ? '浏览器先留着' : `浏览器：${str(args, 'action')}`),
     changesState: (args) => str(args, 'action') === 'open_url',
     name: 'browser',
+    // Closing her own browser needs no card: it is her window, and opening it again is one call.
+    readOnly: (args) => str(args, 'action') === 'close_browser' || str(args, 'action') === 'keep_open',
     properties: {
-      action: { enum: ['open_url', 'read_page', 'list_tabs', 'focus_tab', 'status'], type: 'string' },
+      action: { enum: ['open_url', 'read_page', 'list_tabs', 'focus_tab', 'status', 'close_browser', 'keep_open'], type: 'string' },
+      minutes: { description: 'keep_open：留多少分钟（默认 30，最多 240）', type: 'number' },
+      reason: { description: 'keep_open：为什么留着（例如“等用户扫码登录”）', type: 'string' },
       tab_id: { description: 'focus_tab 时的标签页 id（来自 list_tabs）', type: 'string' },
       url: { description: 'open_url 的网址', type: 'string' },
     },

@@ -47,6 +47,8 @@ async function run(actionMode, forceMode, stage, original) {
     new Function('require', 'module', source)(id => {
       // Picture downloads (12-01) are not among the actions this smoke drives.
       if (id === './browserSearchImages.cjs') return { fetchImage: async () => { throw Error('fetch_image not expected here'); } };
+      // Closing her browser (12-03) is covered by her-browser-close-smoke.ts.
+      if (id === './browserSearchClose.cjs') return { closeHerBrowser: async () => { throw Error('close_browser not expected here'); } };
       assert.equal(id, './browserSearchRules.cjs'); return rules;
     }, module);
     control = module.exports.createBrowserControlDispatcher(dependencies);
@@ -71,7 +73,7 @@ async function main() {
       fingerprint.update(JSON.stringify(actual) + '\n'); cases++;
     }
   const hash = fingerprint.digest('hex');
-  assert.equal(hash, /* 12-01: image_results + fetch_image added to the actions */ '3494686310d448c28b4d210c2ce93f2f0c742e080809d1ac41e7c8dd6b079552', 'Reviewed control dispatcher and instance dependency order remain unchanged');
+  assert.equal(hash, /* 12-03: close_browser added to the supported actions */ '33767a6a351e2246ac1430261d56a736ff227f2d04dac2fc9d2b86f662b15ddf', 'Reviewed control dispatcher and instance dependency order remain unchanged');
   const api = require('../electron/browserSearchService.cjs');
   let oldApi;
   if (baselineText) {

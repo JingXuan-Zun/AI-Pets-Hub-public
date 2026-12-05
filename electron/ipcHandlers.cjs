@@ -1089,6 +1089,12 @@ function registerDesktopPetIpcHandlers({
     }),
   });
 
+  // Shutdown / restart / sleep (powerControlService.cjs): always with Windows' own countdown.
+  const powerControl = require('./powerControlService.cjs').createPowerControlService({
+    log: (message, details) => runtimeLogger?.log('backend', 'power', message, details),
+  });
+  registerLoggedHandle(ipcMain, runtimeLogger, 'desktop-pet:power-control', async (_event, payload) => powerControl.control(payload ?? {}));
+
   registerLoggedHandle(ipcMain, runtimeLogger, 'desktop-pet:control-browser', async (_event, payload) => {
     const settings = payload?.settings && typeof payload.settings === 'object' ? payload.settings : {};
     return browserSearchService.control(payload ?? {}, settings);

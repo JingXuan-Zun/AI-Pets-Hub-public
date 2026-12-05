@@ -339,6 +339,8 @@ export interface PetConfig {
   groupTopicRepository: GroupTopicRepositoryData;
   /** Memories characters proposed from chat, waiting for the user's approval. */
   neuralMemoryProposals?: NeuralMemoryProposal[];
+  /** Things the user asked for that she had no tool or setting for (src/capability-gaps). */
+  capabilityGaps?: import('./capability-gaps/capabilityGaps').CapabilityGap[];
   /** Proposals the user said no to (kept 90 days), so the same memory is not proposed again. */
   declinedMemoryProposals?: Array<{ at: number; content: string; roleId: string }>;
   modelType: ModelType;
@@ -425,6 +427,8 @@ export interface PetConfig {
     webSearchProvider: WebSearchProvider;
     browserSearchBrowserPath: string;
     browserSearchDebugPort: number;
+    /** Her browser is closed when a task that used it is done (default on; a playing video keeps it open). */
+    browserCloseAfterUse?: boolean;
     browserSearchEngine: BrowserSearchEngine;
     browserSearchUrlTemplate: string;
     tavilyApiKey: string;
@@ -510,6 +514,8 @@ export interface PetConfig {
     chatBubbleEnabled: boolean;
     chatStreamingEnabled: boolean;
     groupChatTurnDelayMs: number;
+    /** Memories she proposes are remembered at once (default on; false = each one waits for 记住). */
+    memoryAutoRemember?: boolean;
     expressionReply: ExpressionReplySettings;
   };
 }

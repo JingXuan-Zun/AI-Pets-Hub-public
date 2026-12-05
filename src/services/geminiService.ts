@@ -675,12 +675,18 @@ async function* requestPetResponseStreamInternal(
   });
 
   const systemInstruction = buildCharacterReplySystemInstruction(personality, settings, history, userInput);
-  const customWebSearchInstruction = await buildExternalWebSearchInstruction(
-    userInput,
-    personality,
-    settings,
-    browserSearchMode,
-  );
+  // Audit 12-01 item 6: with her tools she has web_search and decides herself whether to search;
+  // the keyword pre-search only guessed (and ran again on every tool round). A forced search and
+  // replies without tools (family chats) keep it.
+  const hasWebSearchTool = Boolean(toolTurn?.tools.some((tool) => (tool as { function?: { name?: string } }).function?.name === 'web_search'));
+  const customWebSearchInstruction = hasWebSearchTool && browserSearchMode !== 'force'
+    ? ''
+    : await buildExternalWebSearchInstruction(
+      userInput,
+      personality,
+      settings,
+      browserSearchMode,
+    );
   const enrichedSystemInstruction = [
     systemInstruction,
     customWebSearchInstruction,

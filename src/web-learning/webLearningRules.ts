@@ -56,8 +56,6 @@ export function budgetLeft(spentToday: number, budget = DEFAULT_DAILY_BUDGET_YUA
 export const MIN_BUDGET_TO_OFFER = 0.3;
 
 export const OFFER_LIMITS = {
-  /** No offer while the user is chatting: the last user message at least this long ago. */
-  quietAfterUserMs: 10 * 60 * 1000,
   /** Between two offers (any character). */
   betweenOffersMs: 90 * 60 * 1000,
   /** After “不用了”. */
@@ -70,21 +68,30 @@ export const OFFER_LIMITS = {
   checkEveryMs: 60 * 1000,
 } as const;
 
-/** Offer a session now? */
-export function shouldOfferLearning(state: {
-  busy: boolean;
-  lastDeclinedAt: number;
-  lastOfferAt: number;
-  lastUserMessageAt: number;
-  now: number;
-  spentToday: number;
-  /** Today's limit (the user's setting); default ¥3. */
-  budget?: number;
-}, limits = OFFER_LIMITS) {
-  if (state.busy || budgetLeft(state.spentToday, state.budget) < MIN_BUDGET_TO_OFFER) return false;
-  return state.now - state.lastUserMessageAt >= limits.quietAfterUserMs
-    && state.now - state.lastOfferAt >= limits.betweenOffersMs
-    && state.now - state.lastDeclinedAt >= limits.afterDeclineMs;
+/**
+ * 12-05, user: "it feels like code, not her" — she asked every 90 minutes on a timer. Now she
+ * decides when she wants to go (one of her choices when she wakes, selfWakeRules.ts). Same day,
+ * user: "上网不约束她，随时都可以，只看她的意愿" — no limits on when or how often. Only what
+ * cannot be: a session already running or her question still open, the day's money spent.
+ * Null when she may.
+ */
+export function learningOfferBlockedBy(state: { busy: boolean; spentToday: number; budget?: number }): string | null {
+  if (state.busy) return '正在上网学习，或者还在等你回答';
+  if (budgetLeft(state.spentToday, state.budget) < MIN_BUDGET_TO_OFFER) return '今天的学习额度快用完了';
+  return null;
+}
+
+/**
+ * What she knows about her last asks, told to her as facts (not rules): she decides whether to
+ * ask again. Empty when there is nothing worth saying.
+ */
+export function learningOfferNotes(state: { lastDeclinedAt: number; lastOfferAt: number; lastUserMessageAt: number; now: number; offersToday: number }) {
+  const notes: string[] = [];
+  if (state.lastOfferAt > 0 && state.lastOfferAt > state.lastUserMessageAt) notes.push('上次你问他想不想让你去网上看看，他还没回');
+  const hoursSinceNo = (state.now - state.lastDeclinedAt) / (60 * 60 * 1000);
+  if (state.lastDeclinedAt > 0 && hoursSinceNo < 12) notes.push(`${hoursSinceNo < 1 ? '不到一小时前' : `${Math.floor(hoursSinceNo)} 小时前`}他说过这次先不用去`);
+  if (state.offersToday > 0) notes.push(`今天你已经问过他 ${state.offersToday} 次`);
+  return notes;
 }
 
 export interface LearningPlan {
@@ -183,9 +190,12 @@ function firstJsonObject(raw: string): Record<string, unknown> | null {
   try { const value = JSON.parse(raw.slice(start, end + 1)); return value && typeof value === 'object' ? value as Record<string, unknown> : null; } catch { return null; }
 }
 
-export function buildPlanInstruction(input: { companions?: string[]; direction?: LearningDirection; name: string; recentTopics: string[]; unreachable?: string[] }) {
+export function buildPlanInstruction(input: { companions?: string[]; direction?: LearningDirection; interest?: string; name: string; recentTopics: string[]; unreachable?: string[] }) {
   const direction = input.direction ?? { kind: 'own-interest' as const };
-  const where = direction.kind === 'new-field'
+  // Her own wish from a wake (12-05): she already knows what she wants to see.
+  const where = input.interest?.trim()
+    ? `你刚才自己想到想去看看：${input.interest.trim()}。就按这个定去哪、看什么、搜什么。`
+    : direction.kind === 'new-field'
     ? `这次去看一个你平时不太碰的领域：${direction.field}。在这个领域里挑一个具体的、你会好奇的东西（不用和你的爱好有关，就像人偶然刷到新东西那样）；你的人设决定你怎么看它、注意到什么，不决定看什么。`
     : direction.kind === 'follow-up'
       ? `你之前学到过：${direction.previous}\n这次顺着它往外走一步：从里面挑一个你当时没弄明白、或者想再深一点的线头，或者它让你联想到的另一件事（别重复看同一件事）。`

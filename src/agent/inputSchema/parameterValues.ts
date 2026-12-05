@@ -19,6 +19,8 @@ export const AGENT_TOOL_BROWSER_CONTROL_ACTION_VALUES = [
   'focus_tab',
   'list_tabs',
   'status',
+  'close_browser',
+  'keep_open',
 ] as const;
 
 export const AGENT_TOOL_MEMORY_ACTION_VALUES = [

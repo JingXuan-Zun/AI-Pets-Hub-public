@@ -1,26 +1,16 @@
-import { phoneRelayReason, readAway, registerPhoneSender } from '../web-learning/phoneShare';
-import { listBackgroundTasks } from '../agent/background/backgroundTasks';
+import { registerPhoneSender } from '../web-learning/phoneShare';
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { desktopPetChatStore } from '../chatStore';
 import type { DesktopPetChatSendOptions } from '../chatState';
 import { createChatImageAttachmentsFromFiles, MAX_CHAT_IMAGE_ATTACHMENTS } from '../components/chat/chatImageAttachmentUtils';
-import { latestPendingAgentLoopApprovalId } from '../components/chat/runController/agentLoopApprovalRegistry';
-import { findPendingApproval, replyWhileApprovalWaits } from '../components/chat/approvalExplain';
-import { composeApprovalAck, composeApprovalQuestion } from '../components/chat/approvalLines';
-import { judgeApprovalAnswerWithModel, resolvePendingApprovalBySpeech } from '../components/chat/voiceApproval';
 import { pushFrontendRuntimeError, pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
-import { collectQqRelayOutgoing, createQqRelayState, formatQqReplyText, type QqRelayState } from '../qq-bridge/qqBridgeRelay';
+import { formatQqReplyText } from '../qq-bridge/qqBridgeRelay';
 import { wantsVoiceReply } from '../qq-bridge/qqBridgeSettings';
-import { limitVoiceText } from '../qq-bridge/useQqBridge';
-import { expressionLibraryBridge } from '../expression/expressionLibraryBridge';
 import { getDesktopPetSlot } from '../multiPetRoster';
-import { resolvePetVoiceSettings } from '../voice/petVoiceSettings';
-import { prepareSpeechText } from '../voice/speechText';
-import { synthesizeBridgeVoice } from '../qq-bridge/bridgeVoiceAudio';
 import type { PetConfig } from '../types';
 import { replyToFamilyMember } from './weixinFamilyChat';
 import { normalizeWeixinBridgeSettings, type WeixinInboundMessage } from './weixinBridgeSettings';
-import { sendInPhoneConversation } from '../phoneChatTarget';
+import { blobToBase64, createPhoneOwnerChannel, createPhoneVoiceQueue } from '../phone-channel/phoneOwnerChannel';
 
 /**
  * Pictures from the phone that the PC could not download (12-02): a note goes with the text, so
@@ -33,19 +23,13 @@ export function withMissedImagesNote(message: WeixinInboundMessage): WeixinInbou
 }
 
 // Phone WeChat ⇄ the character. Each family member scans their own login. The owner's messages
-// go into the chat like typing in the chat window (tools, approvals, everything); her replies and
-// approval questions go back. Everyone else talks with her in their own private conversation
-// (weixinFamilyChat.ts), apart from the chat window. Voice arrives already turned into text by
-// WeChat. Replies go as text, image stickers as pictures, and (by default always) in her own
-// voice as a short video.
+// go into the phone's own conversation (shared with QQ: phoneOwnerChannel.ts); everyone else talks
+// with her in their own private conversation (weixinFamilyChat.ts), apart from the chat window.
+// Voice arrives already turned into text by WeChat. Replies go as text, image stickers as
+// pictures, and (by default always) in her own voice as a short video.
 
 type SendMessage = (textOverride?: string, options?: DesktopPetChatSendOptions) => Promise<void>;
 
-// After this long without a message from the owner's phone, replies stop going to WeChat.
-const RELAY_POLL_MS = 1000;
-const AWAY_CHECK_MS = 15_000;
-/** A background job or a waiting confirmation: something started from the phone may still be going. */
-const workOngoing = () => listBackgroundTasks().length > 0 || Boolean(latestPendingAgentLoopApprovalId());
 // Voice goes as a video, which may be longer than a QQ voice message: about two minutes.
 const MAX_VOICE_CHARS = 600;
 
@@ -56,15 +40,6 @@ async function dataUrlsToAttachments(dataUrls: string[]) {
     files.push(new File([blob], `weixin-${files.length + 1}.${blob.type.split('/')[1] ?? 'jpg'}`, { type: blob.type }));
   }
   return createChatImageAttachmentsFromFiles(files);
-}
-
-function blobToBase64(blob: Blob) {
-  return new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/u, ''));
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
 }
 
 export function useWeixinBridge({ config, configRef, sendMessage }: {
@@ -83,11 +58,7 @@ export function useWeixinBridge({ config, configRef, sendMessage }: {
       void weixin.stop();
       return undefined;
     }
-    let relay: QqRelayState | null = null;
     let ownerAccountId = '';
-    let lastOwnerMessageAt = 0;
-    let ownerVoiceReplies = false;
-    let voiceQueue: Promise<void> = Promise.resolve();
     // One family message at a time per person, so replies keep their order.
     const familyQueues = new Map<string, Promise<void>>();
     const reply = (accountId: string, text: string) => {
@@ -96,59 +67,43 @@ export function useWeixinBridge({ config, configRef, sendMessage }: {
       });
     };
     const voiceMode = () => normalizeWeixinBridgeSettings(configRef.current.settings.weixinBridge).voiceReplyMode;
-
-    // Her own voice (the character's voice pack), sent as a short video with her chat avatar:
-    // bots can't send WeChat voice bubbles.
-    const sendVoice = async (accountId: string, petId: string, speechText: string) => {
-      const voiceSettings = resolvePetVoiceSettings(configRef.current, petId);
-      if (voiceSettings.ttsProvider !== 'gpt-sovits') {
-        pushFrontendRuntimeLog('weixin-bridge', 'voice reply skipped: only character voices (GPT-SoVITS) can be sent');
-        return;
-      }
-      const text = limitVoiceText(prepareSpeechText(speechText, voiceSettings), MAX_VOICE_CHARS);
-      if (!text) return;
-      try {
-        const wav = await synthesizeBridgeVoice(text, voiceSettings);
-        const avatarUrl = getDesktopPetSlot(configRef.current, petId)?.personality.chatAvatarUrl;
-        const avatar = avatarUrl ? await fetch(avatarUrl).then((response) => response.blob()).then(blobToBase64).catch(() => '') : '';
-        const result = await weixin.sendVoice(accountId, await blobToBase64(wav), avatar || undefined);
-        if (!result.ok) pushFrontendRuntimeLog('weixin-bridge', 'voice reply not delivered', { reason: result.error });
-      } catch (error) {
-        pushFrontendRuntimeError('weixin-bridge', 'voice reply failed', error);
-      }
+    // Her own voice as a short video with her chat avatar: bots can't send WeChat voice bubbles.
+    const sendVoiceTo = async (accountId: string, wavBase64: string, petId: string) => {
+      const avatarUrl = getDesktopPetSlot(configRef.current, petId)?.personality.chatAvatarUrl;
+      const avatar = avatarUrl ? await fetch(avatarUrl).then((response) => response.blob()).then(blobToBase64).catch(() => '') : '';
+      const result = await weixin.sendVoice(accountId, wavBase64, avatar || undefined);
+      if (!result.ok) pushFrontendRuntimeLog('weixin-bridge', 'voice reply not delivered', { reason: result.error });
+      return Boolean(result.ok);
     };
-    // Image stickers go as pictures, after the text they belong to.
-    const sendSticker = async (accountId: string, assetId: string) => {
-      const preview = await expressionLibraryBridge.getPreview(assetId).catch(() => null);
-      const base64 = preview?.ok && preview.dataUrl ? preview.dataUrl.replace(/^data:[^,]*,/u, '') : '';
-      const result = base64 ? await weixin.sendImage(accountId, base64) : { error: 'image unavailable', ok: false };
-      if (!result.ok) pushFrontendRuntimeLog('weixin-bridge', 'sticker not sent', { assetId, reason: result.error });
+    const sendImageTo = async (accountId: string, base64: string) => {
+      const result = await weixin.sendImage(accountId, base64);
+      if (!result.ok) pushFrontendRuntimeLog('weixin-bridge', 'picture not sent', { reason: result.error });
+      return Boolean(result.ok);
     };
 
-    const handleOwnerMessage = async (incoming: WeixinInboundMessage) => {
-      const message = withMissedImagesNote(incoming);
-      ownerAccountId = message.accountId;
-      lastOwnerMessageAt = Date.now();
-      if (latestPendingAgentLoopApprovalId() && message.text) {
-        // Typed on the phone, so never her own voice: answered even while she is still asking out loud.
-        const asked = findPendingApproval()?.title ?? '';
-        const decision = await resolvePendingApprovalBySpeech(message.text, judgeApprovalAnswerWithModel(configRef.current.settings), () => false);
-        if (!decision) {
-          // Not a yes/no: she answers it (explains the card, or anything else) and the card keeps waiting.
-          const attachments = message.images.length ? await dataUrlsToAttachments(message.images) : [];
-          const answered = await replyWhileApprovalWaits(configRef.current, message.text, attachments);
-          reply(message.accountId, answered ?? '还在等你确认上一步：回复“好”“今天都好”或“不要”就可以。');
-          return;
-        }
-        // In her own words (approvalLines.ts), the fixed sentence only as a fallback.
-        reply(message.accountId, formatQqReplyText(await composeApprovalAck(configRef.current, desktopPetChatStore.getState().activePetId, decision, asked)));
-        return;
+    // The owner's conversation (the latest owner login answers).
+    const phone = createPhoneOwnerChannel({
+      configRef,
+      io: {
+        channel: 'weixin',
+        logTag: 'weixin-bridge',
+        maxVoiceChars: MAX_VOICE_CHARS,
+        sendImage: (base64) => sendImageTo(ownerAccountId, base64),
+        sendText: (text) => reply(ownerAccountId, text),
+        sendVoice: (wavBase64, petId) => sendVoiceTo(ownerAccountId, wavBase64, petId),
+        voiceMode,
+      },
+      sendMessage: () => sendMessageRef.current,
+    });
+    // Family members: their own conversation and login; her voice in order, per person.
+    const familyVoice = new Map<string, ReturnType<typeof createPhoneVoiceQueue>>();
+    const voiceFor = (accountId: string) => {
+      let queue = familyVoice.get(accountId);
+      if (!queue) {
+        queue = createPhoneVoiceQueue(configRef, { logTag: 'weixin-bridge', maxVoiceChars: MAX_VOICE_CHARS, sendVoice: (wavBase64, petId) => sendVoiceTo(accountId, wavBase64, petId) });
+        familyVoice.set(accountId, queue);
       }
-      relay = relay ?? createQqRelayState(Date.now());
-      ownerVoiceReplies = wantsVoiceReply(voiceMode(), message.voice, message.text);
-      const attachments = message.images.length ? await dataUrlsToAttachments(message.images) : [];
-      // In the phone's own conversation (private unless asked on the phone), not the PC window's mode.
-      await sendInPhoneConversation(configRef.current, () => sendMessageRef.current(message.text, attachments.length ? { attachments } : undefined));
+      return queue;
     };
 
     const handleFamilyMessage = async (incoming: WeixinInboundMessage) => {
@@ -164,76 +119,32 @@ export function useWeixinBridge({ config, configRef, sendMessage }: {
       const visible = formatQqReplyText(text);
       if (!visible) return;
       reply(message.accountId, visible);
-      if (wantsVoiceReply(voiceMode(), message.voice, message.text)) await sendVoice(message.accountId, slot.id, visible);
+      if (wantsVoiceReply(voiceMode(), message.voice, message.text)) voiceFor(message.accountId)(slot.id, visible);
     };
 
-    const handleMessage = (message: WeixinInboundMessage) => {
-      if (message.owner) {
-        void handleOwnerMessage(message).catch((error) => {
+    const handleMessage = (incoming: WeixinInboundMessage) => {
+      if (incoming.owner) {
+        const message = withMissedImagesNote(incoming);
+        ownerAccountId = message.accountId;
+        void phone.handleOwnerMessage({
+          attachments: () => (message.images.length ? dataUrlsToAttachments(message.images) : Promise.resolve([])),
+          text: message.text,
+          voice: message.voice,
+        }).catch((error) => {
           pushFrontendRuntimeError('weixin-bridge', 'handling a phone message failed', error);
           reply(message.accountId, '刚才没处理好这条消息，再发一次试试？');
         });
         return;
       }
-      const previous = familyQueues.get(message.accountId) ?? Promise.resolve();
-      familyQueues.set(message.accountId, previous.then(() => handleFamilyMessage(message)).catch((error) => {
+      const previous = familyQueues.get(incoming.accountId) ?? Promise.resolve();
+      familyQueues.set(incoming.accountId, previous.then(() => handleFamilyMessage(incoming)).catch((error) => {
         pushFrontendRuntimeError('weixin-bridge', 'family message failed', error);
-        reply(message.accountId, '刚才没处理好这条消息，再发一次试试？');
+        reply(incoming.accountId, '刚才没处理好这条消息，再发一次试试？');
       }));
     };
 
-    // The owner's conversation: replies posted in the chat window go back to the owner's WeChat.
-    const flush = () => {
-      // After a phone message, while something started there is still going, or while the user is
-      // away from the computer (phoneShare.ts phoneRelayReason): her chat goes to the phone.
-      const reason = phoneRelayReason({ away: awayState.away, channel: 'weixin', lastPhoneMessageAt: lastOwnerMessageAt, now: Date.now(), workOngoing: workOngoing() });
-      if (!reason) {
-        relay = null;
-        return;
-      }
-      relay = relay ?? createQqRelayState(reason === 'away' ? awayState.since : Date.now());
-      const { isTyping, messages } = desktopPetChatStore.getState();
-      const accountId = ownerAccountId;
-      collectQqRelayOutgoing(messages, relay, isTyping).forEach((item) => {
-        if (item.approval) {
-          // The confirmation question in her own words (approvalLines.ts), read out in her voice too
-          // (unless voice is off) so someone who does not read knows what to answer.
-          const approval = item.approval;
-          const petId = desktopPetChatStore.getState().activePetId;
-          void composeApprovalQuestion(configRef.current, petId, approval).then((line) => {
-            const visible = formatQqReplyText(line);
-            reply(accountId, visible);
-            if (voiceMode() !== 'off') voiceQueue = voiceQueue.then(() => sendVoice(accountId, petId, visible));
-          });
-          return;
-        }
-        if (item.text) reply(accountId, item.text);
-        item.imageDataUrls.forEach((dataUrl) => {
-          void weixin.sendImage(accountId, dataUrl.replace(/^data:[^,]*,/u, '')).then((result) => {
-            if (!result.ok) pushFrontendRuntimeLog('weixin-bridge', 'picture not sent', { reason: result.error });
-          });
-        });
-        item.stickerAssetIds.forEach((assetId) => { void sendSticker(accountId, assetId); });
-        // Voice follows the text it says, in order (synthesis takes a few seconds per reply).
-        // Checked again here: when she turns voice off in this very reply, that reply is already text only.
-        if (ownerVoiceReplies && voiceMode() !== 'off' && item.petId && item.speechText) voiceQueue = voiceQueue.then(() => sendVoice(accountId, item.petId!, item.speechText));
-        // A question waiting for a yes/no is read out too (unless voice is off), in the voice of
-        // the character doing the task, so someone who does not read knows what to answer.
-        if (!item.petId && item.speechText && voiceMode() !== 'off') {
-          const petId = desktopPetChatStore.getState().activePetId;
-          voiceQueue = voiceQueue.then(() => sendVoice(accountId, petId, item.speechText));
-        }
-      });
-    };
-
     const unsubscribeMessages = weixin.onMessage((message) => { if (message) handleMessage(message); });
-    const timer = setInterval(flush, RELAY_POLL_MS);
-    // Away from the computer? Looked up now and then (the relay decides with it).
-    let awayState = { away: false, since: 0 };
-    const checkAway = () => { void readAway().then((state) => { awayState = state; }); };
-    checkAway();
-    const awayTimer = setInterval(checkAway, AWAY_CHECK_MS);
-    const unsubscribeChat = desktopPetChatStore.subscribe(flush);
+    const stopRelay = phone.start();
     void weixin.start().then((result) => pushFrontendRuntimeLog('weixin-bridge', result.ok ? 'bridge started' : 'bridge waiting for a QR login', result.error ? { reason: result.error } : undefined));
 
     // Others (online learning) can reach the owner while the bridge is on: the login marked as the owner's.
@@ -247,9 +158,7 @@ export function useWeixinBridge({ config, configRef, sendMessage }: {
 
     return () => {
       unregisterPhone();
-      clearInterval(timer);
-      clearInterval(awayTimer);
-      unsubscribeChat();
+      stopRelay();
       unsubscribeMessages();
     };
     // Restart only when the switch changes.

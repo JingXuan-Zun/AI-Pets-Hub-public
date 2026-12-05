@@ -4,6 +4,7 @@ import { createSelfCheckDeps } from '../../self-check/selfCheckDeps';
 import { readSelfCheckLog, runSelfCheck } from '../../self-check/selfCheckRunner';
 import type { SelfCheckEntry } from '../../self-check/selfCheckTypes';
 import { SettingsIncidentsSection } from './SettingsIncidentsSection';
+import { SettingsCapabilityGapsSection } from './SettingsCapabilityGapsSection';
 
 // 一键体检: runs every check that applies to the current settings, fixes what is safe to fix,
 // and lists the results with advice. The same check the character runs when asked.
@@ -14,7 +15,7 @@ const STATUS_STYLE: Record<SelfCheckEntry['result']['status'], { label: string; 
   unknown: { className: 'border-amber-200 bg-amber-50 text-amber-800', label: '没查清' },
 };
 
-export function SettingsHealthTab({ localConfig }: { localConfig: PetConfig }) {
+export function SettingsHealthTab({ localConfig, onCommit }: { localConfig: PetConfig; onCommit: (updater: (config: PetConfig) => PetConfig) => unknown }) {
   const [running, setRunning] = useState(false);
   const [entries, setEntries] = useState<SelfCheckEntry[] | null>(null);
   const lastRun = readSelfCheckLog().at(-1)?.checkedAt;
@@ -70,6 +71,7 @@ export function SettingsHealthTab({ localConfig }: { localConfig: PetConfig }) {
         ) : <p className="text-xs text-muted-foreground">按现在的设置，没有需要检查的项目。</p>
       ) : null}
     </section>
+    <SettingsCapabilityGapsSection localConfig={localConfig} onCommit={onCommit} />
     <SettingsIncidentsSection />
     </div>
   );

@@ -32,6 +32,27 @@ export const webLearningOfferStore = {
   answer: (yes: boolean) => answer(yes),
 };
 
+/**
+ * Her wakes (useProactiveSpeech) ask here; useWebLearning answers. blockedFor: why she may not
+ * ask now (null = she may). ask: plans with her own wish and asks the user; null when asked,
+ * otherwise why not.
+ */
+interface WakeLearning {
+  ask: (petId: string, interest: string) => Promise<string | null>;
+  blockedFor: (petId: string) => string | null;
+  /** Facts about her last asks (unanswered, said no, how many today), for her to weigh. */
+  notesFor: (petId: string) => string[];
+}
+let wakeLearning: WakeLearning | null = null;
+const NOT_RUNNING = '上网学习没有开';
+
+export const webLearningWake = {
+  set(next: WakeLearning | null) { wakeLearning = next; },
+  blockedFor: (petId: string) => (wakeLearning ? wakeLearning.blockedFor(petId) : NOT_RUNNING),
+  ask: (petId: string, interest: string) => (wakeLearning ? wakeLearning.ask(petId, interest) : Promise.resolve(NOT_RUNNING)),
+  notesFor: (petId: string) => (wakeLearning ? wakeLearning.notesFor(petId) : []),
+};
+
 export function useWebLearningOffer() {
   return useSyncExternalStore(webLearningOfferStore.subscribe, webLearningOfferStore.get, webLearningOfferStore.get);
 }

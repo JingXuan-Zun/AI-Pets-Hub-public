@@ -11,7 +11,7 @@ const WEB_SEARCH_INFORMATION_REQUEST_PATTERN = /[?？]|(?:什么|多少|几|哪�
 const WEB_SEARCH_REAL_WORLD_FACT_PATTERN = /(?:公司|产品|人物|地点|城市|国家|地区|政策|法规|比赛|活动|会议|展会|电影|游戏|软件|模型|项目|库|框架|插件|论文|报告|数据|市场|价格|版本|新闻|天气|company|product|person|place|city|country|policy|law|event|movie|game|software|model|project|library|framework|plugin|paper|report|market|version|news|weather)/iu;
 const WEB_SEARCH_QUERY_FILLER_PATTERNS = [
   /^(?:请|麻烦|拜托|可以|能不能|能否|你能|帮我|帮忙|给我|替我|麻烦你|请你)+/giu,
-  /(?:用|打开|调用|通过|去|上|联网|网页|网络|浏览器|搜索引擎|搜索|搜一下|搜搜|搜|查一下|查查|查询|查找|检索|看看|看一下|找一下|了解一下|告诉我|说一下|讲一下|整理一下|总结一下|帮我|给我|一下|一下子)/giu,
+  /(?:用|打开|调用|通过|去|上|联网|网页|网络|浏览器|搜索引擎|搜索|搜一下|搜搜|搜(?![\u4e00-\u9fff])|查一下|查查|查询|查找|检索|看看|看一下|找一下|了解一下|告诉我|说一下|讲一下|整理一下|总结一下|帮我|给我|一下|一下子)/giu,
   /(?:please|can you|could you|would you|help me|use|open|browser|web|internet|online|search|look up|lookup|find|check|tell me|show me|summarize|summary|for me)/giu,
   /(?:我想知道|我想看看|我想查|我需要知道|我需要查|想知道|需要知道|有没有|是什么|是啥|怎么样|怎么回事|如何|为什么|谁能|你知道)/gu,
   /(?:相关|资料|信息|内容|结果|新闻给我|消息给我|发给我|给我看|给我查)/gu,

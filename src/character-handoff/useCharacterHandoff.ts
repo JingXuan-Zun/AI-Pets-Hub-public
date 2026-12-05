@@ -13,6 +13,7 @@ import {
   formatHandoffLines,
   handoffWindowStart,
   selectHandoffMessages,
+  speaksOnSwitch,
   splitForHandoff,
   type HandoffRecord,
 } from './handoffRules';
@@ -89,7 +90,10 @@ async function deliverEntrance(config: PetConfig, to: DesktopPetSlot, instructio
   return true;
 }
 
-async function handOver(config: PetConfig, request: HandoffRequest, isCurrent: () => boolean) {
+/** Switches to each character from the list since the app started (speaksOnSwitch). */
+const switchCounts = new Map<string, number>();
+
+async function handOver(config: PetConfig, request: HandoffRequest, isCurrent: () => boolean, speak: boolean) {
   const from = getDesktopPetSlot(config, request.fromPetId);
   const to = getDesktopPetSlot(config, request.toPetId);
   if (!from || !to) return 'missing';
@@ -99,6 +103,7 @@ async function handOver(config: PetConfig, request: HandoffRequest, isCurrent: (
   const record = await buildHandoffRecord(config, from, to);
   saveHandoffRecord(record);
   if (!isCurrent() || userSpokeSince(to.id, request.requestedAt)) return 'noted';
+  if (!speak) return 'noted-quiet';
   const instruction = buildEntranceInstruction({ fromName: from.personality.name, handoverLine: handoverLineSince(from.id, request.requestedAt), note: record.note, reason: request.reason });
   return (await deliverEntrance(config, to, instruction)) ? 'spoke' : 'noted';
 }
@@ -110,8 +115,10 @@ export function useCharacterHandoff({ configRef }: { configRef: MutableRefObject
       const token = latest + 1;
       latest = token;
       const isCurrent = () => latest === token;
-      void handOver(configRef.current, request, isCurrent)
-        .then((outcome) => pushFrontendRuntimeLog('换人交接', `交接结果：${outcome}`, { from: request.fromPetId, reason: request.reason, to: request.toPetId }))
+      const count = request.reason === 'switched' ? (switchCounts.get(request.toPetId) ?? 0) + 1 : 0;
+      if (request.reason === 'switched') switchCounts.set(request.toPetId, count);
+      void handOver(configRef.current, request, isCurrent, speaksOnSwitch(request.reason, count))
+        .then((outcome) => pushFrontendRuntimeLog('换人交接', `交接结果：${outcome}`, { from: request.fromPetId, reason: request.reason, switchCount: count, to: request.toPetId }))
         .catch((error) => pushFrontendRuntimeLog('换人交接', '交接失败', { error: error instanceof Error ? error.message : String(error) }));
     });
   }, [configRef]);
