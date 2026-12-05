@@ -57,15 +57,15 @@
 
 <a id="whats-new"></a>
 
-### 🆕 What's new (v0.5.3)
+### 🆕 What's new (v0.5.4)
 
-- **Every version can be downloaded directly** — From this version on, each release has both the installer and the portable build, so new users download the latest one instead of installing an old version and updating.
-- **Smoother** — On computers with two GPUs the discrete one is used; a pet standing still draws at most 60 fps and goes back to the full rate while it walks or is dragged. Settings and the knowledge-memory panel no longer stutter: opening or closing the memory workbench went from a freeze of a few seconds to almost instant, and sliders are smooth.
-- **The two bands of the 3D memory brain show real memories** — The memory band holds what was noted in the last two days, the deletion band what the check-up flagged (permanent memories never appear); open one to edit, make permanent, confirm or delete each memory.
-- **Phone chats stay private** — Messages from QQ / WeChat no longer turn into a group chat because of the PC chat window; they go to the group only when you ask for it on the phone.
-- **Fixes** — Many requests at once no longer fail with "model request unavailable" (they wait their turn); when a WeChat picture cannot be downloaded she tells you; the memory workbench no longer reopens after you close it.
+- **She decides, code only backs her up** — Online learning no longer asks on a timer: when she wakes she decides by her own interests whether to go and what to look at. Her browser closes after use, and stays open when you need it (signing in, scanning a code, keeping a page).
+- **Memories are remembered by default** — What she proposes to remember no longer needs a click each time; the memory check-up and deletion band clean up later.
+- **She can shut down the computer** — "Shut down the PC", "shut down in half an hour", "restart", "put it to sleep"; shutdown and restart always ask on a card, and "don't" cancels.
+- **She says plainly what she can't do** — For "from now on…" requests she first checks for a setting or tool; if there is none she says so and adds it to Settings → Check-up → missing abilities.
+- **Fixes** — QQ no longer needs a manual "test connection" after logging in; no repeated lines on the phone; messages while you are away go to the app you used last; she no longer brings the same thing up in every reply when you don't answer.
 
-The previous version (v0.5.2) brought the memory lifecycle and check-up, the 3D memory brain, online learning, pictures and messages to your phone when you are away. Full notes on [Releases](https://github.com/JingXuan-Zun/AI-Pets-Hub-public/releases).
+The previous version (v0.5.3) started shipping both the installer and the portable build with every release, and brought smoother settings and real memories on the 3D brain's bands. Full notes on [Releases](https://github.com/JingXuan-Zun/AI-Pets-Hub-public/releases).
 
 ---
 
