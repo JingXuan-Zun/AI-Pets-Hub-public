@@ -1,4 +1,4 @@
-import { normalizeApiProfiles } from './settings/apiProfiles';
+import { normalizeApiProfiles, normalizePetApiProfiles } from './settings/apiProfiles';
 import {
   DEFAULT_BUILTIN_PET2_WALKING_PET_MODEL_URL,
   DEFAULT_BUILTIN_WALKING_PET_MODEL_URL,
@@ -326,6 +326,10 @@ function normalizePersonality(
       : fallback.webLearningEnabled,
     // Never inherited from the fallback: a new slot must not silently share another character's voice.
     voicePackId: typeof input?.voicePackId === 'string' ? input.voicePackId.trim() : '',
+    // Same rule: her own speed is never inherited by another slot.
+    ...(typeof input?.speechPlaybackRate === 'number' && Number.isFinite(input.speechPlaybackRate)
+      ? { speechPlaybackRate: clampSpeechPlaybackRate(input.speechPlaybackRate) }
+      : {}),
     wakeWords: typeof input?.wakeWords === 'string' ? input.wakeWords : '',
   };
 }
@@ -721,6 +725,7 @@ export function normalizePetConfig(input: Partial<PetConfig> | PetConfig | null 
       customModelCapabilities: normalizeModelCapabilities(rawSettings.customModelCapabilities),
       customModelRequestParams: normalizeModelRequestParams(rawSettings.customModelRequestParams),
       apiProfiles: normalizeApiProfiles(rawSettings.apiProfiles),
+      petApiProfiles: normalizePetApiProfiles(rawSettings.petApiProfiles),
       neuralPersonaModelTagSuggestionsEnabled:
         rawSettings.neuralPersonaModelTagSuggestionsEnabled === true,
       neuralPersonaPrivateProviderDataConsent:

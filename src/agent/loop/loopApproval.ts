@@ -20,11 +20,17 @@ const SUBMIT_KEYS = /^\s*(?:\{ENTER\}|~|\^\{ENTER\})\s*$/iu;
 // In a text editor Enter only starts a new line (benchmark 2026-11-05: each Enter in Notepad
 // asked again). Chat apps, browsers and everything else still ask.
 const TEXT_EDITOR_PROCESS = /^(?:notepad|notepad\+\+|notepad3|wordpad|write|code|cursor|sublime_text|winword|typora|emeditor)(?:\.exe)?$/iu;
+// 12-08 (user): logging in on a website asked at every step. Enter after typing into a sign-in or
+// search field only signs in or searches; in a chat app, or a field for comments / messages, it
+// sends. A field that is neither still asks, but "今天都允许" covers it (soft).
+const CHAT_APP_PROCESS = /^(?:qq|tim|weixin|wechat|wxwork|wechatappex|telegram|discord|dingtalk|feishu|lark|slack|teams|ms-teams|outlook|whatsapp|line|kakaotalk|skype)(?:\.exe)?$/iu;
+const SIGN_IN_OR_SEARCH_FIELD = /(?:密码|口令|账号|帐号|用户名|手机号|手机|邮箱|验证码|搜索|查找|password|passwd|user\s*name|username|account|e-?mail|phone|captcha|verification|search|login|sign\s*in)/iu;
+const SENDING_FIELD = /(?:评论|留言|回复|消息|私信|弹幕|发送|说点什么|发表|comment|message|reply|chat|post)/iu;
 
 export function classifyLoopActionRisk(
   action: LoopAction,
-  context: { elementLabel?: string; previousAction?: LoopAction | null; windowProcessName?: string } = {},
-): { reason: string; risk: LoopActionRisk } {
+  context: { elementLabel?: string; previousAction?: LoopAction | null; previousLabel?: string; windowProcessName?: string } = {},
+): { reason: string; risk: LoopActionRisk; soft?: boolean } {
   switch (action.action) {
     case 'observe':
     case 'look':
@@ -37,7 +43,11 @@ export function classifyLoopActionRisk(
     case 'press_keys':
       if (RISKY_KEYS.test(action.keys)) return { reason: '可能删除或关闭程序的按键', risk: 'confirm' };
       if (SUBMIT_KEYS.test(action.keys) && context.previousAction?.action === 'type_text' && !TEXT_EDITOR_PROCESS.test(context.windowProcessName?.trim() ?? '')) {
-        return { reason: '输入文字后按回车可能会发送', risk: 'confirm' };
+        const process = context.windowProcessName?.trim() ?? '';
+        const field = context.previousLabel?.trim() ?? '';
+        if (CHAT_APP_PROCESS.test(process) || SENDING_FIELD.test(field)) return { reason: '输入文字后按回车会发送', risk: 'confirm' };
+        if (SIGN_IN_OR_SEARCH_FIELD.test(field)) return { reason: '在登录或搜索框里按回车', risk: 'scope' };
+        return { reason: '输入文字后按回车可能会发送', risk: 'confirm', soft: true };
       }
       return { reason: '任务范围内的按键', risk: 'scope' };
     case 'click':

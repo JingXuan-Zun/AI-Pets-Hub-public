@@ -1,3 +1,6 @@
+import { useChatSessions } from '../../chat-sessions/useChatSessions';
+import { pushFrontendRuntimeLog } from '../../frontendRuntimeLogger';
+import { enqueueReplayVoiceSegments } from './replayVoiceSegments';
 import { useWebLearning } from '../../web-learning/useWebLearning';
 import { useIncidentConcern } from '../../incidents/useIncidentConcern';
 import { useMemoryFollowUp } from '../../neural-memory/useMemoryFollowUp';
@@ -36,6 +39,7 @@ import { getDesktopPetSlot } from '../../multiPetRoster';
 const initialChatTarget = loadChatTargetSnapshot();
 import { registerCompanionLineSpeaker } from '../../life-companion/companionLineSpeech';
 import { useWeixinBridge } from '../../weixin-bridge/useWeixinBridge';
+import { usePhoneAppBridge } from '../../phone-app-bridge/usePhoneAppBridge';
 import { useAutoRememberProposals } from '../../neural-memory/useAutoRememberProposals';
 
 interface UsePetChatSessionOptions {
@@ -125,6 +129,8 @@ export function usePetChatSession({
   const updateCharacterCognition = useCharacterCognition({ configRef });
   // 知识记忆人格: she sometimes looks back and proposes what she has grown into.
   const reflectCharacterGrowth = useCharacterGrowth({ configRef, onUpdateConfig });
+  // Several conversations per character (sessions, 12-11).
+  useChatSessions({ configRef, onUpdateConfig });
   useProactiveSpeech({ configRef });
   useIncidentConcern({ configRef });
   useMemoryFollowUp({ configRef });
@@ -175,15 +181,23 @@ export function usePetChatSession({
 
   // Replays only pass the text across windows; the speaker is recovered from the history so the
   // message is replayed in the voice of the character who said it.
+  // Read sentence by sentence (first sound after a few seconds), like a live reply.
   const playMessageVoice = useCallback(async (text: string) => {
     const { activePetId, messages } = desktopPetChatStore.getState();
     const author = [...messages].reverse().find((message) => message.role === 'model' && message.text === text);
-    await playVoiceText(text, {
-      force: true,
-      petId: author?.petId ?? activePetId,
-      source: 'manual',
+    const petId = author?.petId ?? activePetId;
+    stopPetSpeech();
+    const queued = enqueueReplayVoiceSegments({
+      enqueue: enqueueReplyVoiceSegment,
+      extractStreamingSpeech,
+      playbackToken: getPlaybackToken(),
+      skipBracketContent: configRef.current.settings.speechSkipBracketContent,
+      targetPetId: petId,
+      text,
     });
-  }, [playVoiceText]);
+    pushFrontendRuntimeLog('voice', 'manual voice replay queued', { segments: queued, textLength: text.length });
+    if (queued === 0) await playVoiceText(text, { force: true, petId, source: 'manual' });
+  }, [configRef, enqueueReplyVoiceSegment, extractStreamingSpeech, getPlaybackToken, playVoiceText, stopPetSpeech]);
 
   const voiceInputController = usePetChatVoiceInputController({
     configRef,
@@ -220,6 +234,7 @@ export function usePetChatSession({
   useApprovalVoiceListener({ config, conversationActive: voiceInputController.conversation.active });
   useQqBridge({ config, configRef, sendMessage });
   useWeixinBridge({ config, configRef, sendMessage });
+  usePhoneAppBridge({ config, configRef, sendMessage });
   useVoiceWakeListener({
     config,
     conversationActive: voiceInputController.conversation.active,

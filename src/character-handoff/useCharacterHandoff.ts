@@ -1,5 +1,6 @@
 import { useEffect, type MutableRefObject } from 'react';
 import { buildConversationSummaryPrompt, parseConversationSummary } from '../character-memory/conversationSummary';
+import { settingsForPet } from '../settings/apiProfiles';
 import { desktopPetChatStore } from '../chatStore';
 import { buildScopedChatHistory } from '../components/chat/chatScopedContextUtils';
 import { createChatMessageId } from '../components/chat/multiPetChat';
@@ -82,7 +83,7 @@ function userSpokeSince(toPetId: string, since: number) {
 async function deliverEntrance(config: PetConfig, to: DesktopPetSlot, instruction: string) {
   const history = buildScopedChatHistory(desktopPetChatStore.getState().messages, 'single', to.id).slice(-OWN_RECENT_MESSAGES);
   const { getPetResponseStrict } = await import('../services/geminiService');
-  const reply = await getPetResponseStrict(history, instruction, to.personality, { ...config.settings, webSearchEnabled: false }, 'block', [], AbortSignal.timeout(MODEL_TIMEOUT_MS));
+  const reply = await getPetResponseStrict(history, instruction, to.personality, { ...settingsForPet(config.settings, to.id), webSearchEnabled: false }, 'block', [], AbortSignal.timeout(MODEL_TIMEOUT_MS));
   const text = reply.trim();
   if (!text || !chatIdle()) return false;
   desktopPetChatStore.addMessage({ chatMode: 'single', createdAt: Date.now(), id: createChatMessageId(`handoff-${to.id}`), petId: to.id, petName: to.personality.name, role: 'model', text });

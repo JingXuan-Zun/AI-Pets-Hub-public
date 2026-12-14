@@ -1,5 +1,10 @@
+import { currentChatSessionId } from '../../chat-sessions/chatSessionRuntime';
+import { MAIN_CHAT_SESSION_ID } from '../../chat-sessions/chatSessions';
+import { personalityForSession, settingsForSession } from '../../chat-sessions/sessionMemory';
+import { type SpeechMood } from '../../voice/speechMood';
 import { describeStatusBoardFor, readStatusFacts } from '../../character-status/characterStatusBoard';
 import { delegatedScopeFields } from './runController/chatDelegation';
+import { settingsForPet } from '../../settings/apiProfiles';
 import { describeCognitionForReply } from '../../character-cognition/characterCognitionRules';
 import { readCharacterCognition } from '../../character-cognition/characterCognitionStore';
 import { describeHandoffForReply } from '../../character-handoff/handoffRules';
@@ -15,6 +20,7 @@ import {
   resolveChatTargetSlots,
 } from './multiPetChat';
 import { annotateHistoryTimeline, readAppStartedAt } from './chatHistoryTimeline';
+import { groupTaskNoteFor } from './group/task/groupTaskOrchestration';
 import { buildCharacterAnimationToolInstruction } from './characterAnimationToolProtocol';
 import { type GroupChatInteractionPlan } from './chatGroupInteractionPlanner';
 import { stripGroupRoleSignalMarkers } from './group/role/groupRoleSignalProtocol';
@@ -95,8 +101,10 @@ export async function requestPetResponseStream(options: {
     // A rewrite waiting for approval: the old memory is contested until the user decides.
     contestedNodeIds: (config.neuralMemoryProposals ?? []).filter((proposal) => proposal.roleId === targetSlot.id && proposal.replacesNodeId).map((proposal) => proposal.replacesNodeId as string),
   });
+  // In a side session she remembers main's past plus that session's own (sessionMemory.ts).
+  const session = chatMode === 'single' ? currentChatSessionId(targetSlot.id) : MAIN_CHAT_SESSION_ID;
   const inputPersonality = resolveChatInputPersonality(
-    targetSlot.personality,
+    personalityForSession(targetSlot.personality, session),
     neuralContextContribution,
   );
   const baseScopedPersonality = buildChatScopedPersonality(inputPersonality, chatMode, participantNames);
@@ -128,7 +136,9 @@ export async function requestPetResponseStream(options: {
   });
   // Took over from another character; and (知识记忆人格) what she grew into this week.
   const handoffNote = chatMode === 'single' ? [describeHandoffForReply(readHandoffRecord(targetSlot.id), Date.now()), growthNoteFor(targetSlot.id)].filter(Boolean).join('\n\n') : '';
-  const innerNote = [timeline.note, cognition ? describeCognitionForReply(cognition, Date.now()) : '', statusNote, handoffNote].filter(Boolean).join('\n\n');
+  // Her part in a group task now running (group/task/groupTaskOrchestration.ts).
+  const groupTaskNote = chatMode === 'group' ? groupTaskNoteFor(targetSlot.id) : '';
+  const innerNote = [timeline.note, cognition ? describeCognitionForReply(cognition, Date.now()) : '', statusNote, handoffNote, groupTaskNote].filter(Boolean).join('\n\n');
   const scopedPersonality = innerNote
     ? { ...scopedWithMotions, cognitionNote: innerNote }
     : scopedWithMotions;
@@ -161,7 +171,8 @@ export async function requestPetResponseStream(options: {
     timeline.messages,
     promptText,
     scopedPersonality,
-    config.settings,
+    // Her own chat model when she has one (settings/apiProfiles.ts settingsForPet).
+    settingsForSession(settingsForPet(config.settings, targetSlot.id), session),
     browserSearchMode,
     userAttachments,
     controller.signal,
@@ -276,12 +287,14 @@ export function finalizeStreamingReplyMessage(options: {
 }
 
 export function flushStreamingReplySpeechTail(options: {
-  enqueueReplyVoiceSegment: (text: string, playbackToken: number, targetPetId: string | null) => void;
+  enqueueReplyVoiceSegment: (text: string, playbackToken: number, targetPetId: string | null, cueMood?: SpeechMood | null) => void;
+  cueMood?: SpeechMood | null;
   pendingSpeechBuffer: string;
   playbackToken: number;
   targetPetId: string;
 }) {
   const {
+    cueMood = null,
     enqueueReplyVoiceSegment,
     pendingSpeechBuffer,
     playbackToken,
@@ -293,11 +306,11 @@ export function flushStreamingReplySpeechTail(options: {
   });
 
   finalSpeechExtraction.segments.forEach((segment) => {
-    enqueueReplyVoiceSegment(segment, playbackToken, targetPetId);
+    enqueueReplyVoiceSegment(segment, playbackToken, targetPetId, cueMood);
   });
 
   const remainingTail = finalSpeechExtraction.remaining.trim();
   if (remainingTail) {
-    enqueueReplyVoiceSegment(remainingTail, playbackToken, targetPetId);
+    enqueueReplyVoiceSegment(remainingTail, playbackToken, targetPetId, cueMood);
   }
 }

@@ -15,6 +15,8 @@ export interface GrowthBasis {
   changed: Array<{ nodeId: string; from: string }>;
   /** Of those, contested / past plan / old update / fading now. */
   weak: number;
+  /** Of those, learned online (12-08): a conclusion drawn mostly from the web is as unsure as its sources. */
+  fromWeb: number;
 }
 
 export type GrowthBasisVerdict = 'none' | 'changed' | 'weak' | 'ok';
@@ -44,7 +46,8 @@ export function growthBasis(input: {
     const status = input.statusOf(nodeId);
     return Boolean(status && (status.contested || status.pastPlanDay || status.oldUpdateSince || status.fadedDays !== undefined));
   }).length;
-  return { changed, total: ids.length, weak };
+  const fromWeb = ids.filter((nodeId) => input.statusOf(nodeId)?.fromWeb).length;
+  return { changed, fromWeb, total: ids.length, weak };
 }
 
 /** none = all premises gone (the 12-01 flag); changed = one was corrected since; weak = half or more shaky. */

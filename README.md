@@ -38,11 +38,14 @@
 - 🐾 **Desktop companions** — Characters stay on your desktop: drag them around, watch them idle, move, and change expressions; run several at once
 - 🎭 **Characters you design** — Each character has its own name, personality, system prompt, knowledge base, look, and voice
 - 💬 **Solo · group · story chat** — Talk with one character, let several chat together, or act out a story; you can even hand a task to another character by name
+- 👥 **Many characters, each her own** — Each character can have her own model, voice, speech speed, memories and mood; in group chat they volunteer for tasks themselves
+- 💭 **She has a mind of her own** — Each character has a mood and things on her mind, and decides when to wake, whether to come to you, whether to greet you at startup and whether to look something up online; when she has nothing to say she leaves you alone
+- 🆕 **One character, several conversations** — Besides the main conversation, start a blank one or branch from any message; each keeps its own memories, and what a branch learns never flows back into the main one
 - 🛠️ **Say it, she does it** — Opens apps, clicks buttons, types, tidies your desktop, moves windows; one card per task, and she asks out loud before changing anything
 - 📋 **Reminders · to-dos · pomodoro** — Say it once and it's noted; she reminds you out loud when it's time
 - 🗣️ **Settings by voice** — "Bigger text", "make yourself bigger", "read slower" — changes apply instantly
 - 🎙️ **Characters with real voices** — GPT-SoVITS voices with swappable voice packs; say a wake word and just talk
-- 🧠 **They remember you** — Characters propose what to remember and save it only after you approve; every character shares what they know "about you"
+- 🧠 **They remember you** — What is worth keeping is remembered on its own (on by default; you can have every one asked first), each with its source; every character shares what they know "about you"
 - 🆕 **Memories that age and get corrected** — Every memory has a history; she asks how a plan went once its day has passed, holds old news loosely, and rewrites an old memory when you say otherwise; a knowledge-memory character's memories are a 3D brain you can click into
 - 👀 **Life companion** — Only with your consent does a character look at what you're doing and check in on you; she watches videos and games with you; disconnect with one click
 - 🆕 **She goes online to learn** — When you haven't talked for a while she asks whether she may go and learn something, browses in her own browser once you agree, and tells you about it; you set the daily budget
@@ -57,7 +60,18 @@
 
 <a id="whats-new"></a>
 
-### 🆕 What's new (v0.5.4)
+### 🆕 What's new (v0.5.5)
+
+- **One character, several conversations** — A session column next to the character list: start blank or branch from a message; names become a summary of what was said. Each session keeps its own memories, and you can switch sessions from the phone too.
+- **Every character her own** — Her own model (she tells you when it is down and the global one stands in), her own voice and her own speech speed.
+- **Sounds more like her** — 13 tones of voice (happy, shy, worried, pouty…) with matching expressions; changing the speed no longer changes the voice; replays start sentence by sentence.
+- **She decides** — Whether to greet you at startup follows her personality and mood; in group chat they volunteer for tasks.
+- **Uses the computer without taking your mouse** — Buttons are pressed directly where possible; she can also unlock the locked screen for you (save the password and install the system helper in Settings).
+- **Fixes** — Stories leaking into each other, unfinished tasks shown as done, "next Monday" dates, and an activity area that stayed two screens wide after unplugging a monitor, among others.
+
+The previous version (v0.5.4) brought memories remembered by default, shutting down the computer, and online learning on her own decision. Full notes on [Releases](https://github.com/JingXuan-Zun/AI-Pets-Hub-public/releases).
+
+<details><summary>v0.5.4</summary>
 
 - **She decides, code only backs her up** — Online learning no longer asks on a timer: when she wakes she decides by her own interests whether to go and what to look at. Her browser closes after use, and stays open when you need it (signing in, scanning a code, keeping a page).
 - **Memories are remembered by default** — What she proposes to remember no longer needs a click each time; the memory check-up and deletion band clean up later.
@@ -65,7 +79,7 @@
 - **She says plainly what she can't do** — For "from now on…" requests she first checks for a setting or tool; if there is none she says so and adds it to Settings → Check-up → missing abilities.
 - **Fixes** — QQ no longer needs a manual "test connection" after logging in; no repeated lines on the phone; messages while you are away go to the app you used last; she no longer brings the same thing up in every reply when you don't answer.
 
-The previous version (v0.5.3) started shipping both the installer and the portable build with every release, and brought smoother settings and real memories on the 3D brain's bands. Full notes on [Releases](https://github.com/JingXuan-Zun/AI-Pets-Hub-public/releases).
+</details>
 
 ---
 
@@ -247,7 +261,9 @@ A pink glass look across the chat window and settings center; the settings cente
 ### 🔊 Voice
 
 - **Xiaoling's real voice in one click** — One button at the top of Settings → AI → Voice installs the local voice runtime and her voice, then switches to it. No Python on the computer? One is prepared automatically; with an NVIDIA card the accelerated build is installed, otherwise the CPU build.
-- **A voice for every character** — GPT-SoVITS support: lite voice packs need only a few reference recordings, trained packs sound closer to the original; each pet slot can use a different voice.
+- **A voice for every character** — GPT-SoVITS support: lite voice packs need only a few reference recordings, trained packs sound closer to the original; each pet slot can use a different voice and speed.
+- 🆕 **13 tones of voice** — Happy, shy, surprised, hopeful, tender, pouty, worried, sad, angry, serious, scared, sleepy and neutral, one per sentence, with matching Live2D expressions; a missing tone falls back to the closest one.
+- 🆕 **Speed without a different voice** — Changing the speech speed only changes how fast she talks.
 - **Many voice sources** — Browser speech, OpenAI / Gemini speech APIs, a local voice runtime, or GPT-SoVITS.
 - **Hands-free conversation** — Just talk to your character; each one has its own wake words, matched by sound so misheard homophones still work.
 - **Visible status** — Mic status appears under the character: "waiting for wake word" or "listening to you".
@@ -396,6 +412,7 @@ Settings → Overview → Current version → **Export diagnostics**, then send 
 - **Encrypted credentials** — Model, search, and voice API keys are encrypted with Electron `safeStorage`; requests with saved model keys are made by the main process and the keys are not sent back to the UI.
 - **New address, new key** — Changing a compatible API base URL requires re-entering the key, so a saved key is never forwarded to a new address.
 - **You decide** — Screen watching, opening files and URLs, and local project actions all need your consent first.
+- **What leaves your computer** — The conversation, the persona and related memories go to the model service you chose; with screen watching on, pictures go to your vision model: a model on this computer or your home network keeps them inside, a cloud model hands them to that provider (the switch in Settings says which).
 
 <details>
 <summary><b>More security details</b> (click to expand)</summary>

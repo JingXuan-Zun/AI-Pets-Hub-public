@@ -1,6 +1,6 @@
 import { effectiveCharge } from '../character-cognition/characterCognitionRules';
 import { MAX_CONCERNS, type CharacterCognition, type CognitionConcern } from '../character-cognition/characterCognitionTypes';
-import { memoryNotedAt, type MemoryLedger } from './memoryLedger';
+import { lastMemoryEventAt, memoryNotedAt, type MemoryLedger } from './memoryLedger';
 import { formatPlanDay, memoryPlanDay } from './memoryTime';
 
 // Memory lifecycle step 3 (2026-12-01): a plan whose day has just passed ("他明天要去开会")
@@ -33,7 +33,7 @@ function startOfDay(ms: number) {
 export function pickFollowUp(notes: FollowUpNote[], ledger: MemoryLedger, now: number): (FollowUpNote & { planDay: number }) | null {
   const today = startOfDay(now);
   const due = notes
-    .filter((note) => !ledger[note.nodeId]?.events.some((event) => event.kind === 'follow-up'))
+    .filter((note) => !lastMemoryEventAt(ledger[note.nodeId], 'follow-up'))
     .map((note) => ({ ...note, planDay: memoryPlanDay(note.text, memoryNotedAt(ledger[note.nodeId], note.createdAt)) }))
     .filter((note): note is FollowUpNote & { planDay: number } => note.planDay !== null && today > note.planDay && today - note.planDay <= FOLLOW_UP_WITHIN_DAYS * DAY_MS)
     .sort((left, right) => right.planDay - left.planDay);

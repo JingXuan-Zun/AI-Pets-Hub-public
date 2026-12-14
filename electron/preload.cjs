@@ -34,6 +34,14 @@ contextBridge.exposeInMainWorld('desktopPetShell', {
   },
   exportDiagnostics: () => ipcRenderer.invoke('desktop-pet:export-diagnostics'),
   powerControl: (request) => ipcRenderer.invoke('desktop-pet:power-control', request ?? {}),
+  systemHelper: {
+    clearPassword: () => ipcRenderer.invoke('desktop-pet:system-helper', { op: 'clear-password' }),
+    install: () => ipcRenderer.invoke('desktop-pet:system-helper', { op: 'install' }),
+    setPassword: (password) => ipcRenderer.invoke('desktop-pet:system-helper-password', { password }),
+    status: () => ipcRenderer.invoke('desktop-pet:system-helper', { op: 'status' }),
+    uninstall: () => ipcRenderer.invoke('desktop-pet:system-helper', { op: 'uninstall' }),
+    unlock: () => ipcRenderer.invoke('desktop-pet:system-helper', { op: 'unlock' }),
+  },
   incidents: {
     list: () => ipcRenderer.invoke('desktop-pet:incidents-list'),
     get: (fingerprint) => ipcRenderer.invoke('desktop-pet:incidents-get', String(fingerprint ?? '')),
@@ -114,6 +122,37 @@ contextBridge.exposeInMainWorld('desktopPetShell', {
       ipcRenderer.on('desktop-pet:weixin-message', listener);
       return () => ipcRenderer.removeListener('desktop-pet:weixin-message', listener);
     },
+  },
+  /** Our own phone app (Android) over the home network (electron/phoneAppServer.cjs). */
+  phoneApp: {
+    status: () => ipcRenderer.invoke('desktop-pet:phone-app-status'),
+    start: () => ipcRenderer.invoke('desktop-pet:phone-app-start'),
+    stop: () => ipcRenderer.invoke('desktop-pet:phone-app-stop'),
+    createPairing: () => ipcRenderer.invoke('desktop-pet:phone-app-create-pairing'),
+    cancelPairing: () => ipcRenderer.invoke('desktop-pet:phone-app-cancel-pairing'),
+    revokeDevice: (deviceId) => ipcRenderer.invoke('desktop-pet:phone-app-revoke-device', { deviceId }),
+    removeDevice: (deviceId) => ipcRenderer.invoke('desktop-pet:phone-app-remove-device', { deviceId }),
+    push: (deviceId, event, data) => ipcRenderer.invoke('desktop-pet:phone-app-push', { data, deviceId, event }),
+    onStatus: (callback) => {
+      if (typeof callback !== 'function') return () => {};
+      const listener = (_event, status) => callback(status ?? null);
+      ipcRenderer.on('desktop-pet:phone-app-status-changed', listener);
+      return () => ipcRenderer.removeListener('desktop-pet:phone-app-status-changed', listener);
+    },
+    onMessage: (callback) => {
+      if (typeof callback !== 'function') return () => {};
+      const listener = (_event, message) => callback(message ?? null);
+      ipcRenderer.on('desktop-pet:phone-app-message', listener);
+      return () => ipcRenderer.removeListener('desktop-pet:phone-app-message', listener);
+    },
+    /** The main process asks for the phone's offline copy (personas, memories, knowledge; no keys). */
+    onContextRequest: (callback) => {
+      if (typeof callback !== 'function') return () => {};
+      const listener = (_event, request) => callback(request ?? null);
+      ipcRenderer.on('desktop-pet:phone-app-context-request', listener);
+      return () => ipcRenderer.removeListener('desktop-pet:phone-app-context-request', listener);
+    },
+    respondContext: (requestId, context) => ipcRenderer.invoke('desktop-pet:phone-app-context-response', { context, requestId }),
   },
   plugins: {
     list: () => ipcRenderer.invoke('desktop-pet:plugins-list'),

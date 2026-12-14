@@ -1,3 +1,5 @@
+import { currentChatSessionId } from '../chat-sessions/chatSessionRuntime';
+import { MAIN_CHAT_SESSION_ID } from '../chat-sessions/chatSessions';
 import type { PetConfig } from '../types';
 import {
   NEURAL_MEMORY_PROPOSAL_MAX_PENDING_PER_ROLE,
@@ -15,6 +17,12 @@ export function appendNeuralMemoryProposals(
   incoming: NeuralMemoryProposal[],
 ): PetConfig {
   if (!incoming.length) return config;
+  // Learned in a side session: it stays that session's (sessionMemory.ts). Main is left untagged.
+  incoming = incoming.map((proposal) => {
+    if (proposal.sessionId) return proposal.sessionId === MAIN_CHAT_SESSION_ID ? { ...proposal, sessionId: undefined } : proposal;
+    const session = currentChatSessionId(proposal.roleId);
+    return session === MAIN_CHAT_SESSION_ID ? proposal : { ...proposal, sessionId: session };
+  });
   const existing = listNeuralMemoryProposals(config);
   const fingerprints = new Set(existing.map((proposal) => (
     `${proposal.roleId}\u0000${normalizedMemoryText(proposal.content)}`

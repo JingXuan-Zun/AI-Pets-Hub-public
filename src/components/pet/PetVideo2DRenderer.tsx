@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { arePetVisualBoundsEqual, type PetVisualBounds } from './petVisualBounds';
 import { type PetAction, type PetVideoEmotionFolderAliases } from '../../types';
 import { useVideo2DPlaybackQueue } from '../../pet-runtime/video2d/useVideo2DPlaybackQueue';
@@ -7,6 +7,7 @@ import {
   areVideoContentBoxesEqual,
   measureVideoContentBox,
   unionVideoContentBoxes,
+  videoFeetOriginFraction,
   type VideoContentBox,
 } from './video2dContentBox';
 
@@ -45,6 +46,18 @@ const PetVideo2DRenderer = memo(function PetVideo2DRenderer({
   // Where the character is inside the current clip's frames (union over samples).
   const contentBoxRef = useRef<VideoContentBox | null>(null);
   const faceDirectionRef = useRef(1);
+  const shellRef = useRef<HTMLDivElement | null>(null);
+  // Scale from the character's feet, not the shell's bottom edge (see videoFeetOriginFraction).
+  const [feetOrigin, setFeetOrigin] = useState<number | null>(null);
+  const updateFeetOrigin = useCallback(() => {
+    const shell = shellRef.current;
+    const video = videoRef.current;
+    if (!shell || !video) return;
+    const next = videoFeetOriginFraction({ box: contentBoxRef.current, shellHeight: shell.offsetHeight, shellWidth: shell.offsetWidth, sourceHeight: video.videoHeight, sourceWidth: video.videoWidth });
+    if (next === null) return;
+    const rounded = Math.round(next * 1000) / 1000;
+    setFeetOrigin((current) => (current === rounded ? current : rounded));
+  }, []);
   const {
     activeVideo,
     handleEnded,
@@ -148,6 +161,7 @@ const PetVideo2DRenderer = memo(function PetVideo2DRenderer({
       clipBox = unionVideoContentBoxes(clipBox, measured);
       if (areVideoContentBoxesEqual(contentBoxRef.current, clipBox)) return;
       contentBoxRef.current = clipBox;
+      updateFeetOrigin();
       requestAnimationFrame(reportVisibleVideoBounds);
     };
     const timer = window.setInterval(() => {
@@ -163,19 +177,32 @@ const PetVideo2DRenderer = memo(function PetVideo2DRenderer({
       window.clearInterval(timer);
       video?.removeEventListener('loadeddata', sample);
     };
-  }, [activeVideo?.requestId, modelUrl, reportVisibleVideoBounds]);
+  }, [activeVideo?.requestId, modelUrl, reportVisibleVideoBounds, updateFeetOrigin]);
+
+  // The origin moves the drawing: measure the bounds again once it is applied.
+  useEffect(() => {
+    const frame = requestAnimationFrame(reportVisibleVideoBounds);
+    return () => cancelAnimationFrame(frame);
+  }, [feetOrigin, reportVisibleVideoBounds]);
 
   return (
     <div ref={containerRef} className="flex h-full w-full items-center justify-center overflow-visible">
       <div
+        ref={shellRef}
         className={`pet-anim-shell flex h-full w-full items-center justify-center ${isDragging ? 'pet-anim-dragging' : ''}`}
-        style={{ transform: `translate3d(${translateX}px, ${translateY}px, 0) scale(${faceDirection * scale}, ${scale})` }}
+        style={{
+          transform: `translate3d(${translateX}px, ${translateY}px, 0) scale(${faceDirection * scale}, ${scale})`,
+          ...(feetOrigin !== null ? { transformOrigin: `50% ${(feetOrigin * 100).toFixed(1)}%` } : {}),
+        }}
       >
         <video
           ref={videoRef}
           key={activeVideo?.requestId ?? modelUrl}
           src={activeVideo?.url ?? modelUrl}
           className="pointer-events-none h-full w-full object-contain"
+          // Loaded as CORS so its pixels can be read: where the character sits in the frame
+          // (video2dContentBox.ts) sets the bounds the area edge and collisions use.
+          crossOrigin="anonymous"
           muted
           playsInline
           autoPlay

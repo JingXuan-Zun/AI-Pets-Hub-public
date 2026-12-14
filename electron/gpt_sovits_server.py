@@ -155,7 +155,8 @@ class VoiceEngine:
             self.cancelled.clear()
             manifest = self._ensure_model(model_id)
             manifest = manifest if seed is None else {**manifest, "seed": seed}  # the user's seed wins
-            reference = manifest["emotions"].get(emotion) or manifest["emotions"]["neutral"]
+            # "shy,happy,neutral": the first mood this pack has a reference clip for (13 moods, 12-10).
+            reference = next((manifest["emotions"][k.strip()] for k in str(emotion or "").split(",") if k.strip() in manifest["emotions"]), manifest["emotions"]["neutral"])
             sample_rate, chunks = 0, []
             for part in split_synthesis_text(text):
                 rate, audio = self._synthesize_chunk(part, reference, manifest)

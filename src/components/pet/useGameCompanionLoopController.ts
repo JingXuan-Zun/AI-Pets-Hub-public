@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, type MutableRefObject } from 'react';
 import { type AgentChatCommandResult } from '../../agent/agentChatCommand';
+import { settingsForPet } from '../../settings/apiProfiles';
 import { type AgentRuntimeGameCompanionLoopController, type AgentRuntimeGameCompanionLoopStartOptions } from '../../agent/agentRuntimeExecutor';
 import { DEFAULT_CHAT_ACTIVE_PET_ID } from '../../chatState';
 import { desktopPetChatStore } from '../../chatStore';
@@ -349,7 +350,7 @@ async function generateCompanionReply(
       chatState.messages,
       createCompanionReplyPrompt(analysis, gameContext),
       slot.personality,
-      configRef.current.settings,
+      settingsForPet(configRef.current.settings, slot.id),
       'allow',
     );
     return reply || createCompanionComment(analysis);

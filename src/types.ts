@@ -85,6 +85,8 @@ export interface PetPersonality {
   webLearningEnabled: boolean;
   /** GPT-SoVITS voice pack this character speaks with; empty = the global voice setting. */
   voicePackId?: string;
+  /** This character's own speech speed (12-14); absent = the global 播报语速. */
+  speechPlaybackRate?: number;
   /** Comma-separated phrases that wake this character by voice; empty = the character's name. */
   wakeWords?: string;
 }
@@ -339,6 +341,8 @@ export interface PetConfig {
   groupTopicRepository: GroupTopicRepositoryData;
   /** Memories characters proposed from chat, waiting for the user's approval. */
   neuralMemoryProposals?: NeuralMemoryProposal[];
+  /** Several conversations per character: the list and the open one (chat-sessions/chatSessions.ts). */
+  chatSessions?: import('./chat-sessions/chatSessions').ChatSessionsConfig;
   /** Things the user asked for that she had no tool or setting for (src/capability-gaps). */
   capabilityGaps?: import('./capability-gaps/capabilityGaps').CapabilityGap[];
   /** Proposals the user said no to (kept 90 days), so the same memory is not proposed again. */
@@ -385,6 +389,15 @@ export interface PetConfig {
     customModelRequestParams: ModelRequestParam[];
     /** Saved chat model setups to switch between (src/settings/apiProfiles.ts); keys encrypted by the main process. */
     apiProfiles?: import('./settings/apiProfiles').ApiProfile[];
+    /** A character's own chat model: character id → saved profile id (settingsForPet). */
+    petApiProfiles?: Record<string, string>;
+    /**
+     * Transient, never saved: on settings made by settingsForPet, the global ones to fall back to
+     * when her own model cannot be reached (geminiService getPetResponseStream / Strict).
+     */
+    petModelFallback?: PetConfig['settings'];
+    /** Transient, with petModelFallback: whose model and their names, for the "换模型" notice (petModelHealth.ts). */
+    petModelInfo?: import('./settings/petModelHealth').PetModelInfo;
     neuralPersonaModelTagSuggestionsEnabled: boolean;
     neuralPersonaPrivateProviderDataConsent: boolean;
     neuralPersonaProviderDataEgressConsent: boolean;
@@ -810,6 +823,8 @@ export interface ChatMessage {
    * character's conversation. Defaults to petId.
    */
   scopePetId?: string | null;
+  /** Private-chat session (chat-sessions/chatSessions.ts); none means the main session. */
+  sessionId?: string | null;
   replyToPetId?: string | null;
   replyToPetName?: string | null;
   replyToPetIds?: string[];

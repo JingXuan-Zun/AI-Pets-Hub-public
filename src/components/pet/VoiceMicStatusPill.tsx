@@ -1,12 +1,10 @@
 import { useEffect, useRef } from 'react';
 import { Mic, MicOff } from 'lucide-react';
 import { useDesktopPetChatStore } from '../../chatStore';
-import { useScreenWatchState } from '../../life-companion/screen-watch/screenWatchStore';
+import { underPetPillShift } from './underPetPillStack';
 import { useVoiceMicStatus, voiceMicStatusStore } from '../../voice/voiceMicStatus';
 
 const SHELL_BOTTOM_GAP = 8;
-// The screen-watch pill sits under slot 1; the mic pill goes below it when both show.
-const WATCH_PILL_HEIGHT = 34;
 
 /**
  * Mic status under the selected character: waiting for a wake phrase, listening, or the
@@ -23,10 +21,8 @@ export function VoiceMicStatusPill(props: {
 }) {
   const mic = useVoiceMicStatus();
   const { isListening, isSpeaking, isTyping } = useDesktopPetChatStore();
-  const watch = useScreenWatchState();
   const ref = useRef<HTMLDivElement>(null);
   const visible = mic.conversationActive || mic.wakeListening;
-  const watchPillShown = props.ownerId === 'primary' && (watch.asking || watch.watching);
   const { centerShift = 0, offsetBelowCenter, ownerId } = props;
 
   useEffect(() => {
@@ -38,7 +34,7 @@ export function VoiceMicStatusPill(props: {
       const parent = pill?.offsetParent?.getBoundingClientRect();
       if (pill && shell && parent) {
         const box = shell.getBoundingClientRect();
-        const watchShift = watchPillShown ? WATCH_PILL_HEIGHT : 0;
+        const stackShift = underPetPillShift(pill);
         // Without measured bounds (companions), go under the pet's hit area: it is sized to
         // the drawn model, while the shell is a fixed box (a 3D model can be far taller).
         const hitArea = offsetBelowCenter === undefined
@@ -47,11 +43,11 @@ export function VoiceMicStatusPill(props: {
         if (hitArea) {
           const hit = hitArea.getBoundingClientRect();
           pill.style.left = `${hit.left - parent.left + hit.width / 2}px`;
-          pill.style.top = `${hit.bottom - parent.top + SHELL_BOTTOM_GAP + watchShift}px`;
+          pill.style.top = `${hit.bottom - parent.top + SHELL_BOTTOM_GAP + stackShift}px`;
         } else {
           const below = (offsetBelowCenter === undefined
             ? box.height + SHELL_BOTTOM_GAP
-            : box.height / 2 + offsetBelowCenter) + watchShift;
+            : box.height / 2 + offsetBelowCenter) + stackShift;
           pill.style.left = `${box.left - parent.left + box.width / 2 + centerShift}px`;
           pill.style.top = `${box.top - parent.top + below}px`;
         }
@@ -61,7 +57,7 @@ export function VoiceMicStatusPill(props: {
     };
     frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
-  }, [centerShift, offsetBelowCenter, ownerId, visible, watchPillShown]);
+  }, [centerShift, offsetBelowCenter, ownerId, visible]);
 
   if (!visible) return null;
   const listening = mic.conversationActive && isListening;
@@ -76,6 +72,7 @@ export function VoiceMicStatusPill(props: {
       data-desktop-pet-interactive="true"
       data-desktop-pet-window-shape="true"
       data-desktop-pet-native-scope="pet"
+      data-under-pet-pill={ownerId}
       data-voice-mic-pill={mic.conversationActive ? (listening ? 'listening' : 'paused') : 'wake'}
       className={'absolute z-[72] flex items-center gap-1.5 whitespace-nowrap rounded-full border bg-white/90 py-1 pl-2.5 pr-1 text-[11px] font-semibold shadow-[0_8px_20px_rgba(214,84,140,0.18)] backdrop-blur-md '
         + (mic.conversationActive ? 'border-primary/45 text-foreground' : 'border-border text-muted-foreground')}

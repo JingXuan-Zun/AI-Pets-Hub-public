@@ -17,6 +17,8 @@ export type CharacterMemoryItem = {
   kind: CharacterMemoryKind;
   /** Pinned items are always kept when the memory outgrows its prompt budget. */
   pinned?: boolean;
+  /** The private-chat session it was learned in (chat-sessions/sessionMemory.ts); none = main. */
+  sessionId?: string;
   source: 'auto' | 'manual';
   text: string;
   updatedAt: number;
@@ -38,6 +40,10 @@ export type CharacterMemoryState = {
   /** A hand-written memory field as it was before the last tidy-up. */
   manualBackup: { field: CharacterManualMemoryField; savedAt: number; text: string } | null;
   summary: CharacterConversationSummary | null;
+  /** Each side session's own summary (the main one is `summary`). */
+  sessionSummaries?: Record<string, CharacterConversationSummary>;
+  /** Set on a session's view of the memory (not saved): the prompt uses it as it is. */
+  viewedFor?: string;
 };
 
 export const CHARACTER_MEMORY_ITEM_MAX_LENGTH = 200;
@@ -86,6 +92,7 @@ export function normalizeCharacterMemoryItems(value: unknown): CharacterMemoryIt
       id: entry.id,
       kind: isCharacterMemoryKind(entry.kind) ? entry.kind : 'other',
       ...(entry.pinned === true ? { pinned: true } : {}),
+      ...(typeof entry.sessionId === 'string' && entry.sessionId ? { sessionId: entry.sessionId } : {}),
       source: entry.source === 'manual' ? 'manual' : 'auto',
       text,
       updatedAt: finiteNumber(entry.updatedAt, createdAt),
@@ -114,7 +121,17 @@ export function normalizeCharacterMemoryState(value: unknown): CharacterMemorySt
       text: value.manualBackup.text,
     }
     : null;
-  return { items: normalizeCharacterMemoryItems(value.items), itemsBackup, manualBackup, summary };
+  const sessionSummaries = isRecord(value.sessionSummaries)
+    ? Object.fromEntries(Object.entries(value.sessionSummaries).flatMap(([id, entry]) => (
+      isRecord(entry) && typeof entry.text === 'string' && entry.text.trim()
+        ? [[id, { coveredUntil: finiteNumber(entry.coveredUntil, 0), text: entry.text.trim().slice(0, CHARACTER_CONVERSATION_SUMMARY_MAX_LENGTH), updatedAt: finiteNumber(entry.updatedAt, 0) }]]
+        : []
+    )))
+    : undefined;
+  return {
+    items: normalizeCharacterMemoryItems(value.items), itemsBackup, manualBackup, summary,
+    ...(sessionSummaries && Object.keys(sessionSummaries).length ? { sessionSummaries } : {}),
+  };
 }
 
 let memoryItemSequence = 0;

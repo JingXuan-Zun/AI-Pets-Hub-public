@@ -33,7 +33,7 @@ export function markMemoryConflicts(
       return {
         ...clean,
         ...(planDay ? { outcomeOfPlanDay: planDay } : {}),
-        reason: `${planDay ? `这是以前那件安排（${planDay}）的结果` : '和以前记的不一样'}，批准后会改写以前那条${clean.reason ? `；${clean.reason}` : ''}`.slice(0, 200),
+        reason: `${planDay ? `这是以前那件安排（${planDay}）的结果` : '和以前记的不一样'}，记住时会改写以前那条${clean.reason ? `；${clean.reason}` : ''}`.slice(0, 200),
         replacesNodeId: named.nodeId,
         replacesText: named.text,
       };
@@ -49,7 +49,7 @@ export function markMemoryConflicts(
         if (!superseded) return proposal;
         return {
           ...proposal,
-          reason: `像是“${superseded.shared}”这件事变了，批准后会改写以前那条${proposal.reason ? `；${proposal.reason}` : ''}`.slice(0, 200),
+          reason: `像是“${superseded.shared}”这件事变了，记住时会改写以前那条${proposal.reason ? `；${proposal.reason}` : ''}`.slice(0, 200),
           replacesNodeId: superseded.memory.nodeId,
           replacesText: superseded.memory.text,
         };
@@ -57,14 +57,14 @@ export function markMemoryConflicts(
       return {
         ...proposal,
         outcomeOfPlanDay: plan.day,
-        reason: `这是以前那件安排（${plan.day}）的结果，批准后那条安排会改成结果${proposal.reason ? `；${proposal.reason}` : ''}`.slice(0, 200),
+        reason: `这是以前那件安排（${plan.day}）的结果，记住时那条安排会改成结果${proposal.reason ? `；${proposal.reason}` : ''}`.slice(0, 200),
         replacesNodeId: plan.memory.nodeId,
         replacesText: plan.memory.text,
       };
     }
     return {
       ...proposal,
-      reason: `和以前记的不一样（${found.conflict.detail}），批准后会改写那条${proposal.reason ? `；${proposal.reason}` : ''}`.slice(0, 200),
+      reason: `和以前记的不一样（${found.conflict.detail}），记住时会改写那条${proposal.reason ? `；${proposal.reason}` : ''}`.slice(0, 200),
       replacesNodeId: found.memory.nodeId,
       replacesText: found.memory.text,
     };

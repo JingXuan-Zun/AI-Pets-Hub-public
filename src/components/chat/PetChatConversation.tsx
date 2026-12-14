@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState, type CSSProperties, type HTMLAttributes, type MouseEvent } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties, type HTMLAttributes, type MouseEvent, type ReactNode } from 'react';
+import { activeChatSessionId } from '../../chat-sessions/chatSessions';
 import { type DesktopPetChatSendOptions, type DesktopPetGroupChatContinuationMode, type GroupUserAttention, type GroupUserAttentionDecision } from '../../chatState';
 import { desktopPetChatStore, useDesktopPetChatStore } from '../../chatStore';
 import { type ChatAgentApprovalDecision, type ChatMessage, type DesktopPetChatMode, type PetConfig, type PetConfigUpdateHandler } from '../../types';
@@ -48,6 +49,9 @@ interface PetChatConversationProps {
   onResolveAgentApproval?: (messageId: string, decision: ChatAgentApprovalDecision) => void | Promise<void>;
   onResolveGroupUserAttention?: (decision: GroupUserAttentionDecision, text?: string) => void | Promise<void>;
   onSaveMessageToMemory?: ChatMemorySaveHandler;
+  onBranchFromMessage?: (message: ChatMessage) => void;
+  /** Private chat: session column beside the role list (hub page). */
+  sessionPanel?: ReactNode;
   onSendMessage: (
     textOverride?: string,
     options?: DesktopPetChatSendOptions,
@@ -109,6 +113,8 @@ export default function PetChatConversation({
   onResolveAgentApproval,
   onResolveGroupUserAttention,
   onSaveMessageToMemory,
+  onBranchFromMessage,
+  sessionPanel,
   onSendMessage,
   onStopAgentRun,
   onStopGroupChat,
@@ -128,6 +134,7 @@ export default function PetChatConversation({
   onSidebarCollapsedChange,
 }: PetChatConversationProps) {
   const { scrollRegionRef } = usePetChatConversationAutoScroll({
+    conversationKey: `${chatMode}:${activePetId}:${activeChatSessionId(config, activePetId)}`,
     isTyping,
     lastMessageFromUser: messages[messages.length - 1]?.role === 'user',
     lastMessageText: messages[messages.length - 1]?.text,
@@ -292,6 +299,7 @@ export default function PetChatConversation({
               showSidebarToggle={!isSidebarControlled}
               hideModeSelector={hideModeSelector}
               pendingMemoryProposalCountByPetId={pendingMemoryProposalCountByPetId}
+              sessionPanel={sessionPanel}
               memoryProposalPanel={onUpdateConfig ? (
                 <NeuralMemoryProposalPanel
                   busyProposalId={memoryProposalActions.busyProposalId}
@@ -346,6 +354,7 @@ export default function PetChatConversation({
             }}
             onResolveAgentApproval={onResolveAgentApproval}
             onSaveMessageToMemory={onSaveMessageToMemory}
+            onBranchFromMessage={onBranchFromMessage}
             onSendMessage={onSendMessage}
             onStopAgentRun={onStopAgentRun}
             petOptions={petOptions}

@@ -63,12 +63,16 @@ function createScrollScript(options) {
   const direction = clamped > 0 ? 1 : -1;
   return createBaseInputPowerShell(String.raw`
 ${createForegroundGuardPowerShell(options, 'scroll')}
+$userCursorOrigin = New-Object DesktopPetInput+POINT
+$userCursorOriginOk = [DesktopPetInput]::GetCursorPos([ref]$userCursorOrigin)
 [void][DesktopPetInput]::SetCursorPos(${x}, ${y})
 Start-Sleep -Milliseconds 60
 for ($i = 1; $i -le ${Math.abs(clamped)}; $i++) {
   [DesktopPetInput]::mouse_event(${flag}, 0, 0, [uint32]${(direction * DESKTOP_INPUT_WHEEL_DELTA) >>> 0}, [UIntPtr]::Zero)
   Start-Sleep -Milliseconds 40
 }
+# Put the user's pointer back where it was (12-09).
+if ($userCursorOriginOk) { [void][DesktopPetInput]::SetCursorPos($userCursorOrigin.X, $userCursorOrigin.Y) }
 @{ ok = $true; action = 'scroll'; x = ${x}; y = ${y}; notches = ${clamped} } | ConvertTo-Json -Depth 4 -Compress
 `);
 }

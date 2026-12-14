@@ -1094,6 +1094,8 @@ function registerDesktopPetIpcHandlers({
     log: (message, details) => runtimeLogger?.log('backend', 'power', message, details),
   });
   registerLoggedHandle(ipcMain, runtimeLogger, 'desktop-pet:power-control', async (_event, payload) => powerControl.control(payload ?? {}));
+  // The system helper service: unlocking the locked screen (systemHelperService.cjs).
+  require('./systemHelperService.cjs').registerSystemHelperIpc({ ipcMain, registerLoggedHandle, runtimeLogger, service: require('./systemHelperService.cjs').createSystemHelperService({ log: (message, details) => runtimeLogger?.log('backend', 'system-helper', message, details) }) });
 
   registerLoggedHandle(ipcMain, runtimeLogger, 'desktop-pet:control-browser', async (_event, payload) => {
     const settings = payload?.settings && typeof payload.settings === 'object' ? payload.settings : {};

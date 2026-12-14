@@ -11,6 +11,7 @@ import { SettingsGroupTopicTimeline } from './SettingsGroupTopicTimeline';
 import { SettingsDirectedRelationshipSection } from './SettingsDirectedRelationshipSection';
 import { SettingsModelProviderTools } from './SettingsModelProviderTools';
 import { SettingsApiProfiles } from './SettingsApiProfiles';
+import { SettingsPetModels } from './SettingsPetModels';
 import { SettingsGeminiApiFields } from './SettingsGeminiApiFields';
 import { SettingsOpenAIModelPicker } from './SettingsOpenAIModelPicker';
 import { SettingsGroupChatSpeed } from './SettingsGroupChatSpeed';
@@ -655,6 +656,13 @@ export function SettingsPersonalityTab({
              ? onCommitConfig((base) => ({ ...base, settings: { ...base.settings, ...patch(base.settings) } }))
              : applySettings(patch(settings)))}
            onSetCustomApiDraft={onSetCustomApiDraft}
+         />
+         <SettingsPetModels
+           config={localConfig}
+           noDragRegionStyle={noDragRegionStyle}
+           onCommitSettings={(patch) => (onCommitConfig
+             ? onCommitConfig((base) => ({ ...base, settings: { ...base.settings, ...patch(base.settings) } }))
+             : applySettings(patch(settings)))}
          />
        </div> : null}
 

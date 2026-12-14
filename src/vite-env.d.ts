@@ -1051,6 +1051,21 @@ interface Window {
       onStatus: (callback: (status: import('./weixin-bridge/weixinBridgeSettings').WeixinBridgeStatus | null) => void) => () => void;
       onMessage: (callback: (message: import('./weixin-bridge/weixinBridgeSettings').WeixinInboundMessage | null) => void) => () => void;
     };
+    /** Our own phone app (Android) over the home network (electron/phoneAppServer.cjs). */
+    phoneApp?: {
+      status: () => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppStatus>;
+      start: () => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppStatus>;
+      stop: () => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppStatus>;
+      createPairing: () => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppPairing | { ok: false; error?: string }>;
+      cancelPairing: () => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppStatus>;
+      revokeDevice: (deviceId: string) => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppResult>;
+      removeDevice: (deviceId: string) => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppResult>;
+      push: (deviceId: string, event: string, data: unknown) => Promise<{ ok: boolean; delivered?: number; error?: string }>;
+      onStatus: (callback: (status: import('./phone-app-bridge/phoneAppTypes').PhoneAppStatus | null) => void) => () => void;
+      onMessage: (callback: (message: import('./phone-app-bridge/phoneAppTypes').PhoneAppInboundMessage | null) => void) => () => void;
+      onContextRequest: (callback: (request: { requestId: string } | null) => void) => () => void;
+      respondContext: (requestId: string, context: import('./phone-app-bridge/phoneOfflineContext').PhoneOfflineContext) => Promise<{ ok: boolean }>;
+    };
     /** Plugin packages in userData/plugins (electron/pluginPackageService.cjs). */
     plugins?: {
       list: () => Promise<{ ok: boolean; plugins: unknown[]; error?: string }>;
@@ -1090,6 +1105,15 @@ interface Window {
       at?: number; cancelled?: boolean; command?: string[]; dryRun?: boolean; error?: string; kind?: string; ok: boolean; reason?: string;
       scheduled?: { at: number; kind: string } | null; seconds?: number; unsaved?: string[]; was?: { at: number; kind: string } | null;
     }>;
+    /** The system helper service: unlocking the locked screen with the saved password (electron/systemHelperService.cjs). */
+    systemHelper?: {
+      clearPassword: () => Promise<{ error?: string; ok: boolean }>;
+      install: () => Promise<import('./system-helper/systemHelperTypes').SystemHelperStatus & { declined?: boolean; error?: string }>;
+      setPassword: (password: string) => Promise<{ error?: string; ok: boolean }>;
+      status: () => Promise<import('./system-helper/systemHelperTypes').SystemHelperStatus>;
+      uninstall: () => Promise<{ declined?: boolean; error?: string; ok: boolean }>;
+      unlock: () => Promise<{ ok: boolean; reason?: string }>;
+    };
     knownFolders?: {
       list: () => Promise<{ drives?: string[]; error?: string; folders?: Array<{ label: string; path: string }>; ok: boolean }>;
       reveal: (path: string) => Promise<{ error?: string; kind?: 'directory' | 'file'; ok: boolean; path?: string }>;

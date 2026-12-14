@@ -42,7 +42,7 @@ export function hasSharedUserMemory(items: CharacterMemoryItem[], text: string) 
 
 export function addSharedUserMemoryItem(
   config: PetConfig,
-  input: { kind?: CharacterMemoryKind; text: string },
+  input: { kind?: CharacterMemoryKind; sessionId?: string; text: string },
   now = Date.now(),
 ): PetConfig {
   const text = compactMemoryText(input.text);
@@ -52,6 +52,7 @@ export function addSharedUserMemoryItem(
     createdAt: now,
     id: createCharacterMemoryItemId(now),
     kind: input.kind ?? 'other',
+    ...(input.sessionId && input.sessionId !== 'main' ? { sessionId: input.sessionId } : {}),
     source: 'manual',
     text,
     updatedAt: now,
@@ -162,7 +163,7 @@ export function buildSharedUserMemoryExtractionPrompt(input: {
       '只记关于用户本人、以后仍然有用的事实：个人信息、喜好和忌讳、习惯、重要的日子和约定。',
       '只依据用户自己说的话来写，忠实于原意；角色回复里补充、猜测或扩写的细节一律不要写进去。',
       '如果用户要记的内容 known 里已经有了，或者不是关于用户的事实（比如只是让角色记住一句台词），就不记。',
-      '新的事实跟 known 里某条带 id 的记忆矛盾、或是它的更新（例如以前记的是“11月9日要开会”，现在说那天放假），就在这条里写 replaces: 那条的 id，批准后会替换旧的，而不是两条都留着。',
+      '新的事实跟 known 里某条带 id 的记忆矛盾、或是它的更新（例如以前记的是“11月9日要开会”，现在说那天放假），就在这条里写 replaces: 那条的 id，记住时会替换旧的，而不是两条都留着。',
       MEMORY_DATE_RULE,
       '每条用中文写成一句简短的事实陈述（例如“用户对芒果过敏”），不超过 60 字。',
       `kind 只能是：${CHARACTER_MEMORY_KINDS.join('、')}（个人信息/喜好/约定/经历/其他）。`,

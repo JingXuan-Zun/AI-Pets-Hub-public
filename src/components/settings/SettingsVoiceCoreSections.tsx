@@ -114,7 +114,7 @@ export function SettingsVoiceGeneralSection({
         <div className="mb-3 flex items-center justify-between gap-3">
           <div className="space-y-1">
             <div className="text-2xs font-bold uppercase tracking-widest text-muted-foreground">播报语速</div>
-            <div className="text-2xs text-muted-foreground">控制语音播放快慢，对 Edge-TTS、API 语音和本地语音都生效。</div>
+            <div className="text-2xs text-muted-foreground">所有角色默认的语音快慢，对 Edge-TTS、API 语音和本地语音都生效。想让某个角色快一点或慢一点，到下面「角色语音」里单独调。</div>
           </div>
           <div className="font-mono text-2xs text-primary">{formatSpeechPlaybackRate(speechPlaybackRate)}</div>
         </div>

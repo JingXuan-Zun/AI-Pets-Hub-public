@@ -7,7 +7,7 @@ import path from 'node:path';
 import { classifyLoopActionRisk } from '../src/agent/loop/loopApproval';
 import { SIGN_IN_TITLE, SIGN_IN_WALL } from '../src/agent/conversation/desktopDeadEnds';
 // The desktop failure words joined the one fallback list (audit 12-01, item 5).
-import { FAILED_OUTPUT as FAILED_RESULT } from '../src/agent/conversation/conversationTools';
+import { FAILED_OUTPUT as FAILED_RESULT, redactTypedText } from '../src/agent/conversation/conversationTools';
 import { HER_BROWSER_REQUEST } from '../src/agent/conversation/conversationRequestHints';
 
 // "用你的浏览器查" sends web_search back to her own browser (2026-11-06).
@@ -29,6 +29,20 @@ assert.equal(classifyLoopActionRisk(enter, { previousAction: typed, windowProces
 assert.equal(classifyLoopActionRisk(enter, { previousAction: typed, windowProcessName: 'chrome' }).risk, 'confirm');
 assert.equal(classifyLoopActionRisk(enter, { previousAction: typed }).risk, 'confirm', 'unknown window still asks');
 assert.equal(classifyLoopActionRisk({ action: 'press_keys', keys: '%{F4}' }, { windowProcessName: 'Notepad' }).risk, 'confirm', 'Alt+F4 always asks');
+// 12-08 (user): logging in asked at every step. Enter after a sign-in or search field: no question;
+// after a comment / message field or in a chat app: asked every time; an unknown field: asked, but
+// "今天都允许" covers it (soft).
+const after = (field: string, process = 'chrome') => classifyLoopActionRisk(enter, { previousAction: typed, previousLabel: field, windowProcessName: process });
+for (const field of ['密码', '请输入账号', '手机号/邮箱', '验证码', '搜索', 'Password', 'Username', 'Search Bilibili']) assert.equal(after(field).risk, 'scope', field);
+for (const field of ['发条友善的评论', '写下你的留言', '发送消息', 'Add a comment', 'Message']) assert.deepEqual([after(field).risk, after(field).soft], ['confirm', undefined], field);
+assert.deepEqual([after('密码', 'QQ').risk, after('密码', 'QQ').soft], ['confirm', undefined], 'a chat app sends whatever the field');
+assert.deepEqual([after('').risk, after('').soft], ['confirm', true], 'unknown field: asked, covered by 今天都允许');
+assert.equal(classifyLoopActionRisk({ action: 'click' }, { elementLabel: '提交订单' }).risk, 'confirm', 'paying still asks');
+// What she typed (a password) is not kept in the saved step record.
+const redacted = redactTypedText({ arguments: JSON.stringify({ target: '3', text: 'hunter2-secret' }), name: 'type_text' });
+assert.ok(!redacted.includes('hunter2') && redacted.includes('14 个字，已隐藏') && redacted.includes('"target":"3"'));
+assert.equal(redactTypedText({ arguments: '{"window":"记事本"}', name: 'read_window' }), '{"window":"记事本"}');
+
 
 // Sign-in / activation walls.
 for (const title of ['versions.csv - Excel (未经授权产品)', '登录以设置 Office', 'Microsoft Office 激活向导', '输入产品密钥', 'Unlicensed Product', 'Sign in to set up Office', '登录']) {

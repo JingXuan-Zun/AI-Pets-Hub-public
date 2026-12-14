@@ -2372,13 +2372,204 @@ var require_browser = __commonJS({
   }
 });
 
+// electron/pluginApiRules.cjs
+var require_pluginApiRules = __commonJS({
+  "electron/pluginApiRules.cjs"(exports, module) {
+    var TOOL_NAME = /^[a-z][a-z0-9_]{0,40}$/u;
+    var ARG_KEY = /^[A-Za-z][A-Za-z0-9_]{0,40}$/u;
+    var SECRET_KEY = /^[A-Za-z][A-Za-z0-9_]{0,30}$/u;
+    var HEADER_NAME = /^[A-Za-z0-9-]{1,60}$/u;
+    var METHODS = /* @__PURE__ */ new Set(["GET", "POST"]);
+    var ARG_TYPES = /* @__PURE__ */ new Set(["string", "number", "boolean"]);
+    var PLACEHOLDER = /\{\{\s*([A-Za-z][A-Za-z0-9_.]{0,60})\s*\}\}/gu;
+    var MAX_TOOLS = 20;
+    function text2(value, max = 500) {
+      return typeof value === "string" ? value.trim().slice(0, max) : "";
+    }
+    function isPrivateHost(hostname) {
+      const host = hostname.toLowerCase().replace(/^\[|\]$/gu, "");
+      if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) return true;
+      if (/^[\d.]+$/u.test(host)) {
+        const [a, b] = host.split(".").map(Number);
+        return a === 10 || a === 127 || a === 0 || a === 169 && b === 254 || a === 172 && b >= 16 && b <= 31 || a === 192 && b === 168 || a === 100 && b >= 64 && b <= 127;
+      }
+      return host.includes(":");
+    }
+    function placeholders(value) {
+      return [...String(value).matchAll(PLACEHOLDER)].map((match) => match[1]);
+    }
+    function templateStrings(value, depth = 0) {
+      if (depth > 6) throw new Error("too-deep");
+      if (typeof value === "string") return [value];
+      if (Array.isArray(value)) return value.slice(0, 50).flatMap((item) => templateStrings(item, depth + 1));
+      if (value && typeof value === "object") return Object.values(value).slice(0, 50).flatMap((item) => templateStrings(item, depth + 1));
+      return [];
+    }
+    function doubleBraces(value) {
+      return typeof value === "string" ? value.replace(/(^|[^{])\{([A-Za-z][A-Za-z0-9_]{0,40})\}(?!\})/gu, "$1{{$2}}") : value;
+    }
+    function deepDoubleBraces(value) {
+      if (typeof value === "string") return doubleBraces(value);
+      if (Array.isArray(value)) return value.map(deepDoubleBraces);
+      if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, deepDoubleBraces(item)]));
+      return value;
+    }
+    function stringMap(value, maxEntries = 20) {
+      if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+      return Object.fromEntries(Object.entries(value).filter(([key, item]) => /^[A-Za-z0-9_.[\]-]{1,60}$/u.test(key) && ["string", "number", "boolean"].includes(typeof item)).slice(0, maxEntries).map(([key, item]) => [key, String(item).slice(0, 500)]));
+    }
+    function normalizeApiSection(raw) {
+      if (!raw || typeof raw !== "object") return { error: "api \u63D2\u4EF6\u9700\u8981\u5199 api\uFF08\u63A5\u53E3\u5730\u5740\u548C\u5DE5\u5177\uFF09\u3002" };
+      let base;
+      try {
+        base = new URL(text2(raw.baseUrl, 300));
+      } catch {
+        return { error: "api.baseUrl \u4E0D\u662F\u4E00\u4E2A\u7F51\u5740\u3002" };
+      }
+      if (base.protocol !== "https:") return { error: "api.baseUrl \u5FC5\u987B\u662F https \u5730\u5740\u3002" };
+      if (isPrivateHost(base.hostname)) return { error: "api \u63D2\u4EF6\u4E0D\u80FD\u8C03\u7528\u672C\u673A\u6216\u5C40\u57DF\u7F51\u5730\u5740\u3002" };
+      if (base.username || base.password || base.search || base.hash) return { error: "api.baseUrl \u91CC\u4E0D\u80FD\u5E26\u8D26\u53F7\u3001\u53C2\u6570\u6216 #\u3002" };
+      const secrets = (Array.isArray(raw.secrets) ? raw.secrets : []).slice(0, 5).map((item) => ({
+        getUrl: /^https:\/\//u.test(text2(item?.getUrl, 300)) ? text2(item.getUrl, 300) : "",
+        help: text2(item?.help, 200),
+        key: text2(item?.key, 31),
+        label: text2(item?.label, 40) || text2(item?.key, 31)
+      })).filter((item) => SECRET_KEY.test(item.key));
+      const secretKeys = new Set(secrets.map((item) => item.key));
+      let auth = null;
+      if (raw.auth && typeof raw.auth === "object") {
+        const where = raw.auth.in === "query" ? "query" : "header";
+        const name = text2(raw.auth.name, 60);
+        const value = text2(raw.auth.value, 300);
+        if (!HEADER_NAME.test(name) || !value) return { error: 'api.auth \u8981\u5199 name\uFF08\u8BF7\u6C42\u5934\u6216\u53C2\u6570\u540D\uFF09\u548C value\uFF08\u4F8B\u5982 "Bearer {{secret.apiKey}}"\uFF09\u3002' };
+        const used = placeholders(value);
+        if (!used.length || used.some((item) => !item.startsWith("secret.") || !secretKeys.has(item.slice(7)))) {
+          return { error: "api.auth.value \u91CC\u53EA\u80FD\u7528 {{secret.\u540D\u5B57}}\uFF0C\u540D\u5B57\u8981\u5728 api.secrets \u91CC\u58F0\u660E\u3002" };
+        }
+        auth = { in: where, name, value };
+      }
+      const tools = [];
+      for (const item of (Array.isArray(raw.tools) ? raw.tools : []).slice(0, MAX_TOOLS)) {
+        const name = text2(item?.name, 41);
+        if (!TOOL_NAME.test(name)) return { error: `\u5DE5\u5177\u540D\u201C${name}\u201D\u4E0D\u5408\u683C\uFF1A\u5C0F\u5199\u82F1\u6587\u3001\u6570\u5B57\u548C\u4E0B\u5212\u7EBF\u3002` };
+        if (tools.some((tool) => tool.name === name)) return { error: `\u5DE5\u5177\u540D\u201C${name}\u201D\u91CD\u590D\u4E86\u3002` };
+        const method = text2(item?.method, 6).toUpperCase() || "GET";
+        if (!METHODS.has(method)) return { error: `\u5DE5\u5177\u201C${name}\u201D\u7684 method \u53EA\u80FD\u662F GET \u6216 POST\u3002` };
+        const args = (Array.isArray(item?.args) ? item.args : []).slice(0, 12).map((arg) => ({
+          description: text2(arg?.description, 200),
+          key: text2(arg?.key, 41),
+          required: arg?.required === true,
+          type: ARG_TYPES.has(arg?.type) ? arg.type : "string"
+        })).filter((arg) => ARG_KEY.test(arg.key));
+        const argKeys = new Set(args.map((arg) => arg.key));
+        const path = doubleBraces(text2(item?.path, 300)) || "/";
+        if (!path.startsWith("/") || path.includes("..") || /[?#]/u.test(path.replace(PLACEHOLDER, ""))) return { error: `\u5DE5\u5177\u201C${name}\u201D\u7684 path \u8981\u4EE5 / \u5F00\u5934\uFF0C\u4E0D\u80FD\u5E26 ? # \u6216 ..` };
+        if (/[{}]/u.test(path.replace(PLACEHOLDER, ""))) return { error: `\u5DE5\u5177\u201C${name}\u201D\u7684 path \u91CC\u6709\u6CA1\u8BA4\u51FA\u6765\u7684 { }\uFF1A\u53C2\u6570\u5199\u6210 {{\u540D\u5B57}}\u3002` };
+        const query = Object.fromEntries(Object.entries(stringMap(item?.query)).map(([key, value]) => [key, doubleBraces(value)]));
+        const headers = Object.fromEntries(Object.entries(stringMap(item?.headers, 10)).filter(([key]) => HEADER_NAME.test(key) && !/^(authorization|cookie|host)$/iu.test(key)).map(([key, value]) => [key, doubleBraces(value)]));
+        let body = null;
+        if (method === "POST" && item?.body !== void 0 && item?.body !== null) {
+          if (typeof item.body !== "object") return { error: `\u5DE5\u5177\u201C${name}\u201D\u7684 body \u8981\u662F JSON \u5BF9\u8C61\u3002` };
+          try {
+            templateStrings(item.body);
+          } catch {
+            return { error: `\u5DE5\u5177\u201C${name}\u201D\u7684 body \u5D4C\u5957\u592A\u6DF1\u3002` };
+          }
+          if (JSON.stringify(item.body).length > 8e3) return { error: `\u5DE5\u5177\u201C${name}\u201D\u7684 body \u592A\u5927\u3002` };
+          body = deepDoubleBraces(item.body);
+        }
+        const used = [path, ...Object.values(query), ...Object.values(headers), ...body ? templateStrings(body) : []].flatMap(placeholders);
+        const unknown = used.find((key) => !argKeys.has(key));
+        if (unknown) {
+          return { error: unknown.startsWith("secret.") ? `\u5DE5\u5177\u201C${name}\u201D\uFF1A\u5BC6\u94A5\u53EA\u80FD\u653E\u5728 api.auth \u91CC\u3002` : `\u5DE5\u5177\u201C${name}\u201D\u7528\u4E86 {{${unknown}}}\uFF0C\u4F46 args \u91CC\u6CA1\u6709\u8FD9\u4E2A\u53C2\u6570\u3002` };
+        }
+        tools.push({ args, body, description: text2(item?.description, 300), headers, method, name, path, pick: text2(item?.pick, 120), query });
+      }
+      if (!tools.length) return { error: "api \u63D2\u4EF6\u81F3\u5C11\u8981\u6709\u4E00\u4E2A\u5DE5\u5177\uFF08api.tools\uFF09\u3002" };
+      return { api: { auth, baseUrl: base.toString().replace(/\/+$/u, ""), secrets, tools } };
+    }
+    function fill(template, args, encode) {
+      return String(template).replace(PLACEHOLDER, (_match, key) => {
+        const value = args[key];
+        return value === void 0 || value === null ? "" : encode(String(value));
+      });
+    }
+    function fillBody(value, args) {
+      if (typeof value === "string") {
+        const whole = /^\{\{\s*([A-Za-z][A-Za-z0-9_]{0,40})\s*\}\}$/u.exec(value);
+        if (whole) return args[whole[1]] ?? null;
+        return fill(value, args, (item) => item);
+      }
+      if (Array.isArray(value)) return value.map((item) => fillBody(item, args));
+      if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, fillBody(item, args)]));
+      return value;
+    }
+    function checkArgs(tool, input) {
+      const args = {};
+      for (const arg of tool.args) {
+        let value = input?.[arg.key];
+        if (value === void 0 || value === null || value === "") {
+          if (arg.required) return { error: `\u7F3A\u5C11\u53C2\u6570 ${arg.key}\uFF08${arg.description || "\u5FC5\u586B"}\uFF09\u3002` };
+          continue;
+        }
+        if (arg.type === "number") {
+          value = Number(value);
+          if (!Number.isFinite(value)) return { error: `\u53C2\u6570 ${arg.key} \u8981\u662F\u6570\u5B57\u3002` };
+        } else if (arg.type === "boolean") {
+          value = value === true || value === "true";
+        } else {
+          value = String(value).slice(0, 2e3);
+        }
+        args[arg.key] = value;
+      }
+      return { args };
+    }
+    function buildApiRequest(api, toolName, input, secrets = {}) {
+      const tool = api.tools.find((item) => item.name === toolName);
+      if (!tool) return { error: `\u6CA1\u6709\u5DE5\u5177 ${toolName}\uFF0C\u6709\uFF1A${api.tools.map((item) => item.name).join("\u3001")}` };
+      const checked = checkArgs(tool, input);
+      if (checked.error) return checked;
+      const { args } = checked;
+      const base = new URL(api.baseUrl);
+      const url = new URL(`${base.pathname.replace(/\/+$/u, "")}${fill(tool.path, args, encodeURIComponent)}`, base.origin);
+      const basePath = base.pathname.replace(/\/+$/u, "");
+      if (url.origin !== base.origin || basePath && !`${url.pathname}/`.startsWith(`${basePath}/`)) return { error: "\u8BF7\u6C42\u5730\u5740\u8DD1\u51FA\u4E86\u63D2\u4EF6\u7684\u63A5\u53E3\u5730\u5740\uFF0C\u6CA1\u6709\u53D1\u51FA\u3002" };
+      for (const [key, template] of Object.entries(tool.query)) {
+        const value = fill(template, args, (item) => item);
+        if (value !== "") url.searchParams.set(key, value);
+      }
+      const headers = { Accept: "application/json, text/plain;q=0.8, */*;q=0.5" };
+      for (const [key, template] of Object.entries(tool.headers)) headers[key] = fill(template, args, (item) => item.replace(/[\r\n]/gu, " "));
+      const missing = api.secrets.filter((item) => !secrets[item.key]);
+      if (api.auth) {
+        if (missing.length) return { error: `\u8FD8\u6CA1\u586B\u5BC6\u94A5\uFF1A${missing.map((item) => item.label).join("\u3001")}\u3002\u8BF7\u7528\u6237\u5728\u63D2\u4EF6\u9875\u9762\u91CC\u586B\u5199\u3002`, needsSecrets: true };
+        const value = api.auth.value.replace(PLACEHOLDER, (_match, key) => String(secrets[key.slice(7)] ?? ""));
+        if (api.auth.in === "query") url.searchParams.set(api.auth.name, value);
+        else headers[api.auth.name] = value;
+      }
+      const init = { headers, method: tool.method };
+      if (tool.method === "POST") {
+        headers["Content-Type"] = "application/json";
+        init.body = JSON.stringify(tool.body ? fillBody(tool.body, args) : args);
+      }
+      return { init, tool, url: url.toString() };
+    }
+    function pickPath(data, path) {
+      if (!path) return data;
+      return path.split(".").filter(Boolean).reduce((value, part) => value === void 0 || value === null ? void 0 : value[/^\d+$/u.test(part) ? Number(part) : part], data);
+    }
+    module.exports = { buildApiRequest, isPrivateHost, normalizeApiSection, pickPath };
+  }
+});
+
 // electron/pluginManifestRules.cjs
 var require_pluginManifestRules = __commonJS({
   "electron/pluginManifestRules.cjs"(exports, module) {
     var MANIFEST_FILE = "plugin.json";
     var SKILL_FILE = "SKILL.md";
+    var { normalizeApiSection } = require_pluginApiRules();
     var ID_PATTERN = /^[a-z0-9][a-z0-9._-]{1,62}$/u;
-    var KINDS = /* @__PURE__ */ new Set(["skill", "mcp"]);
+    var KINDS = /* @__PURE__ */ new Set(["skill", "mcp", "api"]);
     var PERMISSIONS = /* @__PURE__ */ new Set(["read-instructions", "run-program", "network", "send-messages", "credentials", "change-computer"]);
     function text2(value, max = 500) {
       return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -2445,17 +2636,24 @@ var require_pluginManifestRules = __commonJS({
       const id = text2(raw.id, 63);
       if (!ID_PATTERN.test(id)) return { error: `\u63D2\u4EF6 id\u201C${id}\u201D\u4E0D\u5408\u683C\uFF1A\u53EA\u80FD\u7528\u5C0F\u5199\u5B57\u6BCD\u3001\u6570\u5B57\u3001\u70B9\u3001\u6A2A\u7EBF\u548C\u4E0B\u5212\u7EBF\uFF0C2\uFF5E63 \u4E2A\u5B57\u7B26\u3002` };
       const kind = text2(raw.kind, 20);
-      if (!KINDS.has(kind)) return { error: `\u4E0D\u652F\u6301\u7684\u63D2\u4EF6\u7C7B\u578B\u201C${kind}\u201D\uFF1A\u76EE\u524D\u652F\u6301 skill\uFF08\u6280\u80FD\uFF09\u548C mcp\uFF08\u5DE5\u5177\u670D\u52A1\u5668\uFF09\u3002` };
+      if (!KINDS.has(kind)) return { error: `\u4E0D\u652F\u6301\u7684\u63D2\u4EF6\u7C7B\u578B\u201C${kind}\u201D\uFF1A\u76EE\u524D\u652F\u6301 skill\uFF08\u6280\u80FD\uFF09\u3001mcp\uFF08\u5DE5\u5177\u670D\u52A1\u5668\uFF09\u548C api\uFF08\u8C03\u7528\u7F51\u4E0A\u63A5\u53E3\u7684\u5DE5\u5177\uFF09\u3002` };
       const name = text2(raw.name, 60);
       const description = text2(raw.description, 300);
       if (!name || !description) return { error: "plugin.json \u9700\u8981 name\uFF08\u540D\u5B57\uFF09\u548C description\uFF08\u4E00\u53E5\u8BDD\u8BF4\u660E\uFF09\u3002" };
       const skill = kind === "skill" ? { file: text2(raw.skill?.file, 200) || SKILL_FILE } : null;
       const mcp = kind === "mcp" ? mcpEntry(raw.mcp) : null;
       if (kind === "mcp" && !mcp) return { error: "mcp \u63D2\u4EF6\u9700\u8981\u5199 mcp.command\uFF08\u542F\u52A8\u547D\u4EE4\uFF09\u6216 mcp.url\uFF08\u670D\u52A1\u5730\u5740\uFF09\u3002" };
-      const permissions = textList(raw.permissions, 10, 40).filter((item) => PERMISSIONS.has(item));
+      const apiResult = kind === "api" ? normalizeApiSection(raw.api) : null;
+      if (apiResult?.error) return { error: apiResult.error };
+      const api = apiResult?.api ?? null;
+      let permissions = textList(raw.permissions, 10, 40).filter((item) => PERMISSIONS.has(item));
+      if (api) permissions = [.../* @__PURE__ */ new Set([...permissions.filter((item) => item !== "run-program" && item !== "read-instructions"), "network", ...api.secrets.length ? ["credentials"] : []])];
+      const basedOn = raw.basedOn && typeof raw.basedOn === "object" && text2(raw.basedOn.name, 120) ? { license: text2(raw.basedOn.license, 60), name: text2(raw.basedOn.name, 120), url: /^https:\/\//u.test(text2(raw.basedOn.url, 300)) ? text2(raw.basedOn.url, 300) : "" } : null;
       return {
         manifest: {
+          api,
           author: text2(raw.author, 80),
+          basedOn,
           description,
           examples: textList(raw.examples, 8, 120),
           homepage: text2(raw.homepage, 300),
@@ -2489,6 +2687,22 @@ var require_pluginZipRules = __commonJS({
     var { MANIFEST_FILE, SKILL_FILE, normalizePluginManifest: normalizePluginManifest2, readFrontMatter: readFrontMatter2, toId: toId2, ID_PATTERN } = require_pluginManifestRules();
     var MAX_ZIP_BYTES = 10 * 1024 * 1024;
     var MAX_FILES = 2e3;
+    var MAX_UNPACKED_BYTES = 100 * 1024 * 1024;
+    function unzipWithLimits(bytes, { maxFiles = MAX_FILES, maxFileBytes = MAX_UNPACKED_BYTES, maxTotalBytes = MAX_UNPACKED_BYTES } = {}) {
+      let count = 0;
+      let total = 0;
+      return unzipSync(bytes, {
+        filter(file) {
+          count += 1;
+          if (count > maxFiles) throw new Error(`\u538B\u7F29\u5305\u91CC\u6587\u4EF6\u592A\u591A\uFF08\u8D85\u8FC7 ${maxFiles} \u4E2A\uFF09\uFF0C\u4E0D\u50CF\u4E00\u4E2A\u63D2\u4EF6\u3002`);
+          const size = Number(file.originalSize) || 0;
+          if (size > maxFileBytes) throw new Error(`\u538B\u7F29\u5305\u91CC\u7684 ${file.name} \u89E3\u538B\u540E\u6709 ${Math.round(size / 1048576)} MB\uFF0C\u592A\u5927\u4E86\u3002`);
+          total += size;
+          if (total > maxTotalBytes) throw new Error(`\u538B\u7F29\u5305\u89E3\u538B\u540E\u8D85\u8FC7 ${Math.round(maxTotalBytes / 1048576)} MB\uFF0C\u4E0D\u50CF\u4E00\u4E2A\u63D2\u4EF6\u3002`);
+          return true;
+        }
+      });
+    }
     var SKIPPED_PARTS = /* @__PURE__ */ new Set([".git", "node_modules", "__pycache__", ".venv", "__MACOSX"]);
     function safeEntry(name) {
       if (name.startsWith("/") || name.includes("\\") || /^[a-z]:/iu.test(name)) return false;
@@ -2503,9 +2717,9 @@ var require_pluginZipRules = __commonJS({
       if (bytes.byteLength > MAX_ZIP_BYTES) return { error: "\u63D2\u4EF6\u538B\u7F29\u5305\u8D85\u8FC7 10 MB\u3002" };
       let entries;
       try {
-        entries = unzipSync(bytes);
-      } catch {
-        return { error: "\u8FD9\u4E0D\u662F\u4E00\u4E2A\u80FD\u6253\u5F00\u7684 zip \u538B\u7F29\u5305\u3002" };
+        entries = unzipWithLimits(bytes);
+      } catch (error) {
+        return { error: /压缩包/u.test(error?.message ?? "") ? error.message : "\u8FD9\u4E0D\u662F\u4E00\u4E2A\u80FD\u6253\u5F00\u7684 zip \u538B\u7F29\u5305\u3002" };
       }
       const names = Object.keys(entries).filter((name) => !name.endsWith("/") && safeEntry(name));
       if (names.length > MAX_FILES) return { error: `\u538B\u7F29\u5305\u91CC\u6587\u4EF6\u592A\u591A\uFF08${names.length} \u4E2A\uFF09\u3002` };
@@ -2534,7 +2748,7 @@ var require_pluginZipRules = __commonJS({
       if (!result.manifest) return { error: result.error };
       return { files, manifest: result.manifest, zip: zipSync2(files, { level: 6 }) };
     }
-    module.exports = { MAX_ZIP_BYTES, readPluginZip: readPluginZip2 };
+    module.exports = { MAX_ZIP_BYTES, readPluginZip: readPluginZip2, unzipWithLimits };
   }
 });
 
@@ -2581,12 +2795,16 @@ async function load() {
   $('status').textContent = data.items.length ? '\u5F85\u5BA1\u6838 ' + data.items.length + ' \u4E2A' : '\u6CA1\u6709\u5F85\u5BA1\u6838\u7684\u63D2\u4EF6\u3002';
   $('list').replaceChildren(...data.items.map((item) => {
     const m = item.manifest; const card = el('div', undefined, 'card');
-    card.append(el('h3', m.name + '  ' + m.id + ' v' + m.version + '\uFF08' + (m.kind === 'mcp' ? 'MCP \u5DE5\u5177' : '\u6280\u80FD') + '\uFF09'));
+    card.append(el('h3', m.name + '  ' + m.id + ' v' + m.version + '\uFF08' + (m.kind === 'mcp' ? 'MCP \u5DE5\u5177' : m.kind === 'api' ? 'API \u5DE5\u5177' : '\u6280\u80FD') + '\uFF09'));
     if (item.replaces) card.append(el('div', '\u4F1A\u66FF\u6362\u5DF2\u53D1\u5E03\u7684 v' + item.replaces + '\uFF1A\u786E\u8BA4\u662F\u540C\u4E00\u4E2A\u4F5C\u8005\u7684\u66F4\u65B0\u3002', 'warn'));
     card.append(el('p', m.description));
     card.append(el('div', '\u4F5C\u8005\uFF1A' + (m.author || '\u672A\u586B') + '\u3000\u5927\u5C0F\uFF1A' + Math.round(item.size / 1024) + ' KB\u3000\u4E0A\u4F20\uFF1A' + item.uploadedAt, 'meta'));
     card.append(el('div', '\u6743\u9650\uFF1A' + m.permissions.join('\u3001'), 'meta'));
     if (m.mcp) card.append(el('pre', '\u542F\u52A8\u65B9\u5F0F\uFF1A' + (m.mcp.url || [m.mcp.command, ...m.mcp.args].join(' '))));
+    if (m.api) card.append(el('pre', '\u53EA\u8BBF\u95EE\uFF1A' + m.api.baseUrl + '
+\u5DE5\u5177\uFF1A' + m.api.tools.map((t) => t.method + ' ' + t.path + '\uFF08' + t.name + '\uFF09').join('\uFF1B') + (m.api.secrets.length ? '
+\u8981\u7528\u6237\u586B\uFF1A' + m.api.secrets.map((s) => s.label).join('\u3001') : '')));
+    if (m.basedOn) card.append(el('div', '\u7167\u7740 ' + m.basedOn.name + ' \u505A\u7684' + (m.basedOn.license ? '\uFF08\u8BB8\u53EF\u8BC1 ' + m.basedOn.license + '\uFF0C\u786E\u8BA4\u5141\u8BB8\u6539\u7F16\uFF09' : '\uFF08\u6CA1\u5199\u8BB8\u53EF\u8BC1\uFF0C\u786E\u8BA4\u5141\u8BB8\u6539\u7F16\uFF09'), 'warn'));
     if (m.requires.length) card.append(el('div', '\u9700\u8981\uFF1A' + m.requires.map((r) => r.name).join('\u3001'), 'meta'));
     const actions = el('div'); actions.style.marginTop = '10px';
     const zip = el('button', '\u4E0B\u8F7D\u68C0\u67E5', 'ghost');
@@ -3738,7 +3956,9 @@ function catalogEntry(manifest, meta) {
     sha256: meta.sha256,
     size: meta.size,
     useWhen: manifest.useWhen,
-    version: manifest.version
+    version: manifest.version,
+    ...manifest.api ? { apiHost: new URL(manifest.api.baseUrl).hostname, apiTools: manifest.api.tools.map((tool) => tool.name) } : {},
+    ...manifest.basedOn ? { basedOn: manifest.basedOn } : {}
   };
 }
 async function handleUpload(request, env, now) {
@@ -3820,7 +4040,7 @@ async function route(request, env, now, fetchImpl) {
     const configured = Boolean(env.PLUGINS && env.RATE_DB && env.RATE_SALT);
     return json({ configured, ok: true, reviewEnabled: Boolean(env.ADMIN_TOKEN), uploadsEnabled: configured && env.UPLOADS_ENABLED === "true" });
   }
-  const update = /^\/updates\/(latest\.json|app-update-[0-9]+\.[0-9]+\.[0-9]+\.zip|AI-Pets-Hub-(?:Setup-)?[0-9]+\.[0-9]+\.[0-9]+\.exe)$/u.exec(path);
+  const update = /^\/updates\/(latest\.json|app-update-[0-9]+\.[0-9]+\.[0-9]+(?:-from-[0-9]+\.[0-9]+\.[0-9]+)?\.zip|AI-Pets-Hub-(?:Setup-)?[0-9]+\.[0-9]+\.[0-9]+\.exe)$/u.exec(path);
   if (request.method === "GET" && update) {
     requireConfig(env, false);
     const object = await env.PLUGINS.get(`updates/${update[1]}`);

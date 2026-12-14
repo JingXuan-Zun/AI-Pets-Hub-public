@@ -4,6 +4,16 @@ const { createForegroundGuardPowerShell } = require('./desktopInputForegroundGua
 function createMouseInputPreflight(options, prepared) {
   const { x, y, button, clicks, forceMouseEventFallback, forceTouchInjectionFallback, shouldKeyboardFallback, keyboardFallback } = prepared;
   return captureScriptFragment`
+# 12-09 (user): her clicks moved the user's own pointer and left it there. Remember where it was;
+# every way out of this script puts it back (Restore-DesktopPetUserCursor).
+$userCursorOrigin = New-Object DesktopPetInput+POINT
+$userCursorOriginOk = [DesktopPetInput]::GetCursorPos([ref]$userCursorOrigin)
+function Restore-DesktopPetUserCursor {
+  if ($userCursorOriginOk) {
+    Start-Sleep -Milliseconds 60
+    [void][DesktopPetInput]::SetCursorPos($userCursorOrigin.X, $userCursorOrigin.Y)
+  }
+}
 $processElevated = Test-DesktopPetInputCurrentProcessElevated
 $foregroundBefore = Get-DesktopPetInputForegroundSnapshot
 ${createForegroundGuardPowerShell(options, options.action)}

@@ -30,7 +30,25 @@ export function describeCognitionToday(now: number) {
  */
 export function describeConcernWithDay(concern: Pick<CognitionConcern, 'createdAt' | 'text'>, now: number) {
   const noted = formatCognitionDay(concern.createdAt);
-  return noted === formatCognitionDay(now) ? concern.text : `${concern.text}（${noted}记下的）`;
+  if (noted !== formatCognitionDay(now)) return `${concern.text}（${noted}记下的）`;
+  // 12-08: one noted at 1 a.m. read at 2 p.m. the same day looked fresh.
+  return now - concern.createdAt >= STALE_STATE_MS ? `${concern.text}（今天 ${clockOf(concern.createdAt)} 记下的）` : concern.text;
+}
+
+/** Her mood and concerns older than this are told with their time, not as "此刻". */
+export const STALE_STATE_MS = 3 * 60 * 60 * 1000;
+
+function clockOf(ms: number) {
+  const date = new Date(ms);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** "你此刻的心情" only while it is recent; an old one is told as what it was then. */
+export function describeMoodForReply(cognition: Pick<CharacterCognition, 'mood' | 'updatedAt'>, now: number) {
+  const age = now - (cognition.updatedAt || 0);
+  if (!cognition.updatedAt || age < STALE_STATE_MS) return `你此刻的心情：${cognition.mood.label}`;
+  const when = formatCognitionDay(cognition.updatedAt) === formatCognitionDay(now) ? `今天 ${clockOf(cognition.updatedAt)}` : `${formatCognitionDay(cognition.updatedAt)} ${clockOf(cognition.updatedAt)}`;
+  return `你上次（${when}，${Math.round(age / 3_600_000)} 小时前）的心情是：${cognition.mood.label}；过了这么久不一定还是这样，按现在的时间和情况重新感受`;
 }
 
 export function effectiveCharge(concern: CognitionConcern, now: number) {
@@ -105,12 +123,12 @@ export function describeCognitionForReply(cognition: CharacterCognition, now: nu
   const toward = cognition.toward && !concernTouchedBy(resting, cognition.toward.why) ? cognition.toward : null;
   const parts = [
     `今天是${describeCognitionToday(now)}`,
-    `你此刻的心情：${cognition.mood.label}`,
+    describeMoodForReply(cognition, now),
     concerns.length ? `你心里惦记着：${concerns.join('；')}` : '',
     toward ? `你想对${toward.target === 'user' ? '用户' : toward.target}说说话（${toward.why}）` : '',
   ].filter(Boolean);
   const text = `（这是你自己此刻的心里，只有你知道，不要直接念出来；合适的时候自然地带进话里：${parts.join('。')}。）`;
-  return text.length > 300 ? `${text.slice(0, 298)}…）` : text;
+  return text.length > 380 ? `${text.slice(0, 378)}…）` : text;
 }
 
 /**

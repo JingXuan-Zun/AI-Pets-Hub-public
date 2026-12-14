@@ -118,6 +118,8 @@ function createWindowUiAutomation({ runPowerShellScript }) {
       limit,
       maxDepth,
       query,
+      // Only a control whose box holds the point may be pressed (her mouse-free clicks, 12-09).
+      strictPoint: request?.strictPoint === true,
       targetDescription,
       targetText,
       uiAction,

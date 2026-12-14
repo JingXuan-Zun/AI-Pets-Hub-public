@@ -43,4 +43,9 @@ assert.equal(recallWeight(status), 0.85);
 assert.deepEqual(lifecycleReasons(status), ['shaky-basis']);
 assert.match(describeInfluenceSource(['keyword-match', 'shaky-basis']), /后来有的改了.*别把这条说得太肯定/u);
 
+// 12-08: a growth drawn from what she read online carries that source.
+const web = (ids: string[]) => (id: string) => (ids.includes(id) ? { ...plain, fromWeb: true } : plain);
+assert.equal(growthBasis({ alive: all, edges, growth, ledger: {}, statusOf: web(['a', 'b', 'c']) }).fromWeb, growthBasis({ alive: all, edges, growth, ledger: {}, statusOf: () => plain }).total);
+assert.equal(growthBasis({ alive: all, edges, growth, ledger: {}, statusOf: () => plain }).fromWeb, 0);
+
 console.log('memory dependencies smoke ok');

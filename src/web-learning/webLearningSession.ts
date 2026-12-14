@@ -27,7 +27,7 @@ const TOOLS = [
       name: 'finish',
       parameters: {
         properties: {
-          memories: { items: { properties: { content: { type: 'string' }, url: { type: 'string' }, why: { type: 'string' } }, type: 'object' }, type: 'array' },
+          memories: { items: { properties: { content: { type: 'string' }, disputed: { type: 'boolean' }, url: { type: 'string' }, why: { type: 'string' } }, type: 'object' }, type: 'array' },
           pages: { items: { properties: { title: { type: 'string' }, url: { type: 'string' } }, type: 'object' }, type: 'array' },
           shares: { items: { properties: { title: { type: 'string' }, url: { type: 'string' }, why: { type: 'string' } }, type: 'object' }, type: 'array' },
           summary: { type: 'string' },
@@ -84,7 +84,7 @@ async function readPage(settings: PetConfig['settings'], url: string) {
   return `${title}${text.length > PAGE_TEXT_MAX_CHARS ? `${text.slice(0, PAGE_TEXT_MAX_CHARS)}\n（后面省略了）` : text}${links}`;
 }
 
-async function search(config: PetConfig, personality: PetPersonality, query: string) {
+export async function search(config: PetConfig, personality: PetPersonality, query: string) {
   const { buildExternalWebSearchInstruction } = await import('../services/geminiService');
   const text = await buildExternalWebSearchInstruction(query, personality, config.settings, 'allow', 'tool');
   return text.trim() ? text.slice(0, PAGE_TEXT_MAX_CHARS) : '联网搜索没有结果（或没有开启），用 open 打开网站的搜索页试试。';

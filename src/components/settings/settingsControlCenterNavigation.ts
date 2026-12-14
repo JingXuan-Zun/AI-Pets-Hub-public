@@ -25,6 +25,7 @@ export type SettingsControlCenterPageId =
   | 'platform-workflow'
   | 'platform-qq'
   | 'platform-weixin'
+  | 'platform-phone-app'
   | 'platform-web-learning'
   | 'platform-dev-agent'
   | 'platform-skills-api'
@@ -135,6 +136,7 @@ export const SETTINGS_CONTROL_CENTER_MODULES: SettingsControlCenterModule[] = [
       { id: 'platform-workflow', label: '工作流管理', description: 'ComfyUI 工作流接入', runtimeTab: 'system', workspaceTitle: 'ComfyUI 工作流管理', hidden: true },
       { id: 'platform-qq', label: 'QQ 连接', description: '在手机 QQ 上跟角色聊天', runtimeTab: 'system', workspaceTitle: 'QQ 连接', hidden: true },
       { id: 'platform-weixin', label: '微信连接', description: '在手机微信上跟角色聊天', runtimeTab: 'system', workspaceTitle: '微信连接', hidden: true },
+      { id: 'platform-phone-app', label: '手机 App', description: '我们自己的安卓 App 连到这台电脑', runtimeTab: 'system', workspaceTitle: '手机 App', hidden: true },
       { id: 'platform-web-learning', label: '上网学习', description: '角色上网学习的每日花费上限', runtimeTab: 'system', workspaceTitle: '上网学习', hidden: true },
       { id: 'platform-dev-agent', label: '开发助手', description: '让角色把写代码的活交给 Claude Code', runtimeTab: 'system', workspaceTitle: '开发助手', hidden: true },
       { id: 'platform-skills-api', label: 'Skills', description: '导入、启用和管理 Skill', runtimeTab: 'system', workspaceTitle: 'Skills', hidden: true },
@@ -184,6 +186,7 @@ const PLUGIN_PAGE_ROUTES: Partial<Record<SettingsControlCenterPageId, string | n
   'platform-mcp': null,
   'platform-qq': 'native:qq-bridge',
   'platform-weixin': 'native:weixin-bridge',
+  'platform-phone-app': 'native:phone-app',
   'platform-web-learning': 'native:web-learning',
   'platform-skills-api': null,
   'platform-workflow': 'native:comfyui',

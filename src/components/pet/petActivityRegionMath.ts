@@ -188,6 +188,20 @@ export function resolveActivityViewport(
   };
 }
 
+/**
+ * The activity area actually used, never larger than the screens that are connected now
+ * (12-14, user: spread over two monitors, then with one monitor the area stayed two screens wide
+ * and the pet wandered where nothing is shown). The saved size is untouched, so plugging the
+ * second monitor back in restores the wide area.
+ */
+export function fitActivityAreaToScreens(area: Area, screens: Area): Area {
+  if (!(screens.width > 0) || !(screens.height > 0)) return area;
+  return {
+    width: Math.max(1, Math.min(Math.round(area.width), Math.round(screens.width))),
+    height: Math.max(1, Math.min(Math.round(area.height), Math.round(screens.height))),
+  };
+}
+
 export function createDragBoundsViewport(activityViewport: Area, sceneSize: Area) {
   return {
     width: Math.max(activityViewport.width, sceneSize.width),

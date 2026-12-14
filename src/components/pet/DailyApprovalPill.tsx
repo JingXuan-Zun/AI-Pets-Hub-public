@@ -1,11 +1,9 @@
 import { useEffect, useRef } from 'react';
+import { underPetPillShift } from './underPetPillStack';
 import { ShieldCheck } from 'lucide-react';
 import { revokeDailyApproval, useDailyApprovalActive } from '../../agent/approval/dailyApproval';
-import { useScreenWatchState } from '../../life-companion/screen-watch/screenWatchStore';
-import { useVoiceMicStatus } from '../../voice/voiceMicStatus';
 
-// The screen-watch and mic pills sit under slot 1 first; this one goes below them.
-const PILL_HEIGHT = 34;
+// Stacks under the other pills of this character (underPetPillStack.ts).
 
 /**
  * "今日已授权" under the model while the day's tool approval is on (src/agent/approval/
@@ -14,10 +12,7 @@ const PILL_HEIGHT = 34;
  */
 export function DailyApprovalPill(props: { centerShift: number; offsetBelowCenter: number; ownerId: string }) {
   const active = useDailyApprovalActive();
-  const watch = useScreenWatchState();
-  const mic = useVoiceMicStatus();
   const ref = useRef<HTMLDivElement>(null);
-  const shift = ((watch.asking || watch.watching) ? PILL_HEIGHT : 0) + ((mic.conversationActive || mic.wakeListening) ? PILL_HEIGHT : 0);
   const { centerShift, offsetBelowCenter, ownerId } = props;
 
   useEffect(() => {
@@ -30,14 +25,14 @@ export function DailyApprovalPill(props: { centerShift: number; offsetBelowCente
       if (pill && shell && parent) {
         const box = shell.getBoundingClientRect();
         pill.style.left = `${box.left - parent.left + box.width / 2 + centerShift}px`;
-        pill.style.top = `${box.top - parent.top + box.height / 2 + offsetBelowCenter + shift}px`;
+        pill.style.top = `${box.top - parent.top + box.height / 2 + offsetBelowCenter + underPetPillShift(pill)}px`;
         pill.style.visibility = 'visible';
       }
       frame = requestAnimationFrame(follow);
     };
     frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
-  }, [active, centerShift, offsetBelowCenter, ownerId, shift]);
+  }, [active, centerShift, offsetBelowCenter, ownerId]);
 
   if (!active) return null;
   return (
@@ -46,6 +41,7 @@ export function DailyApprovalPill(props: { centerShift: number; offsetBelowCente
       data-desktop-pet-interactive="true"
       data-desktop-pet-window-shape="true"
       data-desktop-pet-native-scope="pet"
+      data-under-pet-pill={ownerId}
       data-daily-approval-pill="on"
       className="absolute z-[72] flex items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/45 bg-white/90 py-1 pl-2.5 pr-1 text-[11px] font-semibold text-foreground shadow-[0_8px_20px_rgba(214,84,140,0.18)] backdrop-blur-md"
       style={{ left: 0, top: 0, transform: 'translateX(-50%)', visibility: 'hidden' }}

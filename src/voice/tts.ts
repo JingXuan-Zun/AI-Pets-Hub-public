@@ -37,7 +37,7 @@ async function prepareTtsPlaybackForProvider(
     case 'local':
       return prepareLocalVoicePlayback(text, settings);
     case 'gpt-sovits':
-      return prepareGptSovitsVoicePlayback(text, settings, resolveGptSovitsEmotion(options.expressionAction));
+      return prepareGptSovitsVoicePlayback(text, settings, resolveGptSovitsEmotion(options.expressionAction, options.speechMood));
     case 'browser':
     default:
       return createPreparedBrowserVoicePlayback(text, settings);
@@ -56,7 +56,7 @@ async function createTtsSessionForProvider(
     case 'local':
       return createLocalVoicePipelineSession(text, settings);
     case 'gpt-sovits':
-      return createGptSovitsVoiceSession(text, settings, resolveGptSovitsEmotion(options.expressionAction));
+      return createGptSovitsVoiceSession(text, settings, resolveGptSovitsEmotion(options.expressionAction, options.speechMood));
     case 'browser':
     default:
       return createBrowserVoiceSession(text, settings);

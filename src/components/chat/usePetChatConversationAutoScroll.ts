@@ -39,6 +39,8 @@ export function capturePetChatScrollPosition(storageKey: string) {
 }
 
 interface UsePetChatConversationAutoScrollOptions {
+  /** Which conversation is shown (mode + character + session). When it changes, go to its latest message. */
+  conversationKey?: string;
   isTyping: boolean;
   lastMessageFromUser?: boolean;
   lastMessageText?: string;
@@ -47,6 +49,7 @@ interface UsePetChatConversationAutoScrollOptions {
 }
 
 export function usePetChatConversationAutoScroll({
+  conversationKey = '',
   isTyping,
   lastMessageFromUser = false,
   lastMessageText,
@@ -237,6 +240,31 @@ export function usePetChatConversationAutoScroll({
       }
     };
   }, [scrollStorageKey, storageKey]);
+
+  // Switching to another character or session swaps the messages inside the same viewport, so the
+  // old scroll offset stayed: coming from a short chat to a long one landed near its top, and the
+  // user had to scroll down every time (2026-12-12). Open the new conversation at its latest message,
+  // for a few frames so avatars and pictures that size late are covered.
+  const shownConversationRef = useRef(conversationKey);
+  useEffect(() => {
+    if (shownConversationRef.current === conversationKey) return undefined;
+    shownConversationRef.current = conversationKey;
+    const viewport = scrollViewportRef.current;
+    if (!viewport) return undefined;
+    isRestoringScrollRef.current = false;
+    shouldStickToBottomRef.current = true;
+    let frames = 0;
+    let frameId = 0;
+    const follow = () => {
+      if (!shouldStickToBottomRef.current) return;
+      scrollViewportToLatest(viewport);
+      frames += 1;
+      if (frames < 12) frameId = window.requestAnimationFrame(follow);
+      else saveScrollTop(viewport);
+    };
+    frameId = window.requestAnimationFrame(follow);
+    return () => window.cancelAnimationFrame(frameId);
+  }, [conversationKey]);
 
   // Sending a message yourself always brings the conversation back to the latest.
   const previousMessageCountRef = useRef(messageCount);

@@ -1,3 +1,4 @@
+import { isMainSession } from '../chat-sessions/sessionMemory';
 import { addSharedUserMemoryItem, listSharedUserMemory, updateSharedUserMemoryItem } from '../character-memory/sharedUserMemory';
 import { applyGrowthProposal } from '../character-growth/growthApply';
 import type { PetConfig } from '../types';
@@ -5,7 +6,7 @@ import { removeNeuralMemoryProposal } from './neuralMemoryProposalConfig';
 import type { NeuralMemoryProposal } from './neuralMemoryProposalTypes';
 import { createNeuralMemoryRepository, stageNeuralMemoryProposal } from './neuralMemoryStaging';
 import { isGrowthNode } from '../character-growth/growthRules';
-import { recordMemoryEvent } from './memoryLedger';
+import { readMemoryLedger, recordMemoryEvent, recordMemorySession, recordMemorySource } from './memoryLedger';
 import { withoutFollowUpConcern } from './memoryFollowUp';
 import { readCharacterCognition, updateCharacterCognition } from '../character-cognition/characterCognitionStore';
 
@@ -13,18 +14,36 @@ import { readCharacterCognition, updateCharacterCognition } from '../character-c
 // answers her spoken question ("好" / "记住吧", 2026-11-20). Returns the config without the
 // proposal (null when nothing changed) and a plain-language result.
 
+/**
+ * A side session does not rewrite what the main session remembers: its correction of a main
+ * memory (or of a main "关于你" item) becomes its own new memory instead (sessionMemory.ts).
+ */
+function keepMainMemoriesUntouched(config: PetConfig, proposal: NeuralMemoryProposal): NeuralMemoryProposal {
+  if (isMainSession(proposal.sessionId)) return proposal;
+  let next = proposal;
+  if (proposal.replacesNodeId && isMainSession(readMemoryLedger(proposal.roleId)[proposal.replacesNodeId]?.session)) {
+    next = { ...next, outcomeOfPlanDay: undefined, replacesNodeId: undefined, replacesText: undefined };
+  }
+  if (proposal.replacesSharedId && isMainSession(listSharedUserMemory(config).find((item) => item.id === proposal.replacesSharedId)?.sessionId)) {
+    next = { ...next, replacesSharedId: undefined };
+  }
+  return next;
+}
+
 export type ProposalApprovalOutcome =
   | { config: PetConfig; message: string; ok: true }
   | { config: null; message: string; ok: false };
 
-export async function approveNeuralMemoryProposal(config: PetConfig, proposal: NeuralMemoryProposal, content: string): Promise<ProposalApprovalOutcome> {
+/** by: 'auto' when 自动记住 let it in; otherwise the user clicked or said 记住 (their word lifts the source cap). */
+export async function approveNeuralMemoryProposal(config: PetConfig, original: NeuralMemoryProposal, content: string, options: { by?: 'auto' | 'user' } = {}): Promise<ProposalApprovalOutcome> {
+  const proposal = keepMainMemoriesUntouched(config, original);
   if (proposal.scope === 'shared') {
     const withoutProposal = removeNeuralMemoryProposal(config, proposal.id);
     const replaced = proposal.replacesSharedId && listSharedUserMemory(withoutProposal).some((item) => item.id === proposal.replacesSharedId);
     return {
       config: replaced
         ? updateSharedUserMemoryItem(withoutProposal, proposal.replacesSharedId as string, content)
-        : addSharedUserMemoryItem(withoutProposal, { kind: proposal.sharedKind, text: content }),
+        : addSharedUserMemoryItem(withoutProposal, { kind: proposal.sharedKind, sessionId: proposal.sessionId, text: content }),
       message: '已记到「关于你」，所有角色都会知道。',
       ok: true,
     };
@@ -41,6 +60,10 @@ export async function approveNeuralMemoryProposal(config: PetConfig, proposal: N
       updateCharacterCognition(proposal.roleId, (current) => withoutFollowUpConcern(current, proposal.replacesNodeId as string, Date.now()));
     }
     else recordMemoryEvent(proposal.roleId, `memory-${proposal.id}`, { at: Date.now(), kind: 'approved' });
+    // Where it came from (memorySource.ts): a rewrite takes the new wording's source.
+    if (proposal.origin) recordMemorySource(proposal.roleId, proposal.replacesNodeId ?? `memory-${proposal.id}`, { by: options.by ?? 'user', ...(proposal.origin.name ? { name: proposal.origin.name } : {}), source: proposal.origin.kind });
+    // Learned in a side session: only that session recalls it (sessionMemory.ts).
+    recordMemorySession(proposal.roleId, proposal.replacesNodeId ?? `memory-${proposal.id}`, proposal.sessionId);
   }
   if (result.status === 'ok' || alreadyThere) {
     return {

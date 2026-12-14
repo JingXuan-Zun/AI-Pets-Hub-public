@@ -1,5 +1,6 @@
 import { delegatedScopeFields } from './chatDelegation';
 import { desktopPetChatStore } from '../../../chatStore';
+import { settingsForPet } from '../../../settings/apiProfiles';
 import { pushFrontendRuntimeError } from '../../../frontendRuntimeLogger';
 import { type ChatMessage, type PetConfig, type PetPersonality } from '../../../types';
 import { resolvePetVoiceSettings } from '../../../voice/petVoiceSettings';
@@ -90,7 +91,7 @@ export async function waitForSilence() {
 async function generateLine(request: string, reminder: boolean, personality: PetPersonality, settings: PetConfig['settings'], petId: string) {
   try {
     const { getPetResponseStrict } = await import('../../../services/geminiService');
-    const text = await getPetResponseStrict(desktopPetChatStore.getState().messages.slice(-6), buildAnnouncementInstruction(request, reminder, recentAskLines(petId)), personality, settings, 'block');
+    const text = await getPetResponseStrict(desktopPetChatStore.getState().messages.slice(-6), buildAnnouncementInstruction(request, reminder, recentAskLines(petId)), personality, settingsForPet(settings, petId), 'block');
     if (text.trim()) return text.trim();
   } catch (error) {
     pushFrontendRuntimeError('agent-run', 'approval announcement generation failed', error);

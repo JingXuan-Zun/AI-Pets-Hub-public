@@ -1,3 +1,4 @@
+import { createReplyMoodTracker, type SpeechMood } from '../../voice/speechMood';
 import { emitAppEvent } from '../../events/appEvents';
 import { streamConversationWithTools } from '../../agent/conversation/conversationToolStream';
 import type { ConversationToolRuntime } from '../../agent/conversation/conversationTools';
@@ -239,7 +240,7 @@ async function attachExpressionReplyContent(options: {
 interface UsePetChatResponseTurnOptions {
   activeChatRequestTokenRef: MutableRefObject<number>;
   configRef: MutableRefObject<PetConfig>;
-  enqueueReplyVoiceSegment: (text: string, playbackToken: number, targetPetId: string | null) => void;
+  enqueueReplyVoiceSegment: (text: string, playbackToken: number, targetPetId: string | null, cueMood?: SpeechMood | null) => void;
   extractStreamingSpeech: (buffer: string, hasQueuedSpeechSegment: boolean) => {
     remaining: string;
     segments: string[];
@@ -357,6 +358,8 @@ export function usePetChatResponseTurn({
         speechIdleTimer = null;
       };
       const speechBracketFilterState = createSpeechBracketFilterState();
+      // Her mood cues (【情绪:害羞】, （脸红着低头）) are cut before speaking; read them from the raw stream.
+      const replyMoodTracker = createReplyMoodTracker();
       // Streamed text reaches the chat store at most once per interval. A network read often
       // carries dozens of chunks at once; writing each one re-rendered the whole pet scene
       // back to back until React gave up with "Maximum update depth exceeded" and the reply
@@ -444,6 +447,7 @@ export function usePetChatResponseTurn({
           continue;
         }
 
+        replyMoodTracker.observe(nextChunk);
         const nextSpeechChunk = configRef.current.settings.speechSkipBracketContent
           ? filterSpeechBracketContentChunk(nextChunk, speechBracketFilterState)
           : nextChunk;
@@ -457,7 +461,7 @@ export function usePetChatResponseTurn({
         );
         pendingSpeechBuffer = speechExtraction.remaining;
         speechExtraction.segments.forEach((segment) => {
-          enqueueReplyVoiceSegment(segment, playbackToken, targetSlot.id);
+          enqueueReplyVoiceSegment(segment, playbackToken, targetSlot.id, replyMoodTracker.current);
           hasQueuedSpeechSegment = true;
         });
         if (pendingSpeechBuffer.trim()) {
@@ -468,6 +472,7 @@ export function usePetChatResponseTurn({
               enqueueReplyVoiceSegment,
               pendingSpeechBuffer,
               playbackToken,
+              cueMood: replyMoodTracker.current,
               targetPetId: targetSlot.id,
             });
             pendingSpeechBuffer = '';
@@ -679,6 +684,7 @@ export function usePetChatResponseTurn({
           enqueueReplyVoiceSegment,
           pendingSpeechBuffer,
           playbackToken,
+          cueMood: replyMoodTracker.current,
           targetPetId: targetSlot.id,
         });
       }

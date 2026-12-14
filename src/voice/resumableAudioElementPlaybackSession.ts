@@ -61,6 +61,8 @@ export function createResumableAudioElementPlaybackSession(
 
   audio.onended = finalizeSuccess;
   audio.onerror = () => finalizeError(`${sourceLabel} failed: audio data could not be played.`);
+  // Faster/slower without the voice going high or deep (the browser re-times it, like a video player).
+  audio.preservesPitch = true;
   audio.playbackRate = clampSpeechPlaybackRate(playbackRate);
   resetAudioElementPosition(audio, 0);
   resume(0);

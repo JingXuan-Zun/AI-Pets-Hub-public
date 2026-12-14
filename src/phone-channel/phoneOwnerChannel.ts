@@ -54,8 +54,8 @@ export function blobToBase64(blob: Blob) {
 
 /** How one channel talks to the owner's phone. */
 export interface PhoneChannelIO {
-  /** 'qq' | 'weixin': the relay's channel and the logs. */
-  channel: 'qq' | 'weixin';
+  /** 'qq' | 'weixin' | 'app' (our own phone app): the relay's channel and the logs. */
+  channel: 'qq' | 'weixin' | 'app';
   logTag: string;
   sendText: (text: string) => void;
   /** A picture, base64 of the image file. */
@@ -73,6 +73,8 @@ export interface OwnerPhoneMessage {
   voice: boolean;
   /** The pictures, read only when needed. */
   attachments: () => Promise<ChatMessageImageAttachment[]>;
+  /** Signed with the owner's own key (our phone app), not guessed from the channel. */
+  fromOwnerKey?: boolean;
 }
 
 /** Her own voice (the character's voice pack) in the channel's form, one after another. */
@@ -141,7 +143,11 @@ export function createPhoneOwnerChannel({ configRef, io, sendMessage }: {
     notePhoneMessage(lastPhoneMessageAt);
     const attachments = await message.attachments();
     // In the phone's own conversation (private unless asked on the phone), not the PC window's mode.
-    await sendInPhoneConversation(configRef.current, () => sendMessage()(message.text, attachments.length ? { attachments } : undefined));
+    const options: DesktopPetChatSendOptions = {
+      ...(attachments.length ? { attachments } : {}),
+      ...(message.fromOwnerKey ? { fromOwnerKey: true } : {}),
+    };
+    await sendInPhoneConversation(configRef.current, () => sendMessage()(message.text, Object.keys(options).length ? options : undefined));
   };
 
   // Her chat goes to the phone after a phone message, while something started there is still

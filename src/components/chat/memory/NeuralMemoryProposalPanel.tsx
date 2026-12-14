@@ -6,6 +6,7 @@ import {
   NEURAL_MEMORY_PROPOSAL_TYPE_LABELS,
   type NeuralMemoryProposal,
 } from '../../../neural-memory/neuralMemoryProposalTypes';
+import { memorySourceLabel } from '../../../neural-memory/memorySource';
 
 const ACTION_CLASS = 'h-6 rounded-full border px-2 text-[10px] transition-colors disabled:cursor-wait disabled:opacity-50';
 
@@ -37,7 +38,10 @@ function NeuralMemoryProposalCard({
         />
       ) : <p>{proposal.content}</p>}
       {proposal.sourceExcerpt ? (
-        <p className="line-clamp-2 text-[9px] text-sky-700/70" title={proposal.sourceExcerpt}>来自：{proposal.sourceExcerpt}</p>
+        <p className="line-clamp-2 text-[9px] text-sky-700/70" title={proposal.sourceExcerpt}>
+          {proposal.origin ? <span data-memory-source className="mr-1 rounded bg-sky-100 px-1 text-sky-800">{memorySourceLabel(proposal.origin.kind, proposal.origin.name)}</span> : null}
+          来自：{proposal.sourceExcerpt}
+        </p>
       ) : null}
       {proposal.replacesNodeId ? (
         <p data-memory-rewrites className="line-clamp-3 rounded bg-amber-50 px-1.5 py-1 text-[9px] text-amber-800" title={proposal.reason}>

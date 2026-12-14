@@ -26,6 +26,8 @@ export type DesktopPetChatSendOptions = {
   attachments?: ChatMessageImageAttachment[];
   browserSearchMode?: DesktopPetChatBrowserSearchMode;
   storyDefinition?: StoryDefinition;
+  /** The message came signed with the owner's own key (our phone app): it is the owner's own. */
+  fromOwnerKey?: boolean;
 };
 
 export type DesktopPetAnimationToolTriggerScheduleItem = {
@@ -119,6 +121,8 @@ export type DesktopPetChatState = {
   storyLibrary: StoryDefinition[];
   speakingPetId: string | null;
   speechExpressionActionByPetId: Record<string, DesktopPetSpeechExpressionAction | undefined>;
+  /** Tone of voice of the sentence she is speaking now (13 moods), for Live2D expressions. */
+  speechMoodByPetId: Record<string, import('./voice/speechMood').SpeechMood | undefined>;
   statusMessage: string;
   storySession: StorySessionState | null;
   typingPetId: string | null;
@@ -166,6 +170,7 @@ export const DEFAULT_DESKTOP_PET_CHAT_STATE: DesktopPetChatState = {
   storyLibrary: [],
   speakingPetId: null,
   speechExpressionActionByPetId: {},
+  speechMoodByPetId: {},
   statusMessage: '',
   storySession: null,
   typingPetId: null,

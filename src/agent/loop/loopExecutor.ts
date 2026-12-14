@@ -3,6 +3,7 @@ import { executeDesktopInputWithFocusRetry } from '../desktopTools/desktopInputF
 import { type LoopElement } from './elementMarks';
 import { type LoopAction } from './loopActions';
 import { observeLoopWindows, type LoopWindow } from './observationTiers';
+import { noteOwnInput, waitForUserToPause } from './userInputYield';
 
 export interface LoopActionOutcome {
   detail: string;
@@ -52,12 +53,41 @@ async function bringToFront(window: LoopWindow) {
 }
 
 async function sendInput(window: LoopWindow, request: Record<string, unknown>) {
+  // The real mouse / keyboard: wait while the user is using them (userInputYield.ts).
+  await waitForUserToPause();
+  noteOwnInput();
   const result = await executeDesktopInputWithFocusRetry({
     ...request,
     ...(window.hwnd > 0 ? { expectedForegroundHwnd: window.hwnd } : {}),
     ...(window.pid ? { expectedForegroundPid: window.pid } : {}),
   });
+  noteOwnInput();
   return inputError(result);
+}
+
+// 12-09 (user): she should not take over the user's mouse. A control read through UI Automation
+// is pressed / focused through it directly: no pointer, no foreground needed for a press. Only a
+// control whose box holds the element's centre may match (strictPoint), so nothing else is hit.
+// A press that only got focus or scroll is not a click: the real click follows.
+const PRESS_ROLES = new Set(['按钮', '勾选框', '下拉框', '链接', '列表项', '菜单项', '单选项', '标签页', '树节点']);
+const PRESSED = new Set(['invoke', 'select', 'toggle', 'expand']);
+
+async function invokeWithoutMouse(window: LoopWindow, element: LoopElement, uiAction: 'auto' | 'focus') {
+  if (element.source !== 'uia' || !(window.hwnd > 0)) return false;
+  try {
+    const result = await desktopPetShellRuntime.invokeWindowUi({
+      hwnd: window.hwnd, limit: 250, maxDepth: 8, strictPoint: true, targetText: element.label || undefined, uiAction, x: element.center.x, y: element.center.y,
+    } as never) as { invoked?: boolean; ok?: boolean; resolvedAction?: string } | null;
+    if (!result?.ok || !result.invoked) return false;
+    return uiAction === 'focus' ? result.resolvedAction === 'focus' : PRESSED.has(result.resolvedAction ?? '');
+  } catch {
+    return false;
+  }
+}
+
+/** Pressed through UI Automation (the user's mouse untouched), or false to click for real. */
+export async function pressWithoutMouse(window: LoopWindow, element: LoopElement) {
+  return PRESS_ROLES.has(element.role) ? invokeWithoutMouse(window, element, 'auto') : false;
 }
 
 async function launchApp(name: string): Promise<LoopActionOutcome> {
@@ -106,6 +136,9 @@ export async function executeLoopAction(action: LoopAction, context: {
       if (!context.focus) return { detail: '当前没有目标窗口，先 observe 一个窗口。', ok: false };
       if (!element) return { detail: `清单里没有编号 [${action.element}]。`, ok: false };
       if (!element.enabled) return { detail: `[${element.id}]「${element.label}」当前不可用。`, ok: false };
+      if (action.action === 'click' && await pressWithoutMouse(context.focus, element)) {
+        return { detail: `已点击「${element.label}」（直接按下，没有动鼠标）。`, ok: true };
+      }
       await bringToFront(context.focus);
       const error = await sendInput(context.focus, { action: action.action, coordinateSpace: 'native-screen', x: element.center.x, y: element.center.y });
       return error ? { detail: `点击失败：${error}`, ok: false } : { detail: `已${action.action === 'click' ? '点击' : action.action === 'double_click' ? '双击' : '右键'}「${element.label}」。`, ok: true };
@@ -115,8 +148,12 @@ export async function executeLoopAction(action: LoopAction, context: {
       await bringToFront(context.focus);
       if (action.element) {
         if (!element) return { detail: `清单里没有编号 [${action.element}]。`, ok: false };
-        const clickError = await sendInput(context.focus, { action: 'click', coordinateSpace: 'native-screen', x: element.center.x, y: element.center.y });
-        if (clickError) return { detail: `点击输入框失败：${clickError}`, ok: false };
+        // An input box read through UI Automation gets the caret directly; the keyboard types.
+        const focused = element.role === '输入框' && await invokeWithoutMouse(context.focus, element, 'focus');
+        if (!focused) {
+          const clickError = await sendInput(context.focus, { action: 'click', coordinateSpace: 'native-screen', x: element.center.x, y: element.center.y });
+          if (clickError) return { detail: `点击输入框失败：${clickError}`, ok: false };
+        }
       }
       const error = await sendInput(context.focus, { action: 'type_text', text: action.text });
       return error ? { detail: `输入失败：${error}`, ok: false } : { detail: `已输入 ${action.text.length} 个字符。`, ok: true };

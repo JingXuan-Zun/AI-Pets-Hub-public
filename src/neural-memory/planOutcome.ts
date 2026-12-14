@@ -1,5 +1,5 @@
 import type { MemoryLedger } from './memoryLedger';
-import { memoryNotedAt } from './memoryLedger';
+import { lastMemoryEventAt, memoryNotedAt } from './memoryLedger';
 import { formatPlanDay, isMemoryPlanPast, memoryPlanDay } from './memoryTime';
 
 // Memory lifecycle step 5 (2026-12-01): a plan gets its ending. "他明天要去开会" stays a past plan
@@ -60,7 +60,7 @@ export function findPlanForOutcome(
       if (!isMemoryPlanPast(memory.text, notedAt, now)) return [];
       const shared = sharedRun(eventCore(memory.text), core);
       if (shared.length < 2) return [];
-      const askedAbout = Boolean(ledger[memory.nodeId]?.events.some((event) => event.kind === 'follow-up'));
+      const askedAbout = Boolean(lastMemoryEventAt(ledger[memory.nodeId], 'follow-up'));
       return [{ askedAbout, day: memoryPlanDay(memory.text, notedAt)!, memory, shared }];
     })
     // The one she asked about first, then the most shared, then the most recent.

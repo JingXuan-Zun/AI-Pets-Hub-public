@@ -52,6 +52,8 @@ function writeSaved(roleId: string, saved: SavedLook | null) {
 const BUTTON = 'flex h-7 items-center gap-1 rounded-md bg-black/60 px-2 text-2xs text-amber-100 hover:bg-black/80 hover:text-white';
 
 export function BrainMemoryView(props: {
+  /** Something else sits at the top-left (the settings preview's 记忆 bar): put 当前位置 under it. */
+  belowTopLeftBar?: boolean;
   graph: NeuralPersonaGraphSnapshot;
   highlightNodeIds?: Set<string>;
   onSelect: (nodeId: string) => void;
@@ -204,7 +206,7 @@ export function BrainMemoryView(props: {
       <div ref={hostRef} className="absolute inset-0" />
 
       {/* Where you are, down to the memory you opened, and how many neurons are here. */}
-      <div data-brain-where className="absolute left-2 top-2 z-10 flex max-w-[62%] flex-wrap items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-2xs text-amber-100">
+      <div data-brain-where className={`absolute ${props.belowTopLeftBar ? 'left-3 top-[52px]' : 'left-2 top-2'} z-10 flex max-w-[62%] flex-wrap items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-2xs text-amber-100`}>
         <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
         <span className="text-amber-200/70">当前位置</span>
         {path.map((item, index) => (

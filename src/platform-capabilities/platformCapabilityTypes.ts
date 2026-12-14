@@ -27,6 +27,8 @@ export interface PlatformCapabilityContext {
   onUpdateConfig: PetConfigUpdateHandler;
   /** The character the user is talking to. */
   petId?: string | null;
+  /** The user's own message this reply answers (capabilities that must follow an explicit wish read it). */
+  request?: string;
   /** Shows pictures in the chat as a message from that character (absent outside chat). */
   presentImages?: (images: PresentedImage[], caption: string) => void;
   /**

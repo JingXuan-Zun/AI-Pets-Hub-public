@@ -1,4 +1,5 @@
-﻿import { isTransientModelError, nextModelRetryDelay, waitBeforeRetry } from './modelRetryPolicy';
+﻿import { notePetModelFallback, notePetModelWorking } from '../settings/petModelHealth';
+import { isTransientModelError, nextModelRetryDelay, waitBeforeRetry } from './modelRetryPolicy';
 import {
   type ChatMessage,
   type ChatMessageImageAttachment,
@@ -752,15 +753,18 @@ export async function getPetResponseStrict(
   userAttachments: ChatMessageImageAttachment[] = [],
   signal?: AbortSignal | null,
 ) {
-  const response = await requestPetResponseInternal(
-    history,
-    userInput,
-    personality,
-    settings,
-    browserSearchMode,
-    userAttachments,
-    signal,
-  );
+  let response: string;
+  try {
+    response = await requestPetResponseInternal(history, userInput, personality, settings, browserSearchMode, userAttachments, signal);
+  } catch (error) {
+    // Her own model (settingsForPet) cannot be reached: the same words with the global model.
+    if (!settings.petModelFallback || signal?.aborted) throw error;
+    pushFrontendRuntimeLog('model', 'her own model failed; using the global model', { error: error instanceof Error ? error.message : String(error) });
+    response = await requestPetResponseInternal(history, userInput, personality, settings.petModelFallback, browserSearchMode, userAttachments, signal);
+    notePetModelFallback(settings.petModelInfo);
+    return response.trim();
+  }
+  notePetModelWorking(settings.petModelInfo);
 
   return response.trim();
 }
@@ -777,7 +781,8 @@ export async function* getPetResponseStream(
 ) {
   try {
     if (settings.chatStreamingEnabled === false && !toolTurn) {
-      const response = await requestPetResponseInternal(history, userInput, personality, settings, browserSearchMode, userAttachments, signal);
+      // Same as Strict, so her own model falls back to the global one here too.
+      const response = await getPetResponseStrict(history, userInput, personality, settings, browserSearchMode, userAttachments, signal);
       if (!signal?.aborted && response) yield response;
       return;
     }
@@ -786,14 +791,28 @@ export async function* getPetResponseStream(
     // growing pause, anything else once (modelRetryPolicy.ts). Tool calls collected by the failed
     // attempt are cleared first. Once text has been shown a retry would repeat it, so the error stands.
     let yielded = false;
+    // Her own model (settingsForPet): no retries on it; the first failure before any text moves the
+    // reply to the global model, which then gets the usual retries (user 12-08).
+    let current = settings;
     for (let attempt = 1; ; attempt += 1) {
       try {
-        for await (const chunk of requestPetResponseStreamInternal(history, userInput, personality, settings, browserSearchMode, userAttachments, signal, toolTurn)) {
+        for await (const chunk of requestPetResponseStreamInternal(history, userInput, personality, current, browserSearchMode, userAttachments, signal, toolTurn)) {
           yielded = true;
           yield chunk;
         }
+        // Her own model answered: if it had been failing, the user hears it is back.
+        if (current === settings) notePetModelWorking(settings.petModelInfo);
         return;
       } catch (error) {
+        if (current.petModelFallback && !yielded && !signal?.aborted) {
+          pushFrontendRuntimeLog('model', 'her own model failed; using the global model', { error: error instanceof Error ? error.message : String(error) });
+          // The user hears once which model is talking now (petModelHealth.ts).
+          notePetModelFallback(current.petModelInfo);
+          current = current.petModelFallback;
+          attempt = 0;
+          if (toolTurn) toolTurn.sink.toolCalls.length = 0;
+          continue;
+        }
         const delay = signal?.aborted || yielded ? null : nextModelRetryDelay(error, attempt);
         if (delay === null) throw error;
         pushFrontendRuntimeLog('model', 'chat reply failed before any content; retrying', {

@@ -6,6 +6,7 @@
 // was restarted.
 
 import type { ChatMessage } from '../../types';
+import { resolveDayPeriod } from '../../timeAwareness';
 
 /** A gap at least this long (or a new day) gets a time mark. */
 export const HISTORY_GAP_MS = 3 * 60 * 60 * 1000;
@@ -73,6 +74,14 @@ export function annotateHistoryTimeline(history: ChatMessage[], options: { appSt
   const lines: string[] = [];
   if (previous !== null) {
     const last = previous;
+    // 12-08 (user): closed at 1 a.m., opened at 2 p.m., and she still talked like it was 1 a.m.
+    // The clock was in the prompt, but nothing said the night itself was over.
+    const moved = last < appStartedAt || isLongGap(last, now);
+    const periodThen = resolveDayPeriod(new Date(last));
+    const periodNow = resolveDayPeriod(new Date(now));
+    if (moved) {
+      lines.push(`现在是${formatHistoryWhen(now, now)}（${periodNow}）。上次说话时是${periodThen}${periodThen === periodNow ? '' : `，现在已经是${periodNow}了`}：那时的气氛、心情和作息（困了、要睡了、熬夜、刚起床之类）都已经过去，按现在的时间和现在的状态说话，不要还当成上次那个时候。`);
+    }
     if (last < appStartedAt) {
       lines.push(`你们上一次说话是${formatHistoryWhen(last, now)}（隔了 ${formatHistoryGap(now - last)}）。这之后桌宠关过、重新打开过（${formatHistoryWhen(appStartedAt, now)} 打开，电脑可能也关过）：之前说到的窗口、程序、正在做的任务都不一定还在，需要时先重新看一眼，不要当成还开着、还在进行。`);
     } else if (isLongGap(last, now)) {

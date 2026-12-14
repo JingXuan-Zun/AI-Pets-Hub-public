@@ -17,9 +17,13 @@ export function isAutoRememberOn(config: PetConfig) {
   return config.settings.memoryAutoRemember !== false;
 }
 
-/** Proposals remembered without asking: everything but a growth. */
+/**
+ * Proposals remembered without asking: everything but a growth, and but something from the web
+ * that stayed unclear after three checks (12-08, user: what she learns online is kept at once and
+ * reported daily; contested things are checked first, and the unclear ones are the user's call).
+ */
 export function isAutoRememberable(proposal: NeuralMemoryProposal) {
-  return !proposal.growth;
+  return !proposal.growth && proposal.origin?.checked !== 'unclear';
 }
 
 /**
@@ -60,7 +64,7 @@ export function useAutoRememberProposals(options: {
           if (!listNeuralMemoryProposals(configRef.current).some((item) => item.id === proposal.id)) continue;
           const tried = (attempts.current.get(proposal.id) ?? 0) + 1;
           attempts.current.set(proposal.id, tried);
-          const outcome = await approveNeuralMemoryProposal(configRef.current, proposal, proposal.content);
+          const outcome = await approveNeuralMemoryProposal(configRef.current, proposal, proposal.content, { by: 'auto' });
           if (outcome.ok) {
             onUpdateConfig(outcome.config, { persist: true });
             // The new config is not in configRef until the next render: the next proposal must build on it.

@@ -1,5 +1,6 @@
 import { desktopPetChatStore } from '../../chatStore';
 import { buildScopedChatHistory } from './chatScopedContextUtils';
+import { settingsForPet } from '../../settings/apiProfiles';
 import { getDesktopPetSlot } from '../../multiPetRoster';
 import type { ChatMessageImageAttachment, PetConfig } from '../../types';
 import { latestPendingAgentLoopApprovalId } from './runController/agentLoopApprovalRegistry';
@@ -69,7 +70,7 @@ export async function replyWhileApprovalWaits(config: PetConfig, said: string, a
       const { getPetResponseStrict } = await import('../../services/geminiService');
       const reply = await getPetResponseStrict(
         history, sideTalkInstruction(pending, said), slot?.personality ?? config.personality,
-        { ...config.settings, webSearchEnabled: false }, 'block', attachments, AbortSignal.timeout(45_000),
+        { ...settingsForPet(config.settings, state.activePetId), webSearchEnabled: false }, 'block', attachments, AbortSignal.timeout(45_000),
       );
       const text = String(reply ?? '').trim();
       if (text) return text;

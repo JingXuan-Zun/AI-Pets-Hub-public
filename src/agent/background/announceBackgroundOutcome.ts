@@ -1,5 +1,6 @@
 import { desktopPetChatStore } from '../../chatStore';
 import { buildScopedChatHistory } from '../../components/chat/chatScopedContextUtils';
+import { settingsForPet } from '../../settings/apiProfiles';
 import { createChatMessageId } from '../../components/chat/multiPetChat';
 import { pushFrontendRuntimeLog } from '../../frontendRuntimeLogger';
 import { speakCompanionLine } from '../../life-companion/companionLineSpeech';
@@ -46,7 +47,7 @@ async function composeLine(config: PetConfig, petId: string, chatMode: DesktopPe
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const { getPetResponseStrict } = await import('../../services/geminiService');
-      const response = (await getPetResponseStrict(history, prompt, personality, { ...config.settings, webSearchEnabled: false }, 'block', [], AbortSignal.timeout(LINE_TIMEOUT_MS))).trim();
+      const response = (await getPetResponseStrict(history, prompt, personality, { ...settingsForPet(config.settings, petId), webSearchEnabled: false }, 'block', [], AbortSignal.timeout(LINE_TIMEOUT_MS))).trim();
       if (response) return response;
     } catch (error) {
       lastError = error instanceof Error ? error.message : String(error);

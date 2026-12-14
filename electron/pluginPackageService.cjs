@@ -1,9 +1,11 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
-const { unzipSync, zipSync } = require('fflate');
+const { zipSync } = require('fflate');
 const { MANIFEST_FILE, SKILL_FILE, readPluginPackage } = require('./pluginPackageManifest.cjs');
 const { inspectGitHubLink } = require('./pluginLinkInspect.cjs');
+const { unzipWithLimits } = require('./pluginZipRules.cjs');
+const { isInsideDirectory } = require('./pathInside.cjs');
 const { searchDsh, studyDsh } = require('./dshStudy.cjs');
 
 // Installed plugin packages: userData/plugins/<id>/ with a plugin.json each. Installing copies a
@@ -12,6 +14,8 @@ const { searchDsh, studyDsh } = require('./dshStudy.cjs');
 
 const MAX_ARCHIVE_BYTES = 50 * 1024 * 1024;
 const MAX_FILES = 3000;
+const MAX_UNPACKED_BYTES = 200 * 1024 * 1024;
+const MAX_UNPACKED_FILE_BYTES = 100 * 1024 * 1024;
 const SKIPPED_DIRS = new Set(['.git', 'node_modules', '__pycache__', '.venv']);
 
 function copyFolder(source, target) {
@@ -54,9 +58,8 @@ function parseGitHubUrl(input) {
 }
 
 function extractZip(bytes, target) {
-  const files = unzipSync(bytes);
+  const files = unzipWithLimits(bytes, { maxFileBytes: MAX_UNPACKED_FILE_BYTES, maxFiles: MAX_FILES, maxTotalBytes: MAX_UNPACKED_BYTES });
   const names = Object.keys(files);
-  if (names.length > MAX_FILES) throw new Error(`压缩包里文件太多（${names.length} 个），不像一个插件。`);
   for (const name of names) {
     const normalized = path.normalize(name);
     if (path.isAbsolute(normalized) || normalized.split(/[\\/]/u).includes('..')) continue; // zip-slip
@@ -98,25 +101,53 @@ function createPluginPackageService({ userDataPath, trashItem, fetchImpl = globa
     }
   }
 
-  /** Copies a package folder into place; returns { ok, manifest } or { ok: false, error }. */
+  /**
+   * Copies a package folder into place; returns { ok, manifest } or { ok: false, error }.
+   * The copy is made in .staging first and checked; only then is the installed version moved to
+   * .previous and the new one renamed in. If the swap fails, the old version is put back.
+   */
   async function installFromFolder(sourceFolder) {
     const { manifest, error } = readPluginPackage(sourceFolder);
     if (!manifest) return { error, ok: false };
     const target = path.join(pluginsRoot, manifest.id);
     if (path.resolve(sourceFolder) === path.resolve(target)) return { error: '这个插件已经装在这里了。', ok: false };
-    const previous = path.join(previousRoot, manifest.id);
-    if (fs.existsSync(target)) {
-      await removeFolder(previous);
-      fs.mkdirSync(previousRoot, { recursive: true });
-      fs.renameSync(target, previous);
+    const staged = path.join(stagingRoot, `install-${manifest.id}-${Date.now().toString(36)}`);
+    try {
+      copyFolder(sourceFolder, staged);
+      // A bare SKILL.md gets its generated manifest written, so later reads see the same id.
+      if (!fs.existsSync(path.join(staged, MANIFEST_FILE))) {
+        fs.writeFileSync(path.join(staged, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+      }
+      const copied = readPluginPackage(staged);
+      if (copied.manifest?.id !== manifest.id) throw new Error(copied.error || '复制出来的插件读不出来');
+    } catch (copyError) {
+      fs.rmSync(staged, { force: true, recursive: true });
+      return { error: `安装失败（复制文件时出错，原来的版本没有动）：${copyError.message}`, ok: false };
     }
-    copyFolder(sourceFolder, target);
-    // A bare SKILL.md gets its generated manifest written, so later reads see the same id.
-    if (!fs.existsSync(path.join(target, MANIFEST_FILE))) {
-      fs.writeFileSync(path.join(target, MANIFEST_FILE), `${JSON.stringify(manifest, null, 2)}\n`, 'utf8');
+    const previous = path.join(previousRoot, manifest.id);
+    let movedOld = false;
+    try {
+      if (fs.existsSync(target)) {
+        await removeFolder(previous);
+        fs.mkdirSync(previousRoot, { recursive: true });
+        fs.renameSync(target, previous);
+        movedOld = true;
+      }
+      fs.renameSync(staged, target);
+    } catch (swapError) {
+      fs.rmSync(staged, { force: true, recursive: true });
+      if (movedOld && !fs.existsSync(target)) {
+        try {
+          fs.renameSync(previous, target);
+        } catch (restoreError) {
+          log?.('plugin restore failed', { error: restoreError.message, id: manifest.id });
+        }
+      }
+      log?.('plugin install failed', { error: swapError.message, id: manifest.id });
+      return { error: `安装失败，原来的版本已经放回去了：${swapError.message}`, ok: false };
     }
     log?.('plugin installed', { id: manifest.id, kind: manifest.kind, version: manifest.version });
-    return { manifest: { ...manifest, folder: target }, ok: true, replaced: fs.existsSync(previous) };
+    return { manifest: { ...manifest, folder: target }, ok: true, replaced: movedOld };
   }
 
   async function installFromZipBytes(bytes, subPath = '') {
@@ -158,6 +189,8 @@ function createPluginPackageService({ userDataPath, trashItem, fetchImpl = globa
   /** Installs a plugin from the online market; the zip must match the catalog's checksum. */
   async function installFromMarket({ url, sha256 }) {
     if (!/^https:\/\//u.test(String(url ?? ''))) return { error: '插件市场地址不对。', ok: false };
+    const expected = String(sha256 ?? '').trim().toLowerCase();
+    if (!/^[0-9a-f]{64}$/u.test(expected)) return { error: '市场没有给出这个插件的校验值，为了安全没有安装。', ok: false };
     let response;
     try {
       response = await fetchImpl(url);
@@ -167,7 +200,7 @@ function createPluginPackageService({ userDataPath, trashItem, fetchImpl = globa
     if (!response.ok) return { error: response.status === 429 ? '下载太频繁了，过一分钟再试。' : `下载失败（${response.status}）。`, ok: false };
     const bytes = new Uint8Array(await response.arrayBuffer());
     const actual = crypto.createHash('sha256').update(bytes).digest('hex');
-    if (sha256 && actual !== sha256) return { error: '下载的文件和市场记录的不一致（可能被篡改或没下完整），没有安装。', ok: false };
+    if (actual !== expected) return { error: '下载的文件和市场记录的不一致（可能被篡改或没下完整），没有安装。', ok: false };
     return installFromZipBytes(bytes);
   }
 
@@ -212,7 +245,7 @@ function createPluginPackageService({ userDataPath, trashItem, fetchImpl = globa
     const entries = Object.entries(files && typeof files === 'object' ? files : {});
     for (const [name, content] of entries) {
       const target = path.resolve(folder, name);
-      if (typeof content !== 'string' || !target.startsWith(`${path.resolve(folder)}${path.sep}`)) return { error: `文件名不合格：${name}`, ok: false };
+      if (typeof content !== 'string' || !isInsideDirectory(target, folder)) return { error: `文件名不合格：${name}`, ok: false };
     }
     fs.mkdirSync(folder, { recursive: true });
     for (const [name, content] of entries) {
@@ -240,7 +273,7 @@ function createPluginPackageService({ userDataPath, trashItem, fetchImpl = globa
     const { manifest } = readPluginPackage(folder);
     if (manifest?.kind !== 'skill') return null;
     const file = path.join(folder, manifest.skill.file);
-    return path.resolve(file).startsWith(path.resolve(folder)) && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
+    return isInsideDirectory(file, folder) && fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null;
   }
 
   const inspectLink = (url) => inspectGitHubLink(url, fetchImpl);

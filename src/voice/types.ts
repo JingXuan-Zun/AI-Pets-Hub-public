@@ -38,6 +38,8 @@ export interface VoicePlaybackOptions {
   force?: boolean;
   /** Per-sentence expression action from the chat layer; providers with emotion references map it. */
   expressionAction?: string | null;
+  /** Per-sentence tone of voice (13 moods); GPT-SoVITS picks the closest reference clip the pack has. */
+  speechMood?: import('./speechMood').SpeechMood | null;
 }
 
 export interface VoiceInputSession {

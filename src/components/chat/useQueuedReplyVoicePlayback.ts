@@ -1,3 +1,4 @@
+import { type SpeechMood } from '../../voice/speechMood';
 import { useCallback, type MutableRefObject } from 'react';
 import { type PetConfig } from '../../types';
 import { stopQueuedReplyVoicePlayback } from './queuedReplyVoicePlaybackState';
@@ -42,9 +43,11 @@ export function useQueuedReplyVoicePlayback({
     queuedVoiceSegmentCountRef,
   ]);
 
-  const enqueueReplyVoiceSegment = useCallback((text: string, playbackToken: number, targetPetId: string | null) => {
+  const enqueueReplyVoiceSegment = useCallback((text: string, playbackToken: number, targetPetId: string | null, cueMood?: SpeechMood | null, force?: boolean) => {
     enqueueQueuedReplyVoiceSegment({
       configRef,
+      cueMood,
+      force,
       playbackToken,
       publishStatusMessage,
       queuedVoicePlaybackCursorRef,

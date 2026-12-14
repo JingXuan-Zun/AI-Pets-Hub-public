@@ -43,7 +43,7 @@ export function SettingsSharedUserMemorySection({
   return (
     <MemoryPanel
       title="关于你（所有角色共享）"
-      description="你让角色“记住”的事，批准后记在这里，所有角色聊天时都会知道。也可以直接在这里添加、修改或删除。"
+      description="你让角色“记住”的关于你的事记在这里（默认自动记住；关掉“自动记住”后要你先批准），所有角色聊天时都会知道。也可以直接在这里添加、修改或删除。"
       summary={items.length ? `${items.length} 条` : '暂无'}
       noDragRegionStyle={noDragRegionStyle}
     >
@@ -74,7 +74,7 @@ export function SettingsSharedUserMemorySection({
             <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>
-      )) : <div className="text-2xs text-muted-foreground">还没有。跟任意一个角色说“帮我记住……”，批准后就会出现在这里。</div>}
+      )) : <div className="text-2xs text-muted-foreground">还没有。跟任意一个角色说“帮我记住……”，记住后就会出现在这里。</div>}
       <div className="flex items-center gap-2 border-t border-border pt-3" style={noDragRegionStyle}>
         <select
           className={`${selectClassName().replace('w-full', 'w-24')} shrink-0`}

@@ -1,5 +1,6 @@
 import type { NeuralContextContribution } from '../character-graph/neural-persona';
 import type { PetPersonality } from '../types';
+import { describeMemorySourceForRecall } from '../neural-memory/memorySource';
 
 export const NEURAL_PERSONA_CHAT_INSTRUCTION_VERSION = 'neural-persona-chat-instruction.v5';
 
@@ -20,6 +21,10 @@ export function describeInfluenceSource(reasons: string[]) {
     old ? `这是${old.slice('old-update:'.length)}记的近况，之后没再提过，可能已经变了，合适时可以顺口问问，别当成一定还是这样` : '',
     reasons.includes('contested') ? '用户最近说的和这条不一样（还没确认改），别把这条说得太肯定' : '',
     reasons.includes('shaky-basis') ? '这是你从几段经历里得出的，但那些经历后来有的改了或不太确定了，别把这条说得太肯定' : '',
+    reasons.includes('from-web') ? describeMemorySourceForRecall('web') : '',
+    reasons.includes('from-self') ? describeMemorySourceForRecall('self') : '',
+    reasons.includes('from-external') ? describeMemorySourceForRecall('external') : '',
+    (() => { const said = reasons.find((reason) => reason === 'from-character' || reason.startsWith('from-character:')); return said ? describeMemorySourceForRecall('character', said.split(':')[1]) : ''; })(),
   ].filter(Boolean);
   return notes.length ? `${source}；${notes.join('；')}` : source;
 }

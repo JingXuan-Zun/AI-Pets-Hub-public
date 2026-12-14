@@ -3,12 +3,13 @@
 // a sender for the owner while they are on; WeChat is tried first, then QQ. A reply from the
 // phone comes back into the chat as the user's message, so “可以” there answers her question too.
 
-export type PhoneChannel = 'weixin' | 'qq';
-export const PHONE_CHANNEL_LABELS: Record<PhoneChannel, string> = { qq: 'QQ', weixin: '微信' };
+export type PhoneChannel = 'app' | 'weixin' | 'qq';
+export const PHONE_CHANNEL_LABELS: Record<PhoneChannel, string> = { app: '手机 App', qq: 'QQ', weixin: '微信' };
 
 type Sender = (text: string) => Promise<boolean>;
 const senders = new Map<PhoneChannel, Sender>();
-const ORDER: PhoneChannel[] = ['weixin', 'qq'];
+// Our own app first: no third party in between, and it only takes a message while a phone is connected.
+const ORDER: PhoneChannel[] = ['app', 'weixin', 'qq'];
 
 /** Registered by a bridge while it is on; returns the unregister function. */
 export function registerPhoneSender(channel: PhoneChannel, send: Sender) {
@@ -32,7 +33,7 @@ export function notePhoneChannelUsed(channel: PhoneChannel) {
 export function lastPhoneChannelUsed(): PhoneChannel | null {
   try {
     const value = globalThis.localStorage?.getItem(LAST_CHANNEL_KEY);
-    return value === 'qq' || value === 'weixin' ? value : null;
+    return value === 'qq' || value === 'weixin' || value === 'app' ? value : null;
   } catch {
     return null;
   }

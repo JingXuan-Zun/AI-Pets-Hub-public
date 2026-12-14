@@ -436,11 +436,17 @@ export const PetPanelsLayer = memo(function PetPanelsLayer({
         onToggleChatSelector={onToggleChatSelector}
       />
 
-      {/* Under the model, below the game companion badge when both are shown. */}
+      {/* Under the model, below the game companion badge when both are shown. They stack in this order (underPetPillStack.ts). */}
       <LifeCompanionScreenWatchPill
         centerShift={primaryPillCenterShift}
         offsetBelowCenter={primaryPillOffsetBelowCenter}
         ownerId="primary"
+      />
+      <VoiceMicStatusPill
+        ownerId={activePetId}
+        centerShift={activePetId === 'primary' ? primaryPillCenterShift : undefined}
+        offsetBelowCenter={activePetId === 'primary' ? primaryPillOffsetBelowCenter : undefined}
+        onDisableWake={() => onUpdateConfig({ ...config, settings: { ...config.settings, voiceWakeEnabled: false } })}
       />
       <WebLearningAskPill
         centerShift={primaryPillCenterShift}
@@ -461,12 +467,6 @@ export const PetPanelsLayer = memo(function PetPanelsLayer({
         centerShift={primaryPillCenterShift}
         offsetBelowCenter={primaryPillOffsetBelowCenter}
         ownerId="primary"
-      />
-      <VoiceMicStatusPill
-        ownerId={activePetId}
-        centerShift={activePetId === 'primary' ? primaryPillCenterShift : undefined}
-        offsetBelowCenter={activePetId === 'primary' ? primaryPillOffsetBelowCenter : undefined}
-        onDisableWake={() => onUpdateConfig({ ...config, settings: { ...config.settings, voiceWakeEnabled: false } })}
       />
       {gameCompanionLoopStatus.running && (
         <div

@@ -24,6 +24,7 @@ export type DesktopPetSettingsAction =
   | { type: 'delete-story'; storyId: string }
   | { type: 'set-group-chat-continuation-mode'; mode: DesktopPetChatState['groupChatContinuationMode'] }
   | { type: 'set-active-chat-pet'; petId: string }
+  | ({ type: 'chat-session' } & import('./chat-sessions/chatSessionActions').ChatSessionAction)
   | { type: 'remove-pet-runtime-state'; fallbackPetId?: string; petId: string }
   | ({ type: 'send-chat-message'; text?: string } & DesktopPetChatSendOptions)
   | { type: 'resolve-agent-approval'; decision: ChatAgentApprovalDecision; messageId: string }

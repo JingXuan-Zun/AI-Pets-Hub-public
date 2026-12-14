@@ -66,6 +66,8 @@ export interface ConversationTool {
   run: (runtime: ConversationToolRuntime, args: Record<string, unknown>) => Promise<string | ConversationToolOutput>;
   /** Runs one at a time in call order (desktop actions depend on what the previous one did). */
   sequential?: boolean;
+  /** Changes something even when it does not ask first: keeps its place in the call order. */
+  ordered?: boolean;
 }
 
 /**
@@ -115,6 +117,7 @@ function capabilityTool(capability: PlatformCapability): ConversationTool {
   }]));
   return {
     confirmation: (args) => (capability.risk === 'change' && (capability.confirmWhen?.(args) ?? true) ? capability.describe(args) : null),
+    ordered: capability.risk === 'change',
     ...(capability.irreversible ? { irreversible: capability.irreversible } : {}),
     definition: {
       function: {
@@ -142,7 +145,7 @@ const memoryTool: ConversationTool = {
   irreversible: (args) => args.action === 'forget',
   definition: {
     function: {
-      description: '「关于你」共享记忆：所有角色都知道的、关于用户本人的事实。recall 查询；remember 提议记住（用户在侧栏批准后才写入）；forget 删除。用户只是闲聊时不要调用。',
+      description: '「关于你」共享记忆：所有角色都知道的、关于用户本人的事实。recall 查询；remember 记住（默认直接记住；用户关掉“自动记住”时，要等用户在侧栏批准）；forget 删除。用户只是闲聊时不要调用。',
       name: 'memory',
       parameters: {
         properties: {
@@ -247,13 +250,40 @@ export function toolOutputOk(output: string | ConversationToolOutput) {
   return !FAILED_OUTPUT.test(typeof output === 'string' ? output : output.content);
 }
 const PREPARE_TIMEOUT_MS = 10_000;
+const CANCELLED = Symbol('cancelled');
+
+/**
+ * Resolves with CANCELLED as soon as the reply is stopped. Calls that need no confirmation run in
+ * parallel (Promise.all), so one tool that ignores the signal used to hold the whole round open
+ * after 停止 (outside review 12-06); now the round ends at once and late results are dropped.
+ */
+function untilStopped<T>(work: Promise<T>, signal: AbortSignal | null | undefined): Promise<T | typeof CANCELLED> {
+  if (!signal) return work;
+  if (signal.aborted) return Promise.resolve(CANCELLED);
+  return new Promise((resolve, reject) => {
+    const stop = () => resolve(CANCELLED);
+    signal.addEventListener('abort', stop, { once: true });
+    work.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
+}
+
+/**
+ * What she typed (a password, a verification code) is not kept in the step record that is saved
+ * with the chat (12-08): only how long it was.
+ */
+export function redactTypedText(call: Pick<ConversationToolCall, 'arguments' | 'name'>) {
+  if (call.name !== 'type_text') return call.arguments;
+  const args = parseArgs(call.arguments);
+  if (!args || typeof args.text !== 'string') return call.arguments;
+  return JSON.stringify({ ...args, text: `（${args.text.length} 个字，已隐藏）` });
+}
 
 async function runOne(tools: Map<string, ConversationTool>, runtime: ConversationToolRuntime, call: ConversationToolCall): Promise<ConversationToolResult> {
   const args = parseArgs(call.arguments);
   if (tools.has(call.name) && args) runtime.progress?.stepStarted(call.id, call.name, args);
   const result = await runOneStep(tools, runtime, call);
   const shown = 'compact' in result && typeof result.compact === 'string' ? result.compact : result.content;
-  const trace = `${call.arguments.slice(0, 200)} → ${shown.replace(/\s+/gu, ' ').slice(0, 300)}`;
+  const trace = `${redactTypedText(call).slice(0, 200)} → ${shown.replace(/\s+/gu, ' ').slice(0, 300)}`;
   runtime.progress?.stepFinished(call.id, result.ok, trace);
   return result;
 }
@@ -264,18 +294,22 @@ async function runOneStep(tools: Map<string, ConversationTool>, runtime: Convers
   if (!tool) return fail(`没有叫 ${call.name} 的工具。`);
   const args = parseArgs(call.arguments);
   if (!args) return fail('参数不是合法的 JSON，请重新调用。');
+  const cancelled = () => fail('已取消：用户点了停止。');
+  if (runtime.signal?.aborted) return cancelled();
   const confirmation = tool.confirmation(args);
   // The same step approved once in this reply is not asked again (launching the same app
   // twice stacked two identical cards in the chat).
   const approvedSteps = approvedStepsByRuntime.get(runtime) ?? new Set<string>();
   if (confirmation && !approvedSteps.has(confirmation)) {
-    const approved = await runtime.requestApproval({ detail: confirmation, irreversible: tool.irreversible?.(args), title: confirmation });
+    const approved = await untilStopped(runtime.requestApproval({ detail: confirmation, irreversible: tool.irreversible?.(args), title: confirmation }), runtime.signal);
+    if (approved === CANCELLED) return cancelled();
     if (!approved) return fail('用户没有同意，这一步没有执行。不要再重复请求，直接告诉用户。');
     approvedSteps.add(confirmation);
     approvedStepsByRuntime.set(runtime, approvedSteps);
   }
   try {
-    const output = await tool.run(runtime, args);
+    const output = await untilStopped(Promise.resolve(tool.run(runtime, args)), runtime.signal);
+    if (output === CANCELLED) return cancelled();
     const ok = toolOutputOk(output);
     const changedState = Boolean(tool.changesState?.(args)) && ok;
     return typeof output === 'string'
@@ -301,15 +335,21 @@ export async function runConversationToolCalls(runtime: ConversationToolRuntime,
       ? Promise.race([tool.prepare(args).catch(() => undefined), new Promise<void>((resolve) => { setTimeout(resolve, PREPARE_TIMEOUT_MS); })])
       : undefined;
   }));
-  const direct = calls.filter((call) => {
+  // In the order the model asked (12-12 outside review: all parallel calls ran first, so
+  // "change it, then read it" read the old value). Only look-ups next to each other run together;
+  // anything that asks, must run alone, or changes something waits for what came before it.
+  const isLookUp = (call: ConversationToolCall) => {
     const tool = tools.get(call.name);
     const args = tool ? parseArgs(call.arguments) : null;
-    return !tool || !args || (!tool.sequential && !tool.confirmation(args));
-  });
-  (await Promise.all(direct.map((call) => runOne(tools, runtime, call)))).forEach((result) => results.set(result.id, result));
-  for (const call of calls.filter((entry) => !direct.includes(entry))) {
+    return !tool || !args || (!tool.sequential && !tool.ordered && !tool.confirmation(args) && !tool.changesState?.(args));
+  };
+  for (let index = 0; index < calls.length;) {
     if (runtime.signal?.aborted) break;
-    results.set(call.id, await runOne(tools, runtime, call));
+    let end = index + 1;
+    if (isLookUp(calls[index])) while (end < calls.length && isLookUp(calls[end])) end += 1;
+    const batch = calls.slice(index, end);
+    (await Promise.all(batch.map((call) => runOne(tools, runtime, call)))).forEach((result) => results.set(result.id, result));
+    index = end;
   }
   return calls.map((call) => results.get(call.id) ?? { content: '已取消。', id: call.id, name: call.name, ok: false });
 }

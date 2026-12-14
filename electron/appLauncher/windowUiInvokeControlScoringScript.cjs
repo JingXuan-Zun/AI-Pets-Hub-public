@@ -10,10 +10,19 @@ const windowUiInvokeControlScoringScript = String.raw`function Get-DesktopPetUiC
   $pointX = $request.x
   $pointY = $request.y
 
+  # strictPoint (12-09, her mouse-free clicks): only a control whose box holds the point she meant
+  # may be pressed; anything else is not a match, so nothing wrong is ever invoked.
+  if ($request.strictPoint) {
+    if ($null -eq $pointX -or $null -eq $pointY -or $null -eq $record.bounds) { return 0 }
+    $sx = [double]$pointX; $sy = [double]$pointY
+    $sl = [double]$record.bounds.x; $st = [double]$record.bounds.y
+    if (-not ($sx -ge $sl -and $sx -le ($sl + [double]$record.bounds.width) -and $sy -ge $st -and $sy -le ($st + [double]$record.bounds.height))) { return 0 }
+  }
+
   if (-not [string]::IsNullOrWhiteSpace($targetText)) {
-    $score = [Math]::Max($score, Get-DesktopPetUiTextScore $record.name $targetText)
-    $score = [Math]::Max($score, Get-DesktopPetUiTextScore $record.automationId $targetText)
-    $score = [Math]::Max($score, Get-DesktopPetUiTextScore $record.controlType $targetText)
+    $score = [Math]::Max($score, (Get-DesktopPetUiTextScore $record.name $targetText))
+    $score = [Math]::Max($score, (Get-DesktopPetUiTextScore $record.automationId $targetText))
+    $score = [Math]::Max($score, (Get-DesktopPetUiTextScore $record.controlType $targetText))
   }
   if (-not [string]::IsNullOrWhiteSpace($targetDescription)) {
     $score = [Math]::Max($score, [int]((Get-DesktopPetUiTextScore $record.name $targetDescription) * 0.7))

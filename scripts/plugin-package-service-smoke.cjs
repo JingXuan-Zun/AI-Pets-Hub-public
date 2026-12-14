@@ -7,6 +7,9 @@ const path = require('node:path');
 const { zipSync, strToU8 } = require('fflate');
 const { createPluginPackageService, parseGitHubUrl } = require('../electron/pluginPackageService.cjs');
 const { normalizePluginManifest } = require('../electron/pluginPackageManifest.cjs');
+const { unzipWithLimits } = require('../electron/pluginZipRules.cjs');
+const { isInsideDirectory } = require('../electron/pathInside.cjs');
+const crypto = require('node:crypto');
 
 const base = fs.mkdtempSync(path.join(os.tmpdir(), 'plugin-packages-'));
 const trashed = [];
@@ -46,6 +49,46 @@ const write = (file, content) => { fs.mkdirSync(path.dirname(file), { recursive:
   assert.match((await service.installFromZipBytes(zip)).error, /有 2 个插件/u, 'several plugins need a folder link');
   assert.equal((await service.installFromZipBytes(zip, 'skills/b')).manifest.id, 'skill-b');
   assert.equal(fs.existsSync(path.join(base, 'userData', 'evil.txt')), false, 'no writes outside the staging folder');
+
+  // A failed swap puts the installed version back; nothing half-copied stays behind.
+  write(path.join(base, 'src/weather/plugin.json'), JSON.stringify({ ...mcpManifest, version: '2.0.0' }));
+  const realRename = fs.renameSync;
+  fs.renameSync = (from, to) => {
+    if (String(from).includes(`${path.sep}.staging${path.sep}`)) throw new Error('disk full');
+    return realRename(from, to);
+  };
+  const failed = await service.installFromFolder(path.join(base, 'src/weather'));
+  fs.renameSync = realRename;
+  assert.equal(failed.ok, false);
+  assert.match(failed.error, /放回去/u);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(service.pluginsRoot, 'weather-tool', 'plugin.json'), 'utf8')).version, '1.1.0', 'old version restored');
+  assert.deepEqual(fs.readdirSync(path.join(service.pluginsRoot, '.staging')).filter((name) => name.startsWith('install-')), [], 'staged copy cleaned up');
+
+  // Zip bombs are refused from the declared sizes, before anything is inflated.
+  const big = zipSync({ 'bomb/SKILL.md': strToU8('---\nname: bomb\ndescription: x\n---\n'), 'bomb/zeros.bin': new Uint8Array(101 * 1024 * 1024) }, { level: 1 });
+  assert.match((await service.installFromZipBytes(big)).error, /太大了/u);
+  const many = zipSync({ 'a.txt': strToU8('1'), 'b.txt': strToU8('2'), 'c.txt': strToU8('3') });
+  assert.throws(() => unzipWithLimits(many, { maxFiles: 2 }), /文件太多/u);
+  assert.throws(() => unzipWithLimits(many, { maxTotalBytes: 2 }), /超过/u);
+  assert.equal(Object.keys(unzipWithLimits(many)).length, 3);
+
+  // The market checksum is required and must match.
+  const skillZip = zipSync({ 'm/SKILL.md': strToU8('---\nname: market-skill\ndescription: M\n---\n# M') });
+  const market = createPluginPackageService({ userDataPath: path.join(base, 'u3'), trashItem: async () => {}, fetchImpl: async () => ({ ok: true, arrayBuffer: async () => skillZip.buffer.slice(skillZip.byteOffset, skillZip.byteOffset + skillZip.byteLength) }) });
+  assert.match((await market.installFromMarket({ url: 'https://market.example/p.zip' })).error, /校验值/u, 'no checksum, no install');
+  assert.match((await market.installFromMarket({ url: 'https://market.example/p.zip', sha256: 'abc' })).error, /校验值/u);
+  assert.match((await market.installFromMarket({ url: 'https://market.example/p.zip', sha256: '0'.repeat(64) })).error, /不一致/u);
+  const good = crypto.createHash('sha256').update(skillZip).digest('hex');
+  assert.equal((await market.installFromMarket({ url: 'https://market.example/p.zip', sha256: good.toUpperCase() })).manifest.id, 'market-skill');
+
+  // Inside a folder means inside, not "starts with the same letters".
+  const root = path.join(base, 'plugins', 'weather');
+  assert.equal(isInsideDirectory(path.join(root, 'SKILL.md'), root), true);
+  assert.equal(isInsideDirectory(path.join(base, 'plugins', 'weather-evil', 'SKILL.md'), root), false);
+  assert.equal(isInsideDirectory(path.join(root, '..', 'x'), root), false);
+  assert.equal(isInsideDirectory(root, root), false);
+  assert.equal(isInsideDirectory(root, root, { orSame: true }), true);
+  assert.equal(service.writeDraft({ id: 'draft-a', files: { '../draft-a-evil/x.txt': 'x' } }).ok, false, 'drafts stay in their folder');
 
   // Bad manifests are explained.
   assert.match(normalizePluginManifest({ id: 'Bad Id', kind: 'skill', name: 'x', description: 'y' }).error, /id/u);

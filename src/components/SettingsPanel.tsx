@@ -42,6 +42,7 @@ import { SettingsOverviewDashboard } from './settings/SettingsOverviewDashboard'
 import { SettingsPlatformMcpTab, SettingsPlatformSkillApiTab } from './settings/SettingsPlatformCapabilityTabs';
 import { SettingsComfyUiWorkflowTab } from './settings/SettingsComfyUiWorkflowTab';
 import { SettingsWebLearningTab } from './settings/SettingsWebLearningTab';
+import { SettingsPhoneAppTab } from './settings/SettingsPhoneAppTab';
 import { SettingsQqBridgeTab } from './settings/SettingsQqBridgeTab';
 import { SettingsHealthTab } from './settings/SettingsHealthTab';
 import { SettingsDevAgentTab } from './settings/SettingsDevAgentTab';
@@ -509,6 +510,7 @@ export default function SettingsPanel({
     pageId === 'platform-qq' ? <SettingsQqBridgeTab localConfig={localConfig} onCommit={commitModelConfig} />
       : pageId === 'platform-weixin' ? <SettingsWeixinBridgeTab localConfig={localConfig} onCommit={commitModelConfig} />
       : pageId === 'platform-web-learning' ? <SettingsWebLearningTab localConfig={localConfig} onCommit={commitModelConfig} />
+      : pageId === 'platform-phone-app' ? <SettingsPhoneAppTab />
       : pageId === 'platform-workflow' ? <SettingsComfyUiWorkflowTab localConfig={localConfig} onCommit={commitModelConfig} />
         : pageId === 'platform-mcp' ? <SettingsPlatformMcpTab />
           : pageId === 'platform-dev-agent' ? <SettingsDevAgentTab localConfig={localConfig} onCommit={commitModelConfig} />
@@ -760,6 +762,8 @@ export default function SettingsPanel({
               ? <SettingsQqBridgeTab localConfig={localConfig} onCommit={commitModelConfig} />
             : activeControlCenterPageId === 'platform-web-learning'
               ? <SettingsWebLearningTab localConfig={localConfig} onCommit={commitModelConfig} />
+            : activeControlCenterPageId === 'platform-phone-app'
+              ? <SettingsPhoneAppTab />
             : activeControlCenterPageId === 'platform-dev-agent'
               ? <SettingsDevAgentTab localConfig={localConfig} onCommit={commitModelConfig} />
             : activeControlCenterPageId === 'system-health'

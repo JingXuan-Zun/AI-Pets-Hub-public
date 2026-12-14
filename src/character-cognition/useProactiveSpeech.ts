@@ -1,5 +1,6 @@
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { desktopPetChatStore } from '../chatStore';
+import { settingsForPet } from '../settings/apiProfiles';
 import { buildScopedChatHistory } from '../components/chat/chatScopedContextUtils';
 import { createChatMessageId } from '../components/chat/multiPetChat';
 import { pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
@@ -70,7 +71,7 @@ async function composeLine(config: PetConfig, slot: DesktopPetSlot, instruction:
     history,
     instruction,
     slot.personality,
-    { ...config.settings, webSearchEnabled: false },
+    { ...settingsForPet(config.settings, slot.id), webSearchEnabled: false },
     'block',
     [],
     AbortSignal.timeout(LINE_TIMEOUT_MS),

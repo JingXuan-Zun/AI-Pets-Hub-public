@@ -14,7 +14,7 @@ const TIME_FORMATTER = new Intl.DateTimeFormat('zh-CN', {
   hour12: false,
 });
 
-function resolveDayPeriod(date: Date) {
+export function resolveDayPeriod(date: Date) {
   const hour = date.getHours();
 
   if (hour < 5) {

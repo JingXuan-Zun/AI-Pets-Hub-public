@@ -1,5 +1,6 @@
 import { getDesktopPetSlot } from '../../multiPetRoster';
 import { formatQqApprovalQuestion } from '../../qq-bridge/qqBridgeRelay';
+import { settingsForPet } from '../../settings/apiProfiles';
 import type { ChatAgentApprovalDecision, PetConfig } from '../../types';
 import { HOW_TO_ANSWER } from './approvalExplain';
 
@@ -15,7 +16,7 @@ async function sayInCharacter(config: PetConfig, petId: string | null, instructi
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
       const { getPetResponseStrict } = await import('../../services/geminiService');
-      const reply = String(await getPetResponseStrict([], instruction, personality, { ...config.settings, webSearchEnabled: false }, 'block', [], AbortSignal.timeout(LINE_TIMEOUT_MS)) ?? '').trim();
+      const reply = String(await getPetResponseStrict([], instruction, personality, { ...settingsForPet(config.settings, petId), webSearchEnabled: false }, 'block', [], AbortSignal.timeout(LINE_TIMEOUT_MS)) ?? '').trim();
       if (reply) return reply;
     } catch {
       // tried again below, then the fixed sentence

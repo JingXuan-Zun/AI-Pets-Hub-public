@@ -67,18 +67,20 @@ function Get-DesktopPetUiTextScore($haystack, $needle) {
 }
 
 function Get-DesktopPetUiSupportedActions($element) {
+  # ProgrammaticName is "InvokePatternIdentifiers.Pattern" (12-09: the old '...Pattern$' never matched, so
+  # every control looked focus-only and nothing could be pressed through UI Automation).
   $actions = New-Object System.Collections.Generic.List[string]
   try {
     foreach ($pattern in @($element.GetSupportedPatterns())) {
       $name = [string]$pattern.ProgrammaticName
       switch -Regex ($name) {
-        'InvokePattern$' { if (-not $actions.Contains('invoke')) { $actions.Add('invoke') } }
-        'ValuePattern$' { if (-not $actions.Contains('value')) { $actions.Add('value') } }
-        'TextPattern$' { if (-not $actions.Contains('text')) { $actions.Add('text') } }
-        'SelectionItemPattern$' { if (-not $actions.Contains('select')) { $actions.Add('select') } }
-        'ExpandCollapsePattern$' { if (-not $actions.Contains('expand-collapse')) { $actions.Add('expand-collapse') } }
-        'TogglePattern$' { if (-not $actions.Contains('toggle')) { $actions.Add('toggle') } }
-        'ScrollItemPattern$' { if (-not $actions.Contains('scroll-into-view')) { $actions.Add('scroll-into-view') } }
+        '(^|[^A-Za-z])InvokePattern(Identifiers\.Pattern)?$' { if (-not $actions.Contains('invoke')) { $actions.Add('invoke') } }
+        '(^|[^A-Za-z])ValuePattern(Identifiers\.Pattern)?$' { if (-not $actions.Contains('value')) { $actions.Add('value') } }
+        '(^|[^A-Za-z])TextPattern(Identifiers\.Pattern)?$' { if (-not $actions.Contains('text')) { $actions.Add('text') } }
+        '(^|[^A-Za-z])SelectionItemPattern(Identifiers\.Pattern)?$' { if (-not $actions.Contains('select')) { $actions.Add('select') } }
+        '(^|[^A-Za-z])ExpandCollapsePattern(Identifiers\.Pattern)?$' { if (-not $actions.Contains('expand-collapse')) { $actions.Add('expand-collapse') } }
+        '(^|[^A-Za-z])TogglePattern(Identifiers\.Pattern)?$' { if (-not $actions.Contains('toggle')) { $actions.Add('toggle') } }
+        '(^|[^A-Za-z])ScrollItemPattern(Identifiers\.Pattern)?$' { if (-not $actions.Contains('scroll-into-view')) { $actions.Add('scroll-into-view') } }
       }
     }
   } catch {

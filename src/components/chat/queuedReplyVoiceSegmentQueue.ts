@@ -7,6 +7,8 @@ import {
   runQueuedReplyVoiceSegmentTask,
 } from './queuedReplyVoiceSegmentTask';
 import { type EnqueueQueuedReplyVoiceSegmentOptions } from './queuedReplyVoiceSegmentQueueTypes';
+import { resolveSegmentSpeechMood, type SpeechMood } from '../../voice/speechMood';
+import { resolvePetMessageExpressionAction } from '../../pet-runtime/interactions/petMessageExpressionSignals';
 import { beginVoiceOutputJob } from '../../voice/voiceOutputActivity';
 
 const MAX_PARALLEL_QUEUED_VOICE_PREPARATIONS = 8;
@@ -89,7 +91,9 @@ async function prepareQueuedReplyVoiceSegmentWithConcurrency({
   queuedVoicePreparationActiveCountRef,
   queuedVoicePreparationEpochRef,
   queuedVoicePreparationWaitersRef,
+  force,
   segmentText,
+  speechMood,
   targetPetId,
 }: Pick<
   EnqueueQueuedReplyVoiceSegmentOptions,
@@ -99,7 +103,9 @@ async function prepareQueuedReplyVoiceSegmentWithConcurrency({
   | 'queuedVoicePreparationWaitersRef'
   | 'targetPetId'
 > & {
+  force: boolean;
   segmentText: string;
+  speechMood: SpeechMood;
 }) {
   const releaseSlot = await acquireQueuedVoicePreparationSlot({
     queuedVoicePreparationActiveCountRef,
@@ -110,7 +116,9 @@ async function prepareQueuedReplyVoiceSegmentWithConcurrency({
   try {
     return await prepareQueuedReplyVoiceSegmentTask({
       configRef,
+      force,
       segmentText,
+      speechMood,
       targetPetId,
     });
   } finally {
@@ -120,6 +128,8 @@ async function prepareQueuedReplyVoiceSegmentWithConcurrency({
 
 export function enqueueQueuedReplyVoiceSegment({
   configRef,
+  cueMood,
+  force = false,
   playbackToken,
   publishStatusMessage,
   queuedVoicePlaybackCursorRef,
@@ -138,6 +148,10 @@ export function enqueueQueuedReplyVoiceSegment({
     return;
   }
 
+  const speechMood = resolveSegmentSpeechMood(segmentText, {
+    cueMood,
+    expressionAction: resolvePetMessageExpressionAction(segmentText),
+  });
   const queueDepth = beginQueuedReplyVoiceSegment(targetPetId, queuedVoiceSegmentCountRef);
   // A queued sentence is voice output from the moment it is queued, not only once its audio
   // is being made: a sentence still waiting its turn looked like silence, so a spoken
@@ -148,7 +162,9 @@ export function enqueueQueuedReplyVoiceSegment({
     queuedVoicePreparationActiveCountRef,
     queuedVoicePreparationEpochRef,
     queuedVoicePreparationWaitersRef,
+    force,
     segmentText,
+    speechMood,
     targetPetId,
   });
   void preparedPlaybackPromise.catch(() => undefined);
@@ -165,6 +181,7 @@ export function enqueueQueuedReplyVoiceSegment({
       queuedVoicePlaybackSessionsRef,
       queuedVoiceSegmentCountRef,
       segmentText,
+      speechMood,
       targetPetId,
       voicePlaybackTokenRef,
     }))

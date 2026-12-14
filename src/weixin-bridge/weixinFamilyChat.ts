@@ -1,5 +1,6 @@
 import { buildVisibleCharacterReplyText } from '../components/chat/characterToolProtocol';
 import { getPetResponseStrict } from '../services/geminiService';
+import { settingsForPet } from '../settings/apiProfiles';
 import type { ChatMessage, ChatMessageImageAttachment, PetPersonality, PetConfig } from '../types';
 
 // A family member's own conversation with the character on WeChat (everyone but the owner):
@@ -57,7 +58,7 @@ export async function replyToFamilyMember({ accountId, attachments, config, labe
 }) {
   const history = readFamilyChat(accountId);
   const input = buildFamilyTurnInput(label, text);
-  const raw = await getPetResponseStrict(history, input, personality, config.settings, 'allow', attachments);
+  const raw = await getPetResponseStrict(history, input, personality, settingsForPet(config.settings, petId), 'allow', attachments);
   const reply = buildVisibleCharacterReplyText(raw, personality.systemInstruction).trim();
   if (!reply) return '';
   const now = Date.now();

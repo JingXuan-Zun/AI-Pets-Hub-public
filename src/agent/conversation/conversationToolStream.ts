@@ -72,6 +72,24 @@ const VERIFY_REMINDER = '（这一步改动了电脑上的东西。整件事做�
  * consume it like an ordinary reply stream, so voice, expressions and memory capture work
  * unchanged.
  */
+/**
+ * Steps that failed and were not done again since (12-12 outside review: a look-up succeeded, the
+ * real action failed, she answered without tools, and the card said 已完成 because "some tool
+ * worked"). A failed tool stays open until the same tool succeeds later (a retry) or a goal check
+ * passes; failures of a step she then redid do not count against the task.
+ */
+export function noteUnresolvedToolFailures(
+  open: Set<string>,
+  results: Array<Pick<ConversationToolResult, 'name' | 'ok' | 'verification'>>,
+) {
+  results.forEach((result) => {
+    if (result.ok && result.verification && result.verification.failed === 0 && result.verification.passed > 0) open.clear();
+    else if (result.ok) open.delete(result.name);
+    else open.add(result.name);
+  });
+  return open;
+}
+
 export async function* streamConversationWithTools(options: {
   maxRounds?: number;
   onToolRound?: (event: ConversationLoopEvent) => void;
@@ -89,6 +107,7 @@ export async function* streamConversationWithTools(options: {
   // use tools: started, each round, and how it ended. Plain chat sends nothing.
   let worldOutcome: AgentRuntimeWorldResultInput['status'] | null = null;
   let anyToolSucceeded = false;
+  const unresolvedFailures = new Set<string>();
   const taskState = { phase: 'running', taskId: `conversation-${Date.now().toString(36)}` };
   // True until the loop ends by itself. A new message from the user stops reading this reply
   // mid-task (the generator is closed from outside); the task card then said 已完成 for a
@@ -156,7 +175,7 @@ export async function* streamConversationWithTools(options: {
           continue;
         }
         const checkFailed = Boolean(lastVerification?.failed) && !uncheckedChange;
-        if (worldOutcome) worldOutcome = anyToolSucceeded && !toldToStop && !checkFailed ? 'completed' : 'failed';
+        if (worldOutcome) worldOutcome = anyToolSucceeded && !toldToStop && !checkFailed && !unresolvedFailures.size ? 'completed' : 'failed';
         stoppedFromOutside = false;
         return;
       }
@@ -181,6 +200,7 @@ export async function* streamConversationWithTools(options: {
       });
       const results = await runConversationToolCalls(options.runtime, sink.toolCalls);
       anyToolSucceeded ||= results.some((result) => result.ok);
+      noteUnresolvedToolFailures(unresolvedFailures, results);
       toldToStop = results.some((result) => result.stopAndAsk || STOP_AND_ASK.test(result.content));
       // In call order: a check covers the changes made before it, not the ones after it.
       results.forEach((result) => {
@@ -256,7 +276,9 @@ export async function* streamConversationWithTools(options: {
           ? '被新的消息打断，还没做完'
           : toldToStop
             ? '卡住了，停下来问你怎么办'
-            : worldOutcome === 'completed' || worldOutcome === 'failed' ? describeGoalCheckOutcome(lastVerification, uncheckedChange) : undefined,
+            : worldOutcome === 'failed' && unresolvedFailures.size && !lastVerification?.failed
+              ? '有一步没做成，后来也没有重新做成'
+              : worldOutcome === 'completed' || worldOutcome === 'failed' ? describeGoalCheckOutcome(lastVerification, uncheckedChange) : undefined,
       );
     }
   }

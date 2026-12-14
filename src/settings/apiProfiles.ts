@@ -121,3 +121,52 @@ export function applyApiProfile(settings: Settings, profile: ApiProfile): Partia
 export function removeApiProfile(settings: Settings, id: string): Partial<Settings> {
   return { apiProfiles: readApiProfiles(settings).filter((profile) => profile.id !== id) } as Partial<Settings>;
 }
+
+// A character's own chat model (user, 2026-12-08): a character can use one of the saved profiles
+// instead of the global model. Only what SHE says uses it (replies and tasks, speaking first, the
+// startup greeting, lines after online learning or a background task…); background work (memory,
+// mood, growth) stays on the global model. No choice, or a profile since removed: the global one.
+
+/** The saved profile a character uses, by character id (absent: the global model). */
+export function petApiProfileId(settings: Settings, petId: string | null | undefined) {
+  if (!petId) return null;
+  const map = (settings as Settings & { petApiProfiles?: unknown }).petApiProfiles;
+  const id = map && typeof map === 'object' ? (map as Record<string, unknown>)[petId] : null;
+  return typeof id === 'string' && id ? id : null;
+}
+
+/** The settings her own words are written with: the global ones, or her profile laid over them. */
+export function settingsForPet(settings: Settings, petId: string | null | undefined): Settings {
+  const id = petApiProfileId(settings, petId);
+  const profile = id ? readApiProfiles(settings).find((item) => item.id === id) : null;
+  // Her model unreachable: the reply falls back to the global one (petModelFallback).
+  if (!profile) return settings;
+  const global = withoutFallback(settings);
+  return {
+    ...settings,
+    ...applyApiProfile(settings, profile),
+    petModelFallback: global,
+    petModelInfo: { globalName: activeApiProfile(global)?.name || modelOf(global) || '全局模型', ownName: profile.name, petId: petId as string },
+  };
+}
+
+function withoutFallback(settings: Settings): Settings {
+  const { petModelFallback: _drop, petModelInfo: _info, ...rest } = settings;
+  return rest as Settings;
+}
+
+/** Choose (or clear with null) the profile a character uses. */
+export function setPetApiProfile(settings: Settings, petId: string, profileId: string | null): Partial<Settings> {
+  const current = { ...normalizePetApiProfiles((settings as Settings & { petApiProfiles?: unknown }).petApiProfiles) };
+  if (profileId) current[petId] = profileId;
+  else delete current[petId];
+  return { petApiProfiles: current } as Partial<Settings>;
+}
+
+export function normalizePetApiProfiles(value: unknown): Record<string, string> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
+  return Object.fromEntries(Object.entries(value as Record<string, unknown>)
+    .filter(([petId, id]) => petId.trim() && typeof id === 'string' && id.trim())
+    .slice(0, 50)
+    .map(([petId, id]) => [petId, (id as string).trim().slice(0, 60)]));
+}

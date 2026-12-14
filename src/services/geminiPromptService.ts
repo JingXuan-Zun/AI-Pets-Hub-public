@@ -1,3 +1,5 @@
+import { MAIN_CHAT_SESSION_ID } from '../chat-sessions/chatSessions';
+import { settingsForSession, viewMemoryStateForSession } from '../chat-sessions/sessionMemory';
 import { describeBackgroundTasksForPrompt } from '../agent/background/backgroundTasks';
 import { activeDialogueCompletionPreset, resolveDialogueCompletionPresetText } from './dialogueCompletionPresetText';
 import { buildWorkTaskInstruction } from '../work-tasks/workTaskPrompt';
@@ -36,7 +38,8 @@ const CHARACTER_DIAGRAM_INSTRUCTION = [
 const CHARACTER_TOOL_PROTOCOL_INSTRUCTION = [
   '角色工具调用协议（可选）：',
   '1. 人格提示词里的所有设定拥有最高执行权；工具调用只能服务于角色表达，不得改变角色人设、口吻、关系、边界或用户在人格提示词里指定的回复格式。',
-  '2. 当角色想触发表情/动作时，可以在回复中加入工具标记：`【动作:开心】`、`【动作:难过】`、`【动作:睡觉】`、`【动作:吃东西】`。害羞、惊喜、微笑、挥手等会归到开心；委屈、生气、害怕、紧张等会归到难过；困倦、闭眼、放松等会归到睡觉。',
+  '2. 当角色想触发身体动作时，可以在回复中加入工具标记：`【动作:开心】`、`【动作:难过】`、`【动作:睡觉】`、`【动作:吃东西】`（身体动作只有这四种大类）。',
+  '2b. 说话的语气可以更细：在一句话前面写 `【情绪:X】`，X 从「平静、开心、害羞、惊讶、期待、温柔、嗔怪、担心、难过、生气、认真、害怕、困倦」里选一个。之后的话都按这个语气念，直到下一个情绪标记；语气变了再标，不用每句都标。括号里的神态描写（如“（脸红着低下头）”）也会被当作语气。',
   '3. 如果一轮回复确实需要多个动作，可以按顺序写多个短标记，例如 `【动作:开心】【动作:难过】`；系统会排队播放。不要在一轮里堆太多动作。',
   '4. 如果系统额外给出了“当前 3D 动画库”，可以用 `【动画:id】` 精确触发列表里的具体动画；只能使用列表中的 id，不要凭空编造动画 id。',
   '5. 当角色判断需要网页查询时，可以先输出一句符合人格的简短过渡语，并加入 `【查询:要查询的关键词】`。系统会执行查询、写入运行日志，再把查询结果交还给角色组织最终回复。',
@@ -844,6 +847,12 @@ function selectRelevantContextSections({
 
   const queryText = buildSelectiveContextQuery(userInput);
   const keywords = collectContextKeywords(queryText);
+  // Memory not already seen from a session (a reply in a side session sets it) is main's view:
+  // what side sessions learned never shows up in her other lines (sessionMemory.ts).
+  const memoryState = personality.memoryState && !personality.memoryState.viewedFor
+    ? viewMemoryStateForSession(personality.memoryState, MAIN_CHAT_SESSION_ID)
+    : personality.memoryState;
+  const sharedMemory = settingsForSession(settings, MAIN_CHAT_SESSION_ID).sharedUserMemory;
   const sections: SelectiveContextSection[] = [
     {
       content: personality.userMemory.trim(),
@@ -851,7 +860,7 @@ function selectRelevantContextSections({
       priority: 'role-memory',
     },
     {
-      content: formatSharedUserMemoryForPrompt(settings.sharedUserMemory),
+      content: formatSharedUserMemoryForPrompt(personality.memoryState?.viewedFor ? settings.sharedUserMemory : sharedMemory),
       label: '关于你（所有角色共享）',
       priority: 'shared-user-memory',
     },
@@ -859,18 +868,18 @@ function selectRelevantContextSections({
       // The regex preference notes only stand in until automatic memory has items.
       content: [
         stripLegacyGroupMemory(personality.chatHistoryMemory),
-        personality.memoryState?.items.length ? '' : autoMemorySummary.trim(),
+        memoryState?.items.length ? '' : autoMemorySummary.trim(),
       ].filter(Boolean).join('\n\n'),
       label: '聊天记忆库',
       priority: 'chat-memory',
     },
     {
-      content: formatCharacterMemoryItemsForPrompt(personality.memoryState),
+      content: formatCharacterMemoryItemsForPrompt(memoryState),
       label: '自动记忆',
       priority: 'auto-memory',
     },
     {
-      content: personality.memoryState?.summary?.text.trim() ?? '',
+      content: memoryState?.summary?.text.trim() ?? '',
       label: '过往对话摘要',
       priority: 'conversation-summary',
     },

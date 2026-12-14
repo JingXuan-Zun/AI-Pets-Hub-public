@@ -19,6 +19,7 @@ import {
   type AgentToolCallCommand,
 } from './agentChatCommand';
 import { type AgentRuntimeExecutorContext } from './agentRuntimeExecutor';
+import { isAutoRememberOn } from '../neural-memory/useAutoRememberProposals';
 
 const AGENT_MEMORY_DEFAULT_LIMIT = 20;
 const AGENT_MEMORY_MAX_LIMIT = 50;
@@ -176,7 +177,10 @@ export async function executeMemoryAction(
       type: kind === 'preference' ? 'preference' : 'experience',
     };
     context.onUpdateConfig(appendNeuralMemoryProposals(context.configRef.current, [proposal]));
-    const verification = '已在聊天侧栏提交「关于你」的记忆提议，等用户批准后才会记住。';
+    // 12-12: by default it is remembered at once (自动记住); only with that switched off does it wait.
+    const verification = isAutoRememberOn(context.configRef.current)
+      ? '已提交「关于你」的记忆，会自动记住（可以在记忆页查看或删除）。'
+      : '已在聊天侧栏提交「关于你」的记忆提议，等用户批准后才会记住。';
     return {
       observations: ['Memory action: remember', `Proposed shared memory: ${proposal.content}`],
       ok: true,

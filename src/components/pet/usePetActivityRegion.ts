@@ -33,6 +33,7 @@ import {
   getSelectedActivityDisplay,
   resolvePetCollisionRadius,
   resolveActivityViewport,
+  fitActivityAreaToScreens,
   resolveStoredActivityRegionOffset,
   resolveViewportActivitySettings,
 } from './petActivityRegionMath';
@@ -222,11 +223,11 @@ export function usePetActivityRegion({
       };
     }
 
-    return resolveActivityAreaSize(
+    return fitActivityAreaToScreens(resolveActivityAreaSize(
       activityViewport.width,
       activityViewport.height,
       getViewportActivitySettings(settings),
-    );
+    ), dragBoundsViewport);
   };
   const clampActivityRegionOffset = (
     nextOffset: Position,

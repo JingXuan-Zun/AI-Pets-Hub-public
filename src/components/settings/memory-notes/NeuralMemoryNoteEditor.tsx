@@ -13,7 +13,7 @@ import { NeuralMemoryLinkPicker } from './NeuralMemoryLinkPicker';
 import { NeuralMemoryNoteAdvanced } from './NeuralMemoryNoteAdvanced';
 import { NeuralMemoryNoteContent } from './NeuralMemoryNoteContent';
 import { NeuralMemoryNoteTags } from './NeuralMemoryNoteTags';
-import type { MemoryHistory } from '../../../neural-memory/memoryLedger';
+import { lastMemoryEventAt, memoryApprovedAt, type MemoryHistory } from '../../../neural-memory/memoryLedger';
 import type { MemoryTagFilter } from './neuralMemoryTags';
 import { usePopoverDismiss } from './usePopoverDismiss';
 import {
@@ -213,14 +213,14 @@ const dayOf = (ms: number) => new Date(ms).toLocaleDateString('zh-CN', { day: 'n
 /** 来历: when the user approved it, what changed it, how often it comes up, whether its day is past (12-01). */
 function MemoryHistoryLine(props: { createdAt: number; fadedDays?: number; history?: MemoryHistory; oldUpdateSince?: string; pastPlanDay?: string }) {
   const events = props.history?.events ?? [];
-  const approved = events.find((event) => event.kind === 'approved');
+  const approvedAt = memoryApprovedAt(props.history);
   const corrections = events.filter((event): event is Extract<typeof event, { kind: 'corrected' }> => event.kind === 'corrected');
   const parts = [
-    approved ? `${dayOf(approved.at)} 你批准记下` : `${dayOf(props.createdAt)} 记下`,
+    approvedAt ? `${dayOf(approvedAt)} ${props.history?.sourceBy === 'auto' ? '自动记下' : '你批准记下'}` : `${dayOf(props.createdAt)} 记下`,
     corrections.length ? `改过 ${corrections.length} 次（上一次以前是：“${corrections[corrections.length - 1].from || '…'}”）` : '',
     props.history?.mentions ? `你提起过 ${props.history.mentions} 次${props.history.lastMentionAt ? `（最近 ${dayOf(props.history.lastMentionAt)}）` : ''}` : '',
     props.pastPlanDay ? `这件事的日子（${props.pastPlanDay}）已经过了` : '',
-    events.some((event) => event.kind === 'follow-up') ? '日子过了以后她惦记着问你后来怎么样' : '',
+    lastMemoryEventAt(props.history, 'follow-up') ? '日子过了以后她惦记着问你后来怎么样' : '',
     props.oldUpdateSince ? `这是${props.oldUpdateSince}的近况，之后没再提过，可能已经变了` : '',
     props.fadedDays ? `${props.fadedDays} 天没想起，正在慢慢变淡（设成永久就不会淡）` : '',
     props.history?.lastRecalledAt ? `上次想起：${dayOf(props.history.lastRecalledAt)}` : '',

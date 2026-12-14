@@ -1,3 +1,5 @@
+import { ChatSessionMenu } from './chat/ChatSessionMenu';
+import type { ChatSessionAction } from '../chat-sessions/chatSessionActions';
 import { useEffect, useState, type ComponentProps, type CSSProperties, type ReactNode, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { listNeuralMemoryProposals } from '../neural-memory/neuralMemoryProposalConfig';
 import { BookOpen, Volume2, VolumeX } from 'lucide-react';
@@ -9,6 +11,7 @@ import { type ChatMemorySaveHandler } from './chat/chatMemorySaveUtils';
 import type { StoryDefinition, StorySessionState } from './chat/story/storyTypes';
 import PetChatConversation from './chat/PetChatConversation';
 import { ChatSidebarToggleButton } from './chat/ChatSidebarToggleButton';
+import { ChatSessionList } from './chat/ChatSessionList';
 import { StandaloneWindowResizeHandles } from './StandaloneWindowResizeHandles';
 import { WindowFrameControls } from './WindowFrameControls';
 import { useStandaloneWindowResize } from '../standaloneWindowResize';
@@ -71,6 +74,8 @@ interface ChatWindowProps {
   onStopGroupChat: () => void;
   onGroupChatContinuationModeChange: (mode: DesktopPetGroupChatContinuationMode) => void;
   onToggleVoiceEnabled: () => void;
+  /** Sessions of the private chat (new / switch / rename / delete / branch), run in the pet window. */
+  onChatSessionAction?: (action: ChatSessionAction) => void;
   onToggleVoiceInput: () => void;
 }
 
@@ -127,6 +132,7 @@ export default function ChatWindow({
   onStopGroupChat,
   onGroupChatContinuationModeChange,
   onToggleVoiceEnabled,
+  onChatSessionAction,
   onToggleVoiceInput,
 }: ChatWindowProps) {
   const isInteractiveDialogue = interactiveDialogueActive && chatMode === 'single';
@@ -198,6 +204,12 @@ export default function ChatWindow({
     sidebarCollapsed: isSidebarCollapsed,
     onSidebarCollapsedChange: setIsSidebarCollapsed,
     hideModeSelector: true,
+    onBranchFromMessage: onChatSessionAction
+      ? (message: ChatMessage) => { if (message.id) onChatSessionAction({ messageId: message.id, op: 'fork', petId: resolvedActivePetId }); }
+      : undefined,
+    sessionPanel: chatMode === 'single' && onChatSessionAction
+      ? <ChatSessionList config={config} petId={resolvedActivePetId} onAction={onChatSessionAction} />
+      : undefined,
   };
   const backgroundLayer = chatBackgroundImageUrl ? (
     <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]" aria-hidden="true">
@@ -306,7 +318,10 @@ export default function ChatWindow({
           onToggleMaximize={toggleMaximizeWindow}
         />
         <div className="relative z-10 flex min-h-0 min-w-0 flex-1 gap-4 p-5" {...gapDragProps}>
-          <div className={`flex min-h-0 min-w-0 shrink-0 flex-col ${isWidePanel ? 'w-[clamp(480px,62%,820px)]' : 'w-[clamp(420px,48%,600px)]'}`}>
+          {/* 12-11 user: the chat (and the other hub pages) fill the space up to the right column;
+              the gap that showed the art was empty space. Drag the window by the card header,
+              the nav or the right column. */}
+          <div className={`flex min-h-0 flex-1 flex-col ${isWidePanel ? 'min-w-[480px]' : 'min-w-[420px]'}`}>
             {hubPageContent ?? (
               <section className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-3xl border border-white/80 hub-glass-panel shadow-[0_18px_48px_rgba(158,84,140,0.16)]">
                 <header className="flex shrink-0 items-center gap-3 border-b border-white/70 px-5 py-3.5" {...dragProps}>
@@ -319,9 +334,13 @@ export default function ChatWindow({
                     <div className="truncate text-base font-bold text-foreground">{panelTitle}</div>
                     <div className="truncate text-xs text-muted-foreground">{panelSubtitle}</div>
                   </div>
+                  {chatMode === 'single' && onChatSessionAction ? (
+                    <ChatSessionMenu config={config} petId={resolvedActivePetId} onAction={onChatSessionAction} />
+                  ) : null}
                   <ChatSidebarToggleButton
                     isCollapsed={isSidebarCollapsed}
                     onToggle={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+                    tooltipAlign="right"
                     className="relative"
                   />
                   <Button
@@ -347,8 +366,6 @@ export default function ChatWindow({
               </section>
             )}
           </div>
-          {/* 中间留空露出角色立绘，同时作为窗口拖动区 */}
-          <div className="min-w-0 flex-1" {...dragProps} />
           {windowWidth >= HUB_INFO_COLUMN_MIN_WIDTH ? (
             <div className="flex min-h-0 flex-col pt-8" {...dragProps}>
               <ChatHubInfoColumn

@@ -7,6 +7,8 @@ import {
   STORY_NARRATION_TIMEOUT_MS,
 } from '../src/components/chat/story/storyNarrator';
 import { createFallbackStoryTurnPlan } from '../src/components/chat/story/storyTurnPlanNormalization';
+import { buildStoryTurnDirectorPrompt } from '../src/components/chat/story/storyTurnDirector';
+import type { ChatMessage } from '../src/types';
 import { createEmptyStorySessionForSmoke } from './story-narration-smoke-fixture';
 
 const session = createEmptyStorySessionForSmoke();
@@ -57,5 +59,20 @@ assert.match(fallbackNarration, /正在评估局势/);
 assert.doesNotMatch(fallbackNarration, /用户行动/);
 assert.equal(STORY_NARRATION_TIMEOUT_MS, 120_000);
 assert.equal(STORY_NARRATION_MAX_TOKENS, 16_384);
+
+// 12-12 outside review: another story's lines must not reach this story's director or narrator.
+{
+  const here = session.definition.id;
+  const mixed = [
+    { chatMode: 'story', id: 'a1', role: 'user', storyId: 'other-story', text: '修仙世界的秘密口令是青莲' },
+    { chatMode: 'story', id: 'b1', role: 'user', storyId: here, text: '我推开车站的门' },
+  ] as ChatMessage[];
+  const narrator = buildStoryNarratorPrompt({ historyMessages: mixed, session, turnPlan, userInput: '继续' });
+  const director = buildStoryTurnDirectorPrompt({ historyMessages: mixed, participants: [], session, userInput: '继续' });
+  for (const text of [narrator, director]) {
+    assert.doesNotMatch(text, /青莲/u, 'other story stays out');
+    assert.match(text, /我推开车站的门/u, 'this story is kept');
+  }
+}
 
 console.log('story narration smoke: PASS');

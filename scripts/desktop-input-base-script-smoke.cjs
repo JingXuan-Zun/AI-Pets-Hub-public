@@ -77,7 +77,7 @@ for (const action of ['move_mouse', 'click', 'double_click', 'right_click', 'typ
     hash.update(JSON.stringify(result)); scripts++;
   }
 const fingerprint = hash.digest('hex');
-assert.equal(fingerprint, '0c883d714570e7bcee3dd859addb120a19c35ff9c38e8330b8ee7b8bdd3dac09', 'Complete scripts retain the reviewed baseline');
+assert.equal(fingerprint, '2c7d87285bd7ba19c7f084bd9d588a27fa9aabb24f59c7e30b047adfc24b29f8', 'Complete scripts retain the reviewed baseline');
 const service = api.createDesktopInputService({ screen: { dipToScreenPoint: ({ x, y }) => ({ x: x * 2, y: y * 2 }) } });
 for (const action of ['click', 'drag', 'move_mouse']) {
   const projected = service._createNativeScreenInputRequest(action, request);

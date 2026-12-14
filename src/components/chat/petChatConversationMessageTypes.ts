@@ -22,6 +22,8 @@ export interface PetChatConversationMessagesProps {
   onPlayMessageVoice?: (text: string) => void | Promise<void>;
   onResolveAgentApproval?: (messageId: string, decision: ChatAgentApprovalDecision) => void | Promise<void>;
   onSaveMessageToMemory?: ChatMemorySaveHandler;
+  /** Private chat: start a new session from this message ("从这里分支"). */
+  onBranchFromMessage?: (message: ChatMessage) => void;
   onChooseStoryAction: (action: string) => void;
   onSendMessage: (
     textOverride?: string,

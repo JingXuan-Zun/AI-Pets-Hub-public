@@ -2,9 +2,6 @@ import { understandYesNo } from '../components/chat/yesNoAnswer';
 import { useEffect, type MutableRefObject } from 'react';
 import { listBackgroundTasks, startBackgroundTask } from '../agent/background/backgroundTasks';
 import { desktopPetChatStore } from '../chatStore';
-import { buildScopedChatHistory } from '../components/chat/chatScopedContextUtils';
-import { createChatMessageId } from '../components/chat/multiPetChat';
-import { speakCompanionLine } from '../life-companion/companionLineSpeech';
 import { getDesktopPetSlot, getDesktopPetSlots } from '../multiPetRoster';
 import { appendNeuralMemoryProposals } from '../neural-memory/neuralMemoryProposalConfig';
 import type { NeuralMemoryProposal } from '../neural-memory/neuralMemoryProposalTypes';
@@ -16,41 +13,18 @@ import { awayRelayChannel, type PhoneChannel } from './phoneShare';
 import { webLearningOfferStore, webLearningWake } from './webLearningOffer';
 import { closeHerBrowserAfterUse } from '../agent/conversation/herBrowserAfterUse';
 import {
-  buildCompanionReactionInstruction, buildPlanInstruction, buildShareInstruction, chooseLearningDirection, estimateCostFromText, OFFER_LIMITS,
+  buildCompanionReactionInstruction, buildPlanInstruction, buildShareInstruction, chooseLearningDirection, OFFER_LIMITS,
   learningOfferBlockedBy, learningOfferNotes, parseLearningPlan, type LearningPlan,
 } from './webLearningRules';
 import { canLearnWith, runLearningSession } from './webLearningSession';
 import { webLearningStore } from './webLearningStore';
+import { askInCharacter, postLineAs, waitUntilQuiet } from './webLearningVoice';
+import { crossCheckClaim } from './webLearningCrossCheck';
+import { webMemorySource, type LearnedItem } from './webLearningCheckRules';
+import { maybeGiveDailyLearningReport } from './webLearningDailyReport';
 
 export const WEB_LEARNING_TASK_KIND = 'web-learning';
 const SHARE_WAIT_MS = 3 * 60 * 1000;
-
-/**
- * A line in her own private chat (not the active character's), spoken in her voice. An invited
- * character speaks inside the learner's chat (scopePetId), right under her report.
- */
-function postLineAs(petId: string, petName: string, text: string, scopePetId?: string) {
-  desktopPetChatStore.addMessage({ chatMode: 'single', id: createChatMessageId(`web-learning-${petId}`), petId, petName, role: 'model', text, ...(scopePetId && scopePetId !== petId ? { scopePetId } : {}) });
-  speakCompanionLine(text, petId);
-}
-
-async function waitUntilQuiet(maxMs: number) {
-  const until = Date.now() + maxMs;
-  while (Date.now() < until) {
-    const chat = desktopPetChatStore.getState();
-    if (!chat.isTyping && !chat.isSpeaking) return;
-    await new Promise((resolve) => { window.setTimeout(resolve, 2000); });
-  }
-}
-
-async function askInCharacter(config: PetConfig, petId: string, instruction: string) {
-  const slot = getDesktopPetSlot(config, petId);
-  const history = buildScopedChatHistory(desktopPetChatStore.getState().messages, 'single', petId).slice(-6);
-  const { getPetResponseStrict } = await import('../services/geminiService');
-  const reply = await getPetResponseStrict(history, instruction, slot?.personality ?? config.personality, { ...config.settings, webSearchEnabled: false }, 'block', [], AbortSignal.timeout(60_000));
-  webLearningStore.addSpend(estimateCostFromText(instruction.length + 4000, reply.length));
-  return reply.trim();
-}
 
 /**
  * What she wants to look at this time: mostly a field she has not been to lately, sometimes a
@@ -103,20 +77,43 @@ export function startLearningSession(options: {
       const outcome = await runLearningSession({ config: () => configRef.current, personality: slot.personality, plan, report, signal });
       // 12-04: she came back from 上网学习 and her browser stayed open (only replies closed it).
       closeHerBrowserAfterUse(configRef, { finished: true, why: 'web-learning' });
+      // 12-08 (user): she remembers what she learned at once, marked as from the web; something
+      // she found contested is checked three more times first (webLearningCheckRules.ts).
+      // Only a 知识记忆人格 character stores memories; for the others there is nothing to check or report.
+      const keepsMemories = readPersonaMode(slot.personality) === 'memory';
+      const learned: LearnedItem[] = [];
+      for (const memory of keepsMemories ? outcome.result.memories : []) {
+        const check = memory.disputed
+          ? (await crossCheckClaim({ claim: memory.content, config: () => configRef.current, personality: slot.personality, report, signal })).verdict
+          : undefined;
+        learned.push({ ...(check ? { check } : {}), content: memory.content, kept: check !== 'refuted' && check !== 'unclear', url: memory.url });
+      }
       let memoriesProposed = 0;
-      if (outcome.result.memories.length && readPersonaMode(slot.personality) === 'memory') {
-        const proposals: NeuralMemoryProposal[] = outcome.result.memories.map((memory, index) => ({
-          content: memory.content,
-          createdAt: Date.now() + index,
-          id: `web-${Date.now().toString(36)}-${index}`,
-          reason: `在${plan.site}上看到的${memory.why ? `：${memory.why}` : ''}`,
-          roleId: petId,
-          sourceExcerpt: `来自网上：${memory.url || plan.site}`,
-          sourceMessageIds: [],
-          type: 'experience',
-        }));
-        onUpdateConfig(appendNeuralMemoryProposals(configRef.current, proposals), { persist: true });
-        memoriesProposed = proposals.length;
+      if (keepsMemories) {
+        const proposals: NeuralMemoryProposal[] = outcome.result.memories.flatMap((memory, index) => {
+          const check = learned[index]?.check;
+          if (check === 'refuted') return [];
+          return [{
+            content: memory.content,
+            createdAt: Date.now() + index,
+            id: `web-${Date.now().toString(36)}-${index}`,
+            origin: { kind: 'web' as const, site: plan.site, url: memory.url, ...(check ? { checked: check } : {}) },
+            reason: `在${plan.site}上看到的${memory.why ? `：${memory.why}` : ''}`,
+            roleId: petId,
+            // Learned on her own, not in any conversation: the main session's.
+            sessionId: 'main',
+            sourceExcerpt: webMemorySource(memory.url, plan.site, check),
+            sourceMessageIds: [],
+            type: 'experience' as const,
+          }];
+        });
+        const next = appendNeuralMemoryProposals(configRef.current, proposals);
+        // One she already has, or one the user turned down before, is not added again: not news for the report.
+        const added = new Set((next.neuralMemoryProposals ?? []).map((proposal) => proposal.id));
+        const skipped = new Set(proposals.filter((proposal) => !added.has(proposal.id)).map((proposal) => proposal.content));
+        for (let index = learned.length - 1; index >= 0; index -= 1) if (skipped.has(learned[index].content)) learned.splice(index, 1);
+        if (next !== configRef.current) onUpdateConfig(next, { persist: true });
+        memoriesProposed = proposals.length - skipped.size;
       }
       let summary = outcome.result.summary;
       let sentTo: PhoneChannel | null = null;
@@ -150,6 +147,7 @@ export function startLearningSession(options: {
         endedAt: Date.now(),
         id: `learn-${startedAt.toString(36)}`,
         ...(plan.invite?.length ? { invited: plan.invite.map((item) => item.name) } : {}),
+        ...(learned.length ? { learned } : {}),
         memoriesProposed,
         pages: outcome.result.pages,
         ...(sentTo ? { sentTo } : {}),
@@ -198,6 +196,8 @@ export function useWebLearning(options: { configRef: MutableRefObject<PetConfig>
       if (offer && Date.now() - offer.askedAt > (offer.viaPhone ? OFFER_LIMITS.phoneOfferOpenMs : OFFER_LIMITS.offerOpenMs)) webLearningOfferStore.set(null);
       // The limit the user set, mirrored for the other windows (diary card, settings).
       webLearningStore.setBudget(dailyBudgetOf(configRef.current.settings));
+      // Once a day: what she learned online and kept, so the user can stop a wrong one.
+      void maybeGiveDailyLearningReport(configRef);
     };
     const blockedFor = (petId: string) => {
       const config = configRef.current;

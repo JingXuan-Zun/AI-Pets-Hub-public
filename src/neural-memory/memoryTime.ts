@@ -25,22 +25,34 @@ export function memoryPlanDay(text: string, notedAt: number): number | null {
   if (/后天/u.test(text)) return noted + 2 * DAY_MS;
   if (/明天|明早|明晚/u.test(text)) return noted + DAY_MS;
   if (/今天|今晚|今早|今天下午|待会|一会儿/u.test(text)) return noted;
-  const weekday = text.match(/(下)?(?:周|星期|礼拜)([一二三四五六日天])/u);
+  // Every week (每周五要值班) is a habit, not one day.
+  if (/每(?:个)?(?:周|星期|礼拜)/u.test(text)) return null;
+  // Weeks start on Monday (12-12 outside review: on a Saturday "下周一" read as nine days later
+  // and "下周末" as tomorrow). 这周/本周 = this Monday's week, 下周 = the next, 下下周 = the one after.
+  const dow = new Date(noted).getDay();
+  const thisMonday = noted - ((dow + 6) % 7) * DAY_MS;
+  const weeksAhead = /下下(?:个)?(?:周|星期|礼拜)/u.test(text) ? 2 : /下(?:个)?(?:周|星期|礼拜)/u.test(text) ? 1 : /(?:这|本)(?:个)?(?:周|星期|礼拜)/u.test(text) ? 0 : null;
+  const weekday = text.match(/(?:周|星期|礼拜)([一二三四五六日天])/u);
   if (weekday) {
-    const target = WEEKDAYS[weekday[2]];
-    const today = new Date(noted).getDay();
-    // 周X: the next such day (that same day when said on it); 下周X: one week later.
-    const ahead = (target - today + 7) % 7 + (weekday[1] ? 7 : 0);
-    return noted + ahead * DAY_MS;
+    const target = WEEKDAYS[weekday[1]];
+    if (weeksAhead !== null) return thisMonday + (weeksAhead * 7 + (target + 6) % 7) * DAY_MS;
+    // 周X alone: the next such day (that same day when said on it).
+    return noted + ((target - dow + 7) % 7) * DAY_MS;
   }
-  if (/这周末|周末/u.test(text)) {
-    const today = new Date(noted).getDay();
-    return noted + ((7 - today) % 7) * DAY_MS; // Sunday
+  // A weekend plan is over once its Sunday is.
+  if (/周末/u.test(text)) return thisMonday + ((weeksAhead ?? 0) * 7 + 6) * DAY_MS;
+  if (weeksAhead) return thisMonday + (weeksAhead * 7 + 6) * DAY_MS;
+  const date = new Date(noted);
+  if (/月底|月末/u.test(text)) {
+    const next = /下(?:个)?月/u.test(text) ? 2 : 1;
+    return new Date(date.getFullYear(), date.getMonth() + next, 0).getTime();
   }
-  if (/下周/u.test(text)) return noted + 7 * DAY_MS;
+  const nextMonthDay = text.match(/下(?:个)?月(\d{1,2})[号日]/u);
+  if (nextMonthDay) return new Date(date.getFullYear(), date.getMonth() + 1, Number(nextMonthDay[1])).getTime();
+  const nextYearDay = text.match(/明年(\d{1,2})月(\d{1,2})[号日]/u);
+  if (nextYearDay) return new Date(date.getFullYear() + 1, Number(nextYearDay[1]) - 1, Number(nextYearDay[2])).getTime();
   const day = text.match(/(?:(\d{1,2})月)?(\d{1,2})[号日]/u);
   if (day) {
-    const date = new Date(noted);
     const month = day[1] ? Number(day[1]) - 1 : date.getMonth();
     const target = new Date(date.getFullYear(), month, Number(day[2]));
     if (target.getTime() < noted - 31 * DAY_MS) target.setFullYear(target.getFullYear() + 1);

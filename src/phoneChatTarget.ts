@@ -1,3 +1,5 @@
+import { withChatSessionOverride } from './chat-sessions/chatSessionRuntime';
+import { MAIN_CHAT_SESSION_ID, readPetChatSessions } from './chat-sessions/chatSessions';
 import { desktopPetChatStore } from './chatStore';
 import { getDesktopPetSlot } from './multiPetRoster';
 import type { DesktopPetChatMode, PetConfig } from './types';
@@ -39,6 +41,39 @@ export function phoneChatTarget(config: PetConfig): PhoneChatTarget {
   return { mode: saved?.mode ?? 'single', petId };
 }
 
+/** Our phone app has its own private / group switch and picker: it sets the phone's target directly. */
+export function setPhoneChatTarget(target: PhoneChatTarget) {
+  save(target);
+}
+
+const SESSION_STORAGE_KEY = 'desktop-pet.phone-chat-sessions.v1';
+
+function loadPhoneSessions(): Record<string, string> {
+  try {
+    const parsed = JSON.parse(globalThis.localStorage?.getItem(SESSION_STORAGE_KEY) ?? 'null');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed as Record<string, string> : {};
+  } catch {
+    return {};
+  }
+}
+
+/** The session the phone talks in with this character: main unless the user asked on the phone (or in our app). */
+export function phoneChatSessionFor(config: PetConfig, petId: string) {
+  const saved = loadPhoneSessions()[petId];
+  return saved && readPetChatSessions(config, petId).sessions.some((session) => session.id === saved) ? saved : MAIN_CHAT_SESSION_ID;
+}
+
+/** Moves the phone's conversation with this character to a session (her chat.session tools, or our phone app). */
+export function setPhoneChatSession(petId: string, sessionId: string) {
+  try {
+    const next = { ...loadPhoneSessions(), [petId]: sessionId };
+    if (sessionId === MAIN_CHAT_SESSION_ID) delete next[petId];
+    globalThis.localStorage?.setItem(SESSION_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // A convenience: the phone then simply stays in the main session.
+  }
+}
+
 let characterSwitchedAt = 0;
 /** She switched the chat mode with her tool (the user asked for it): called by chat.set_mode. */
 export function noteCharacterChatSwitch() {
@@ -56,7 +91,11 @@ export async function sendInPhoneConversation(config: PetConfig, send: () => Pro
   if (target.mode === 'single' && target.petId && state.activePetId !== target.petId) desktopPetChatStore.setActivePetId(target.petId);
   if (state.chatMode !== target.mode) desktopPetChatStore.setChatMode(target.mode);
   try {
-    await send();
+    // Phone messages and her replies stay in the phone's session, whatever the PC window has open:
+    // main unless the user asked on the phone for another one (12-11, user: "一般都是在主会话里").
+    const petId = target.mode === 'single' ? (target.petId ?? desktopPetChatStore.getState().activePetId) : null;
+    if (petId) await withChatSessionOverride(petId, phoneChatSessionFor(config, petId), send);
+    else await send();
   } finally {
     // Only her own switch (asked for on the phone) moves the phone's target; a click in the PC
     // window meanwhile does not.

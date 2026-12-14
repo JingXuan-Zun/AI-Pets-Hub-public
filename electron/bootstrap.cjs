@@ -1,5 +1,6 @@
 const Module = require('module');
 const path = require('path');
+const { isInsideDirectory } = require('./pathInside.cjs');
 const { app } = require('electron');
 const {
   MAX_ATTEMPTS,
@@ -100,7 +101,7 @@ function boot() {
   const lookupPaths = Module._nodeModulePaths;
   Module._nodeModulePaths = function nodeModulePaths(from) {
     const paths = lookupPaths.call(this, from);
-    return path.resolve(from).startsWith(path.resolve(folder)) ? [...paths, appModules] : paths;
+    return isInsideDirectory(from, folder, { orSame: true }) ? [...paths, appModules] : paths;
   };
   try {
     require(path.join(folder, 'electron', 'main.cjs'));

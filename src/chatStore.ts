@@ -1,4 +1,8 @@
 import { useSyncExternalStore } from 'react';
+import { currentChatSessionId } from './chat-sessions/chatSessionRuntime';
+import { MAIN_CHAT_SESSION_ID, messageSessionId } from './chat-sessions/chatSessions';
+import { resolveChatMessageMode, resolveChatMessagePetId } from './components/chat/chatMessageScopeUtils';
+import { type SpeechMood } from './voice/speechMood';
 import {
   cloneReplayableAnimationToolTrigger,
   isReplayableAnimationToolTrigger,
@@ -146,6 +150,13 @@ function deriveLatestPetMessage(
   }
 
   return '';
+}
+
+/** A new private-chat message joins the session its character is in (main stays untagged). */
+function tagChatSession(message: ChatMessage): ChatMessage {
+  if (message.sessionId || resolveChatMessageMode(message) !== 'single') return message;
+  const sessionId = currentChatSessionId(resolveChatMessagePetId(message));
+  return sessionId === MAIN_CHAT_SESSION_ID ? message : { ...message, sessionId };
 }
 
 function createDesktopPetChatStore() {
@@ -326,7 +337,10 @@ function createDesktopPetChatStore() {
       setState((currentState) => {
         const currentAction = currentState.speechExpressionActionByPetId[normalizedPetId] ?? null;
         const nextAction = action ?? null;
-        if (currentAction === nextAction) {
+        // Clearing the sentence's expression (she stopped speaking) clears its tone of voice too;
+        // a new sentence sets its mood right after its action.
+        const clearsMood = nextAction === null && Boolean(currentState.speechMoodByPetId[normalizedPetId]);
+        if (currentAction === nextAction && !clearsMood) {
           return currentState;
         }
 
@@ -336,8 +350,18 @@ function createDesktopPetChatStore() {
             ...currentState.speechExpressionActionByPetId,
             [normalizedPetId]: nextAction ?? undefined,
           },
+          ...(clearsMood ? { speechMoodByPetId: { ...currentState.speechMoodByPetId, [normalizedPetId]: undefined } } : {}),
         };
       });
+    },
+    setSpeechMood(petId: string | null | undefined, mood: SpeechMood | null | undefined) {
+      const normalizedPetId = petId?.trim();
+      if (!normalizedPetId) return;
+      setState((currentState) => (
+        (currentState.speechMoodByPetId[normalizedPetId] ?? null) === (mood ?? null)
+          ? currentState
+          : { ...currentState, speechMoodByPetId: { ...currentState.speechMoodByPetId, [normalizedPetId]: mood ?? undefined } }
+      ));
     },
     setTyping(isTyping: boolean) {
       setState((currentState) => (
@@ -491,6 +515,7 @@ function createDesktopPetChatStore() {
           latestPetMessages: removeKey(currentState.latestPetMessages),
           speakingPetId,
           speechExpressionActionByPetId: removeKey(currentState.speechExpressionActionByPetId),
+          speechMoodByPetId: removeKey(currentState.speechMoodByPetId),
           typingPetId,
         };
       });
@@ -618,7 +643,7 @@ function createDesktopPetChatStore() {
     addMessage(message: ChatMessage) {
       setState((currentState) => {
         const now = Date.now();
-        const normalizedMessage = normalizeChatMessage(message, now);
+        const normalizedMessage = tagChatSession(normalizeChatMessage(message, now));
         const nextMessages = [
           ...normalizeChatMessages(currentState.messages, now),
           normalizedMessage,
@@ -635,6 +660,44 @@ function createDesktopPetChatStore() {
             nextLatestPetMessages,
           ),
         };
+      });
+    },
+    /** Removes every message of one private-chat session (deleting the session). */
+    removeChatSessionMessages(petId: string, sessionId: string) {
+      setState((currentState) => {
+        const nextMessages = currentState.messages.filter((message) => !(
+          resolveChatMessageMode(message) === 'single'
+          && resolveChatMessagePetId(message) === petId
+          && messageSessionId(message) === sessionId
+        ));
+        if (nextMessages.length === currentState.messages.length) return currentState;
+        const nextLatestPetMessages = deriveLatestPetMessages(nextMessages);
+        return {
+          ...currentState,
+          messages: nextMessages,
+          latestPetMessages: nextLatestPetMessages,
+          latestPetMessage: deriveLatestPetMessage(nextMessages, currentState.activePetId, nextLatestPetMessages),
+        };
+      });
+    },
+    /** Copies a session's messages up to and including one message into a new session ("从这里分支"). */
+    copyChatSessionMessages(petId: string, fromSessionId: string, upToMessageId: string, toSessionId: string) {
+      setState((currentState) => {
+        const source = currentState.messages.filter((message) => (
+          resolveChatMessageMode(message) === 'single'
+          && resolveChatMessagePetId(message) === petId
+          && messageSessionId(message) === fromSessionId
+        ));
+        const endIndex = source.findIndex((message) => message.id === upToMessageId);
+        if (endIndex < 0) return currentState;
+        const copies = source.slice(0, endIndex + 1).map((message, index) => ({
+          ...message,
+          agentApproval: null,
+          id: `${message.id ?? 'm'}~${toSessionId}~${index}`,
+          quickReplies: undefined,
+          sessionId: toSessionId,
+        }));
+        return { ...currentState, messages: [...currentState.messages, ...copies] };
       });
     },
     updateMessageText(messageId: string, text: string) {
@@ -773,4 +836,10 @@ export function useDesktopPetChatStore() {
     desktopPetChatStore.getState,
     desktopPetChatStore.getState,
   );
+}
+
+/** One pet's current speech mood; re-renders only when that mood changes. */
+export function useDesktopPetSpeechMood(petId: string | null | undefined) {
+  const read = () => (petId ? desktopPetChatStore.getState().speechMoodByPetId[petId] ?? null : null);
+  return useSyncExternalStore(desktopPetChatStore.subscribe, read, read);
 }

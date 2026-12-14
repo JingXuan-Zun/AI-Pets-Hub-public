@@ -1,3 +1,6 @@
+import { currentChatSessionId } from '../chat-sessions/chatSessionRuntime';
+import { MAIN_CHAT_SESSION_ID } from '../chat-sessions/chatSessions';
+import { mergeMemoryStateFromSession, viewMemoryStateForSession } from '../chat-sessions/sessionMemory';
 import { useCallback, useRef, type MutableRefObject } from 'react';
 import { listSharedUserMemory } from './sharedUserMemory';
 import { desktopPetChatStore } from '../chatStore';
@@ -27,9 +30,10 @@ const EXTRACTION_MAX_OUTPUT_TOKENS = 1200;
 /** Archive in batches so the live history file is not rewritten for every message. */
 const ARCHIVE_MIN_BATCH = 50;
 
-function readMemoryState(config: PetConfig, roleId: string) {
+/** Her memory as seen from a private-chat session (sessionMemory.ts); main by default. */
+function readMemoryState(config: PetConfig, roleId: string, session = MAIN_CHAT_SESSION_ID) {
   const slot = getDesktopPetSlot(config, roleId);
-  return slot ? normalizeCharacterMemoryState(slot.personality.memoryState) : null;
+  return slot ? viewMemoryStateForSession(normalizeCharacterMemoryState(slot.personality.memoryState), session) : null;
 }
 
 /** Applies a change to the latest config, so edits made meanwhile are kept. */
@@ -37,12 +41,16 @@ export function updateCharacterMemoryState(
   config: PetConfig,
   roleId: string,
   update: (state: CharacterMemoryState) => CharacterMemoryState,
+  session = MAIN_CHAT_SESSION_ID,
 ) {
   const slot = getDesktopPetSlot(config, roleId);
   if (!slot) return config;
   const current = normalizeCharacterMemoryState(slot.personality.memoryState);
-  const next = update(current);
-  if (next === current) return config;
+  // A side session works on its own view; what it adds is tagged with it and kept out of main.
+  const view = viewMemoryStateForSession(current, session);
+  const changed = update(view);
+  if (changed === view) return config;
+  const next = mergeMemoryStateFromSession(current, view, changed, session);
   return applyDesktopPetSlotChanges(config, roleId, {
     personality: { ...slot.personality, memoryState: next },
   });
@@ -101,6 +109,8 @@ export function useCharacterMemoryMaintenance(options: {
 
   return useCallback((event: NeuralMemoryReplyCompletedEvent) => {
     if (event.chatMode !== 'single') return;
+    // Fixed for this turn: a switch while the upkeep runs must not file it under another session.
+    const session = currentChatSessionId(event.roleId);
     // "这是我们家": a correction of how she frames "us" is kept as a pinned memory right away;
     // the first time per run, earlier corrections in her history count too.
     const firstLook = !historyCheckedRef.current.has(event.roleId);
@@ -110,7 +120,7 @@ export function useCharacterMemoryMaintenance(options: {
       : [];
     const corrected = updateCharacterMemoryState(configRef.current, event.roleId, (state) => withPerspectiveCorrection(
       withEarlierPerspectiveCorrection(state, earlierUserTexts, Date.now()), event.userText, Date.now(),
-    ));
+    ), session);
     if (corrected !== configRef.current) {
       // Updated right away: the upkeep below reads configRef before React re-renders, and would
       // otherwise save over this change (seen in the first real test).
@@ -128,7 +138,7 @@ export function useCharacterMemoryMaintenance(options: {
     runningRolesRef.current.add(event.roleId);
 
     const commit = (update: (state: CharacterMemoryState) => CharacterMemoryState) => {
-      const next = updateCharacterMemoryState(configRef.current, event.roleId, update);
+      const next = updateCharacterMemoryState(configRef.current, event.roleId, update, session);
       if (next === configRef.current) return;
       configRef.current = next;
       // Saved to disk now: the chat session's handler only changes the running config, so memory
@@ -147,11 +157,11 @@ export function useCharacterMemoryMaintenance(options: {
     async function runMaintenance() {
       const { getConfiguredCognitionResponse } = await import('../services/geminiService');
       const roleHistory = () => buildScopedChatHistory(
-        desktopPetChatStore.getState().messages, 'single', event.roleId,
+        desktopPetChatStore.getState().messages, 'single', event.roleId, session,
       );
 
       try {
-        const state = readMemoryState(configRef.current, event.roleId);
+        const state = readMemoryState(configRef.current, event.roleId, session);
         const pending = state
           ? selectMessagesPendingSummary(roleHistory(), configRef.current.settings.memoryDepth, state.summary)
           : [];
@@ -188,7 +198,7 @@ export function useCharacterMemoryMaintenance(options: {
       }
 
       try {
-        const state = shouldExtract ? readMemoryState(configRef.current, event.roleId) : null;
+        const state = shouldExtract ? readMemoryState(configRef.current, event.roleId, session) : null;
         if (state) {
           const prompt = buildAutoMemoryExtractionPrompt({
             items: state.items,

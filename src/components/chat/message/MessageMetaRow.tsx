@@ -1,4 +1,4 @@
-import { Heart, Play, Volume2 } from 'lucide-react';
+import { GitBranch, Heart, Play, Volume2 } from 'lucide-react';
 import { type MouseEvent } from 'react';
 import { resolveChatBubbleBackgroundStyle } from '../../../chatAppearanceSettings';
 import { PetChatConversationVoiceUnavailableStatus, VoicePlaybackDots } from './MessageVoiceStatus';
@@ -34,6 +34,8 @@ interface MessageMetaRowProps {
   timeLabel: string;
   onOpenMemoryMenu: (event: MouseEvent<HTMLButtonElement>) => void;
   onPlayVoice: () => void;
+  /** Starts a new session that carries the chat up to this message. */
+  onBranch?: () => void;
 }
 
 /** 气泡下方的一行：时间、播放语音、存到记忆（爱心）。 */
@@ -47,6 +49,7 @@ export function MessageMetaRow({
   timeLabel,
   onOpenMemoryMenu,
   onPlayVoice,
+  onBranch,
 }: MessageMetaRowProps) {
   if (!timeLabel && !isModelMessage && !canSaveMemory) return null;
 
@@ -85,6 +88,17 @@ export function MessageMetaRow({
           aria-label="存到记忆"
         >
           <Heart className="h-3 w-3" fill={isMemoryMenuOpen ? 'currentColor' : 'none'} />
+        </button>
+      ) : null}
+      {onBranch ? (
+        <button
+          type="button"
+          onClick={onBranch}
+          className="inline-flex h-5 w-5 items-center justify-center rounded-full text-primary/60 transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+          title="从这里分支：新开一个会话，带上到这条为止的聊天"
+          aria-label="从这里分支"
+        >
+          <GitBranch className="h-3 w-3" />
         </button>
       ) : null}
     </div>

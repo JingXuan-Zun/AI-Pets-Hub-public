@@ -1,6 +1,7 @@
 import type { NeuralPersonaNodeType } from '../character-graph/neural-persona';
 import { isCharacterMemoryKind, type CharacterMemoryKind } from '../character-memory/characterMemoryTypes';
 import { GROWTH_KINDS, type GrowthKind } from '../character-growth/growthRules';
+import { isMemorySource, type MemorySource } from './memorySource';
 
 /** Memory kinds a character may propose; all map onto neural persona node types. */
 export const NEURAL_MEMORY_PROPOSAL_TYPES = [
@@ -42,6 +43,14 @@ export interface NeuralMemoryProposal {
   replacesSharedId?: string;
   sourceExcerpt: string;
   sourceMessageIds: string[];
+  /** The private-chat session it came from (chat-sessions/sessionMemory.ts); none = main. */
+  sessionId?: string;
+  /**
+   * Where it came from (memorySource.ts, 12-08). `name`: the character who said it. For 'web':
+   * the site and page, and `checked`, the result of the three-search check of something she found
+   * contested ('unclear' waits for the user).
+   */
+  origin?: { kind: MemorySource; name?: string; site?: string; url?: string; checked?: 'confirmed' | 'unclear' };
   type: NeuralMemoryProposalType;
   /** Short topic that groups it (memoryTopics.ts), given by the model when it proposed it. */
   topic?: string;
@@ -101,7 +110,19 @@ function normalizeProposal(value: unknown): NeuralMemoryProposal | null {
     ...(text(item.topic, 16) ? { topic: text(item.topic, 16) } : {}),
     ...(text(item.replacesNodeId, 256) ? { replacesNodeId: text(item.replacesNodeId, 256), replacesText: text(item.replacesText, NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH), ...(text(item.outcomeOfPlanDay, 20) ? { outcomeOfPlanDay: text(item.outcomeOfPlanDay, 20) } : {}) } : {}),
     ...normalizeGrowth(item.growth),
+    ...normalizeOrigin(item.origin),
+    // The private-chat session it came from (sessionMemory.ts): kept, or the memory lands in main.
+    ...(text(item.sessionId, 64) ? { sessionId: text(item.sessionId, 64) } : {}),
   };
+}
+
+function normalizeOrigin(value: unknown): Pick<NeuralMemoryProposal, 'origin'> {
+  if (!value || typeof value !== 'object') return {};
+  const origin = value as Record<string, unknown>;
+  if (!isMemorySource(origin.kind)) return {};
+  if (origin.kind !== 'web') return { origin: { kind: origin.kind, ...(text(origin.name, 40) ? { name: text(origin.name, 40) } : {}) } };
+  const checked: 'confirmed' | 'unclear' | undefined = origin.checked === 'confirmed' || origin.checked === 'unclear' ? origin.checked : undefined;
+  return { origin: { kind: 'web', site: text(origin.site, 40), url: text(origin.url, 400), ...(checked ? { checked } : {}) } };
 }
 
 function normalizeGrowth(value: unknown) {

@@ -47,6 +47,8 @@ for (const route of ['single', 'story']) for (const fail of [false, true]) {
     runPreparedChatSendRequest: async () => dispatch(route),
     // The dev-assistant route ("让 Claude Code 改…") takes nothing here.
     runDelegatedRequest: async () => false,
+    // A group task (sign-up) takes nothing here either.
+    runGroupTaskRequest: async () => false,
     // The first-run guide only answers while no chat model is set up; here it lets the message through.
     handleOnboardingMessage: async () => false,
     finalizeChatSendRequest: (token: number, tokenRef: unknown, continuationRef: unknown) => {

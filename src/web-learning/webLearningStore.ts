@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { PhoneChannel } from './phoneShare';
 import { budgetLeft, dayKey, type LearningDirectionKind, type LearningPage, type LearningShare } from './webLearningRules';
 import { clampDailyBudget, DEFAULT_DAILY_BUDGET_YUAN } from './webLearningSettings';
+import type { LearnedItem } from './webLearningCheckRules';
 
 // Online-learning records shared by every window (the pet window runs sessions, the chat
 // window's home page shows the diary): localStorage, plus the `storage` event so the other
@@ -23,8 +24,10 @@ export interface LearningDiaryEntry {
   invited?: string[];
   /** Also sent to the phone (the user was away). */
   sentTo?: PhoneChannel;
-  /** Memory proposals made from this session (still need the user's approval). */
+  /** Memories she took from this session (remembered at once unless found contested and not confirmed). */
   memoriesProposed: number;
+  /** What she learned and what became of each (12-08): for the daily report. */
+  learned?: LearnedItem[];
   pages: LearningPage[];
   petId: string;
   petName: string;
@@ -43,6 +46,8 @@ interface LearningState {
   entries: LearningDiaryEntry[];
   lastDeclinedAt: number;
   lastOfferAt: number;
+  /** When she last gave the daily report of what she learned (webLearningCheckRules.ts). */
+  lastReportAt?: number;
   /** When she asked lately (two days kept), for "at most N a day". */
   offerTimes?: number[];
   /** Spent per day (all characters together), last few days kept. */
@@ -68,6 +73,7 @@ function read(): LearningState {
       entries: Array.isArray(parsed?.entries) ? parsed!.entries : [],
       lastDeclinedAt: Number(parsed?.lastDeclinedAt) || 0,
       lastOfferAt: Number(parsed?.lastOfferAt) || 0,
+      lastReportAt: Number(parsed?.lastReportAt) || 0,
       offerTimes: Array.isArray(parsed?.offerTimes) ? parsed!.offerTimes.map(Number).filter(Number.isFinite) : [],
       spent: parsed?.spent && typeof parsed.spent === 'object' ? parsed.spent : {},
       unreachable: parsed?.unreachable && typeof parsed.unreachable === 'object' ? parsed.unreachable : {},
@@ -140,6 +146,7 @@ export const webLearningStore = {
   unreachableSites(time = Date.now()) {
     return Object.entries(read().unreachable ?? {}).filter(([, until]) => until > time).map(([site]) => site);
   },
+  markReported(time = Date.now()) { write({ ...read(), lastReportAt: time }); },
   markDeclined(time = Date.now()) { write({ ...read(), lastDeclinedAt: time }); },
   addEntry(entry: LearningDiaryEntry) { write({ ...read(), entries: [...read().entries, entry] }); },
   /** Only after the user confirmed (card or the diary's second click). */

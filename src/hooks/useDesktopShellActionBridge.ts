@@ -1,3 +1,4 @@
+import { applyChatSessionAction } from '../chat-sessions/chatSessionActions';
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { requestCharacterHandoff } from '../character-handoff/handoffStore';
 import { type DesktopPetChatController } from '../chatState';
@@ -107,6 +108,14 @@ export function useDesktopShellActionBridge({
         case 'set-group-chat-continuation-mode':
           chatControllerRef.current?.setGroupChatContinuationMode(action.mode);
           break;
+        case 'chat-session': {
+          const { type: _type, ...sessionAction } = action;
+          applyChatSessionAction(sessionAction, {
+            getConfig: handlers.getCurrentConfig,
+            updateConfig: (next) => handlers.onUpdateConfig(next, { persist: true }),
+          });
+          break;
+        }
         case 'set-active-chat-pet':
           // The user picked another character in the chat window: she picks up and speaks first.
           requestCharacterHandoff(action.petId, 'switched');

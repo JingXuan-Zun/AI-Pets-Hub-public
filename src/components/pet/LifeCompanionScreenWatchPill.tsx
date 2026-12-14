@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { underPetPillShift } from './underPetPillStack';
 import { Eye, EyeOff } from 'lucide-react';
 import { screenWatchStore, useScreenWatchState } from '../../life-companion/screen-watch/screenWatchStore';
 
@@ -34,7 +35,7 @@ export function LifeCompanionScreenWatchPill(props: {
       if (pill && shell && parent) {
         const box = shell.getBoundingClientRect();
         pill.style.left = `${box.left - parent.left + box.width / 2 + centerShift}px`;
-        pill.style.top = `${box.top - parent.top + box.height / 2 + offsetBelowCenter}px`;
+        pill.style.top = `${box.top - parent.top + box.height / 2 + offsetBelowCenter + underPetPillShift(pill)}px`;
         pill.style.visibility = 'visible';
       }
       frame = requestAnimationFrame(follow);
@@ -49,6 +50,7 @@ export function LifeCompanionScreenWatchPill(props: {
       data-desktop-pet-interactive="true"
       data-desktop-pet-window-shape="true"
       data-desktop-pet-native-scope="pet"
+      data-under-pet-pill={ownerId}
       data-life-companion-watch-pill={state.watching ? 'watching' : 'asking'}
       className="absolute z-[72] flex items-center gap-1.5 whitespace-nowrap rounded-full border border-primary/45 bg-white/90 py-1 pl-2.5 pr-1 text-[11px] font-semibold text-foreground shadow-[0_8px_20px_rgba(214,84,140,0.22)] backdrop-blur-md"
       style={{ left: 0, top: 0, transform: 'translateX(-50%)', visibility: 'hidden' }}

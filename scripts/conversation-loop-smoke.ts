@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createConversationDesktopSession, type DesktopToolDependencies } from '../src/agent/conversation/conversationDesktopTools';
 import { listConversationToolDefinitions, runConversationToolCalls, type ConversationToolRuntime } from '../src/agent/conversation/conversationTools';
-import { claimsSomethingDone, looksLikeActionRequest, streamConversationWithTools } from '../src/agent/conversation/conversationToolStream';
+import { claimsSomethingDone, looksLikeActionRequest, noteUnresolvedToolFailures, streamConversationWithTools } from '../src/agent/conversation/conversationToolStream';
 import { createConversationToolSink, type ConversationToolTurn } from '../src/agent/conversation/conversationToolTypes';
 import { DEFAULT_LIFE_COMPANION_SETTINGS } from '../src/life-companion/lifeCompanionSettings';
 import { readOpenAITextStream } from '../src/services/openAITextStream';
 import { getAgentRuntimeWorldController } from '../src/runtime-world/agentRuntimeWorldBridge';
 import type { PetConfig } from '../src/types';
+import { registerPlatformCapability } from '../src/platform-capabilities/platformCapabilityRegistry';
 
 let cases = 0;
 const check = (actual: unknown, expected: unknown, label: string) => { assert.deepEqual(actual, expected, label); cases++; };
@@ -282,6 +283,51 @@ await collect(streamConversationWithTools({
 }));
 stopWorld();
 check([worldKinds[0], worldKinds.at(-1)], ['agent.task-started', 'agent.task-succeeded'], 'tool rounds start and finish a task in the runtime world');
+// 12-12 outside review: a look-up worked, the real step failed, she answered without tools →
+// the task is not done.
+{
+  const kinds: string[] = [];
+  const stop = getAgentRuntimeWorldController().subscribe((result) => { kinds.push(...result.processedEvents.map((event) => event.kind)); });
+  let r = 0;
+  await collect(streamConversationWithTools({
+    requestRound: async (turn) => {
+      r += 1;
+      if (r === 1) turn.sink.toolCalls = [{ arguments: '{}', id: 'q1', name: 'cap_pets__list' }];
+      if (r === 2) turn.sink.toolCalls = [{ arguments: '{}', id: 'q2', name: 'cap_no_such_tool' }];
+      return (async function* () { yield r < 3 ? '' : '好了'; })();
+    },
+    runtime,
+  }));
+  stop();
+  check(kinds.at(-1), 'agent.task-failed', 'a failed step that was never redone keeps the task from being done');
+}
+// 12-12 outside review, round 2: calls run in the order the model asked ("change, then read" read
+// the old value), and nothing starts once 停止 was pressed.
+{
+  let value = 0;
+  const order: string[] = [];
+  registerPlatformCapability({ args: [], describe: () => '设成 1', description: 'test', group: 'test', id: 'test.set_value', risk: 'change', confirmWhen: () => false, run: async () => { await new Promise((resolve) => { setTimeout(resolve, 20); }); value = 1; order.push('set'); return { ok: true, text: 'set' }; }, title: 'set' });
+  registerPlatformCapability({ args: [], describe: () => '读', description: 'test', group: 'test', id: 'test.get_value', risk: 'read', run: () => { order.push('get'); return { ok: true, text: String(value) }; }, title: 'get' });
+  const results = await runConversationToolCalls(runtime, [call('cap_test__set_value', {}, 's1'), call('cap_test__get_value', {}, 'g1')]);
+  check([order.join(','), results[1].content.includes('1')], ['set,get', true], 'a read after a change sees the change');
+  order.length = 0;
+  const parallel = await runConversationToolCalls(runtime, [call('cap_test__get_value', {}, 'g2'), call('cap_test__get_value', {}, 'g3')]);
+  check([order.length, parallel.every((result) => result.ok)], [2, true], 'look-ups next to each other still run');
+  const stopper = new AbortController();
+  stopper.abort();
+  order.length = 0;
+  const stopped = await runConversationToolCalls({ ...runtime, signal: stopper.signal }, [call('cap_test__get_value', {}, 'g4'), call('cap_test__set_value', {}, 's2')]);
+  check([order.length, stopped.every((result) => !result.ok)], [0, true], 'after 停止 no tool starts');
+  const open = new Set<string>();
+  noteUnresolvedToolFailures(open, [{ name: 'click', ok: false }]);
+  noteUnresolvedToolFailures(open, [{ name: 'search', ok: true }]);
+  check(open.size, 1, 'a look-up afterwards does not cover a failed action');
+  noteUnresolvedToolFailures(open, [{ name: 'click', ok: true }]);
+  check(open.size, 0, 'retrying the same step successfully clears it');
+  noteUnresolvedToolFailures(open, [{ name: 'type', ok: false }]);
+  noteUnresolvedToolFailures(open, [{ name: 'verify_goal', ok: true, verification: { failed: 0, outcomes: [], passed: 1, total: 1, unknown: 0 } }]);
+  check(open.size, 0, 'a passing goal check clears earlier failures');
+}
 
 // Says done, did nothing: a request that reads like something to do, answered with no tool call,
 // gets one hidden second look (benchmark 2026-11-11).
@@ -329,5 +375,23 @@ check(usedTools.seen.length, 2, 'no second look after a reply that used tools');
 // Audit item 7: words the list misses, but her reply claims it is done with no tool: asked again.
 const oddWords = await runSecondLook('把那个窗口弄没', [{ calls: [], text: '好啦，已经关掉了～' }, { calls: [], text: '不用' }]);
 check(oddWords.seen.length, 2, 'a done-claim without a tool gets the second look whatever the request said');
+
+// Outside review 12-06: 停止 ends a round even when a parallel tool never returns.
+{
+  const stop = new AbortController();
+  const stuck: DesktopToolDependencies = { ...fakeDesktop(() => ['文件']), observeWindows: () => new Promise(() => undefined) };
+  const stuckRuntime: ConversationToolRuntime = {
+    ...runtime,
+    desktop: createConversationDesktopSession({ dependencies: stuck, goal: '看看', requestApproval: async () => true, settings: config.settings }),
+    signal: stop.signal,
+  };
+  setTimeout(() => stop.abort(), 50);
+  const started = Date.now();
+  const stopped = await runConversationToolCalls(stuckRuntime, [call('list_windows', {}, 'w1'), call('read_window', { window: '记事本' }, 'w2')]);
+  check(Date.now() - started < 2000, true, 'the round ends soon after 停止');
+  check(stopped.map((result) => [result.ok, /已取消/u.test(result.content)]), [[false, true], [false, true]], 'both parallel calls report cancelled');
+  const already = await runConversationToolCalls(stuckRuntime, [call('list_windows', {}, 'w3')]);
+  check(/已取消/u.test(already[0].content), true, 'nothing starts after 停止');
+}
 
 console.log(`conversation loop smoke ok: ${cases} checks`);

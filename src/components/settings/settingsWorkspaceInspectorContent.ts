@@ -134,6 +134,11 @@ export const SETTINGS_WORKSPACE_INSPECTOR_MODULE_GUIDES: Record<
     useCases: ['让角色自己长见识、遇到新东西', '设置所有角色每天学习最多花多少钱'],
     affects: ['所有角色合计每天一个花费上限（默认 ¥3）', '每次去之前都会先问你'],
   },
+  'platform-phone-app': {
+    purpose: '我们自己的安卓 App 在家里 Wi-Fi 下直接连这台电脑，不经过中转服务器。',
+    useCases: ['手机扫码配对，生成只存在手机里的钥匙', '手机丢了在这里作废'],
+    affects: ['只认配对过的手机，每条消息都验签名', '电脑需要开着，手机和电脑在同一个 Wi-Fi'],
+  },
   'platform-weixin': {
     purpose: '通过微信官方的 ClawBot 通道，在手机微信上跟角色聊天。',
     useCases: ['不在电脑前时用手机微信找角色聊天', '在手机上回复角色的确认'],

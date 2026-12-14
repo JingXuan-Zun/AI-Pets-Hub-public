@@ -1,28 +1,56 @@
 import type { ChatMessage, PetConfig, PetPersonality } from '../types';
+import { resolveChatMessagePetId } from '../components/chat/chatMessageScopeUtils';
 import { getPetResponseStrict } from '../services/geminiService';
+import { annotateHistoryTimeline, readAppStartedAt } from '../components/chat/chatHistoryTimeline';
+import { parseWakeAnswer } from '../character-cognition/selfWakeRules';
 
+// 12-12 (user): "开机后按照角色的意愿来打招呼，不再代码写死". It used to tell every character to
+// greet; now it is her own moment, like a self-wake: she decides from her persona, her mood and
+// concerns, where the last chat ended and how long ago, whether to say anything at all.
 export const STARTUP_GREETING_PROMPT = [
-  '应用刚刚启动。',
-  '请结合当前人格设定和已有聊天历史，自然地向用户进行一句日常问候。',
-  '可以根据上下文适当发散，保持像真实桌宠一样亲切、自然、简短。',
-  '不要解释这次问候为什么被触发，不要提到应用启动、提示词、模型、系统或内部规则。',
-  '不要机械复述人格中的固定 greeting；直接输出最终要展示给用户的问候内容。',
+  '（这是你自己心里的一段时间，不是用户发来的消息。）',
+  '用户刚刚把你打开，你们又见面了。',
+  '要不要跟用户打个招呼、说些什么，全看你自己：按你的性格、你现在的心情和惦记的事、你们上次聊到哪、隔了多久。',
+  '想说就用你平时的语气说一两句；不想说，或者觉得没必要，就不说，这很正常。',
+  '不要提到应用启动、提示词、模型、系统或内部规则；不要机械复述人格里固定的 greeting。',
+  '只按下面的格式回答，不要写别的：',
+  '选择：说话 / 不说',
+  '内容：（说话时是对用户说的话；不说就空着）',
 ].join('\n');
 
-export function createStartupGreetingPrompt(personality: PetPersonality) {
+export function createStartupGreetingPrompt(personality: PetPersonality, mindText = '') {
   const name = personality.name.trim() || '当前桌宠';
   return [
     STARTUP_GREETING_PROMPT,
+    mindText.trim(),
     `当前人格名称：${name}`,
-  ].join('\n');
+  ].filter(Boolean).join('\n');
+}
+
+/**
+ * Her answer: what she says, or null when she chose not to. A reply without the 选择 line is taken
+ * as her words (some models just greet); with it, only 说话 with content speaks.
+ */
+export function parseStartupGreetingAnswer(raw: string): string | null {
+  const text = raw.replace(/\r/gu, '').trim();
+  const field = (name: string) => text.match(new RegExp(`${name}[ \\t]*[:：][ \\t]*([^\\n]*)`, 'u'))?.[1].trim() ?? null;
+  const choice = field('选择');
+  if (choice === null) return (field('内容') ?? text) || null;
+  const parsed = parseWakeAnswer(text, true, false);
+  return parsed.choice === 'talk' && parsed.text ? parsed.text : null;
 }
 
 export async function getStartupGreetingLlmResponse(options: {
   history: ChatMessage[];
+  /** Her current mood and concerns (describeCognitionForReply), if she has any. */
+  mindText?: string;
   personality: PetPersonality;
   settings: PetConfig['settings'];
   signal?: AbortSignal | null;
   request?: typeof getPetResponseStrict;
+  /** When this run of the app began (tests pass it; the app reads it from the main process). */
+  appStartedAt?: number;
+  now?: number;
 }) {
   const request = options.request ?? getPetResponseStrict;
   // A startup greeting is an internal, automatic prompt. It must never be
@@ -31,9 +59,13 @@ export async function getStartupGreetingLlmResponse(options: {
     ...options.settings,
     webSearchEnabled: false,
   };
+  // 12-08 (user): closed at 1 a.m., opened at 2 p.m., and her first words were still the night's.
+  // The greeting saw last night's "晚安" as the latest thing said; now it gets the same time marks
+  // and "it is afternoon now, the night is over" note as her replies.
+  const timeline = annotateHistoryTimeline(options.history, { appStartedAt: options.appStartedAt ?? readAppStartedAt(), now: options.now ?? Date.now() });
   const response = await request(
-    options.history,
-    createStartupGreetingPrompt(options.personality),
+    timeline.messages,
+    [createStartupGreetingPrompt(options.personality, options.mindText), timeline.note].filter(Boolean).join('\n'),
     options.personality,
     startupGreetingSettings,
     'block',
@@ -45,5 +77,24 @@ export async function getStartupGreetingLlmResponse(options: {
     throw new Error('启动问候模型返回了空文本。');
   }
 
-  return trimmedResponse;
+  return parseStartupGreetingAnswer(trimmedResponse);
+}
+
+/**
+ * 12-12 (user): she answered a question twice — the greeting queue was still working through the
+ * characters when the user sent a picture and a question, and that character's greeting read the
+ * newest chat and answered it too. The greeting works from the chat as it was when it started, and
+ * a character the user has already written to since then skips her greeting (user: the one I am
+ * talking to does not greet; the others still do).
+ */
+export function startupGreetingSnapshot(messages: ChatMessage[]) {
+  const knownIds = new Set(messages.map((message) => message.id).filter(Boolean));
+  return {
+    messages,
+    userSpokeTo: (current: ChatMessage[], petId: string) => current.some((message) => (
+      message.role === 'user'
+      && resolveChatMessagePetId(message) === petId
+      && (!message.id || !knownIds.has(message.id)) && !messages.includes(message)
+    )),
+  };
 }

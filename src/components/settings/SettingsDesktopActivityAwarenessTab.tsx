@@ -11,6 +11,7 @@ import { SettingsProactiveSpeechStatus } from './SettingsProactiveSpeechStatus';
 import { SettingsCharacterStatusBoard } from './SettingsCharacterStatusBoard';
 import { setCognitionPaused } from '../../character-cognition/characterCognitionStore';
 import { SettingsToggleSwitch } from './SettingsToggleSwitch';
+import { describeScreenWatchDataPath, resolveScreenWatchDataPath } from '../../life-companion/screen-watch/screenWatchDataPath';
 
 function SwitchCard(props: {
   checked: boolean;
@@ -130,6 +131,14 @@ export function SettingsDesktopActivityAwarenessTab(props: {
       >
         <span className="block">开启后，角色会看你当前前台的窗口画面并陪你聊天：按下面的间隔看一次，切换窗口后会提前看；有话想说时才开口。每次观看会调用一次视觉识别，间隔越短调用越多。</span>
         <span className="block">随时可以断开：点桌宠下方的“断开”，在聊天里说“不用看了”“不准看了”，或在这里关闭。需要先在视觉设置里启用视觉模型。</span>
+        {(() => {
+          const path = resolveScreenWatchDataPath(props.config.settings);
+          return (
+            <span data-screen-watch-data-path={path.kind} className={`block font-medium ${path.kind === 'cloud' ? 'text-amber-700' : 'text-emerald-700'}`}>
+              {describeScreenWatchDataPath(path)}
+            </span>
+          );
+        })()}
       </SwitchCard>
       <SwitchCard
         checked={lifeCompanion.characterCognitionEnabled}

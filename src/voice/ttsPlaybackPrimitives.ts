@@ -4,6 +4,8 @@ import {
   createResumableAudioElementPlaybackSession,
 } from './resumableAudioPlaybackSession';
 import { createSilentPlaybackSession } from './shared';
+import { isSpeechRateUnchanged, timeStretchAudioBuffer } from './speechTimeStretch';
+import { timeStretchAudioBufferAsync } from './speechTimeStretchAsync';
 import {
   type PreparedVoicePlayback,
   type VoicePlaybackSession,
@@ -158,14 +160,31 @@ export async function createPreparedAudioPlayback(
   try {
     const audioBuffer = await decodePreparedAudioBuffer(src);
     if (audioBuffer) {
+      // Speed is applied by re-timing the sound (pitch kept), not by playing it faster like a tape.
+      const stretchedByRate = new Map<number, AudioBuffer>();
+      const bufferAt = (rate: number) => {
+        const key = clampSpeechPlaybackRate(rate);
+        if (isSpeechRateUnchanged(key)) return audioBuffer;
+        let stretched = stretchedByRate.get(key);
+        if (!stretched) {
+          stretched = timeStretchAudioBuffer(audioBuffer, key);
+          stretchedByRate.set(key, stretched);
+        }
+        return stretched;
+      };
+      // The usual speed is prepared in a worker before playing (a 30 s line froze the window ~2 s);
+      // another speed asked for at play time is still made on the spot.
+      if (!isSpeechRateUnchanged(normalizedDefaultPlaybackRate)) {
+        stretchedByRate.set(normalizedDefaultPlaybackRate, await timeStretchAudioBufferAsync(audioBuffer, normalizedDefaultPlaybackRate));
+      }
       return createPreparedPlaybackFactory(
         (options = {}) => createResumableAudioBufferPlaybackSession(
-          audioBuffer,
+          bufferAt(options.playbackRate ?? normalizedDefaultPlaybackRate),
           getSharedWebAudioContext,
           sourceLabel,
           {
             ...options,
-            playbackRate: options.playbackRate ?? normalizedDefaultPlaybackRate,
+            playbackRate: 1,
           },
         ),
         revokeOnDispose

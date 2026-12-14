@@ -2,6 +2,7 @@ import { handleOnboardingMessage } from '../../onboarding/onboardingController';
 import { createConversationChatRuntime, createConversationToolActorGate } from './runController/conversationChatRuntime';
 import { beginDelegatedScope, findMentionedSlotId, resolveDelegatedSlotId } from './runController/chatDelegation';
 import { judgeDelegation } from './runController/chatDelegationJudge';
+import { runGroupTaskRequest } from './group/task/groupTaskSendFlow';
 import { createChatMessageId, resolveChatTargetSlots } from './chatTargetResolutionUtils';
 import { latestPendingAgentLoopApprovalId } from './runController/agentLoopApprovalRegistry';
 import { replyWhileApprovalWaits } from './approvalExplain';
@@ -218,6 +219,8 @@ async function executePreparedRequest(
   }
   // "让小玲去…" in a private chat: 小玲 answers and does it, inside this conversation.
   if (await runDelegatedRequest(context, preparedRequest)) return;
+  // Something to get done, asked of the whole group: they sign up by their own wish.
+  if (await runGroupTaskRequest(context, preparedRequest)) return;
   // Every other message goes through the conversation loop: the reply itself may call
   // tools. In a group only one character gets them (see createConversationToolActorGate).
   const mayUseTools = createConversationToolActorGate(preparedRequest);

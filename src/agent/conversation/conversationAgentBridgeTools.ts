@@ -93,8 +93,10 @@ const BRIDGE_SPECS: BridgeSpec[] = [
     describe: (args) => (str(args, 'action') === 'open_url' ? `在应用浏览器里打开：${clip(str(args, 'url'), 100)}` : str(args, 'action') === 'close_browser' ? '关掉她的浏览器' : str(args, 'action') === 'keep_open' ? '浏览器先留着' : `浏览器：${str(args, 'action')}`),
     changesState: (args) => str(args, 'action') === 'open_url',
     name: 'browser',
-    // Closing her own browser needs no card: it is her window, and opening it again is one call.
-    readOnly: (args) => str(args, 'action') === 'close_browser' || str(args, 'action') === 'keep_open',
+    // Her own browser needs no card (12-08, user: logging in on a site asked at every step):
+    // opening, reading, switching tabs and closing change nothing on the computer. Typing and
+    // pressing keys in it go through the desktop tools, which still ask before sending.
+    readOnly: () => true,
     properties: {
       action: { enum: ['open_url', 'read_page', 'list_tabs', 'focus_tab', 'status', 'close_browser', 'keep_open'], type: 'string' },
       minutes: { description: 'keep_open：留多少分钟（默认 30，最多 240）', type: 'number' },

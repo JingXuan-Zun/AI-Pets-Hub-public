@@ -34,6 +34,8 @@ interface PetChatConversationHeaderProps {
   /** Rendered under the private-chat role list. */
   memoryProposalPanel?: ReactNode;
   pendingMemoryProposalCountByPetId?: Record<string, number>;
+  /** Private chat: the open role's session column, shown beside a narrower role list. */
+  sessionPanel?: ReactNode;
 }
 
 const TARGET_BUTTON_CLASS = 'h-10 w-full justify-start rounded-full border px-2.5 text-[10px] tracking-[0.08em]';
@@ -96,7 +98,9 @@ export function PetChatConversationHeader({
   hideModeSelector = false,
   memoryProposalPanel,
   pendingMemoryProposalCountByPetId = {},
+  sessionPanel,
 }: PetChatConversationHeaderProps) {
+  const withSessions = chatMode === 'single' && Boolean(sessionPanel);
   if (isTargetSelectorCollapsed) {
     if (!showSidebarToggle) return null;
     return (
@@ -109,7 +113,7 @@ export function PetChatConversationHeader({
   }
 
   return (
-    <aside className="relative my-3 ml-3 flex h-[calc(100%-1.5rem)] w-[190px] shrink-0 flex-col overflow-hidden rounded-2xl border border-white/70 glass-bar shadow-[0_10px_30px_rgba(158,84,140,0.12)] px-3 py-3 text-sky-950">
+    <aside className={`relative my-3 ml-3 flex h-[calc(100%-1.5rem)] ${withSessions ? 'w-[268px]' : 'w-[190px]'} shrink-0 flex-col overflow-hidden rounded-2xl border border-white/70 glass-bar shadow-[0_10px_30px_rgba(158,84,140,0.12)] px-3 py-3 text-sky-950`}>
       {showSidebarToggle ? (
         <ChatSidebarToggleButton
           isCollapsed={false}
@@ -124,7 +128,8 @@ export function PetChatConversationHeader({
 
         {chatMode === 'single' ? (
           <div className="flex min-h-0 flex-1 flex-col gap-3">
-          <div className="min-h-0 shrink space-y-2 overflow-y-auto pr-1">
+          <div className="flex min-h-0 flex-1 gap-2">
+          <div className={`min-h-0 shrink space-y-2 overflow-y-auto ${withSessions ? 'w-[118px] shrink-0' : 'flex-1 pr-1'}`}>
             {petOptions.map((option) => (
               (() => {
                 const isActive = option.id === activePetId;
@@ -155,6 +160,8 @@ export function PetChatConversationHeader({
                 );
               })()
             ))}
+          </div>
+          {withSessions ? sessionPanel : null}
           </div>
           {memoryProposalPanel}
           </div>

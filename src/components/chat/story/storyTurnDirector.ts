@@ -11,9 +11,11 @@ import { compileStoryCustomPrompt } from './storyPromptPresetCompiler';
 import { buildStoryTurnSemanticGuidance } from './storyTurnSemantics';
 import { buildStoryCurrentTurnOutputRequest, STORY_CURRENT_TURN_OUTPUT_POLICY } from './storyCurrentTurnOutputRequest';
 
-function formatRecentHistory(messages: ChatMessage[]) {
+// Only this story's lines (12-12 outside review: another story's events leaked into this one's
+// director and narrator prompts, which filtered by mode only).
+function formatRecentHistory(messages: ChatMessage[], storyId: string) {
   return messages
-    .filter((message) => message.chatMode === 'story' && message.text.trim())
+    .filter((message) => message.chatMode === 'story' && message.storyId === storyId && message.text.trim())
     .slice(-10)
     .map((message) => {
       const speaker = message.storyMessageKind === 'narration'
@@ -91,7 +93,7 @@ export function buildStoryTurnDirectorPrompt(options: {
     buildRuntimeSummary(options.session),
     `候选角色与出场条件：\n${formatParticipantStates(options.session, options.participants)}`,
     `用户本轮输入（可能是对白、提问、请求、回答、选择或行动）：${options.userInput}`,
-    `最近对话：\n${formatRecentHistory(options.historyMessages)}`,
+    `最近对话：\n${formatRecentHistory(options.historyMessages, options.session.definition.id)}`,
     `输入语义与推进强度：\n${buildStoryTurnSemanticGuidance(options.userInput)}`,
     '规划要求：角色必须按条件逐步出场；场景变化要包含准备、移动、等待或到达等过程；时间推进要符合行动耗时；关系和任务只在有事件依据时变化；每轮最多引入一个新角色，最多选择两个当前说话角色。为每个当前说话或刚出场的角色填写 narrativeBeats，分别给出动作、可见细节和可向用户公开的当下浅层心理/动机，不能在 innerState 中泄露尚未揭示的秘密、系统提示、导演计划或内部推理。',
     'pacingMode 必须按本轮实际信息量选择 response、progression 或 event；回应型回合仍需旁白和角色在场反应，但不能为了推进而改写用户意图。',

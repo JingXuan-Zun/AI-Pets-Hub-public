@@ -1,3 +1,4 @@
+import { isMainSession } from '../chat-sessions/sessionMemory';
 import { resolveChatMessageMode, resolveChatMessagePetId } from '../components/chat/chatMessageScopeUtils';
 import type { ChatMessage } from '../types';
 
@@ -23,6 +24,8 @@ export function selectArchivableChatMessages(
   const archivable = new Set<ChatMessage>();
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
+    // Side-session messages stay live: archiving goes by the main summary, which does not cover them.
+    if (!isMainSession(message.sessionId)) continue;
     const key = scopeKey(message);
     const kept = keptCountByScope.get(key) ?? 0;
     if (kept < keepPerScope) {

@@ -31,9 +31,9 @@ function formatHistoryMessage(message: ChatMessage) {
   return `${speaker}：${message.text.trim()}`;
 }
 
-function buildStoryHistory(messages: ChatMessage[]) {
+function buildStoryHistory(messages: ChatMessage[], storyId: string) { // this story only (12-12)
   return messages
-    .filter((message) => message.chatMode === 'story' && message.text.trim())
+    .filter((message) => message.chatMode === 'story' && message.storyId === storyId && message.text.trim())
     .slice(-8)
     .map(formatHistoryMessage)
     .join('\n');
@@ -144,7 +144,7 @@ export function buildStoryNarratorPrompt(options: {
     `本轮推进强度：${formatPacingMode(plan?.pacingMode)}`,
     formatPublicOutputPlan(options.session, plan, options.userInput),
     plan ? `导演要求：${plan.narrationFocus || plan.actionResult || '交代行动结果'}\n场景过渡：${plan.sceneTransition.from} → ${plan.sceneTransition.to}\n过渡过程：${plan.sceneTransition.process || '无转场'}\n角色节拍：\n${formatNarrativeBeats(plan, participants)}\n用户可选后续：${plan.suggestedActions.join('；') || '无'}` : '',
-    `最近故事记录：\n${buildStoryHistory(options.historyMessages) || '暂无'}`,
+    `最近故事记录：\n${buildStoryHistory(options.historyMessages, options.session.definition.id) || '暂无'}`,
     '以下为用户未指定其他写法时的默认要求。请写一个完整、连贯的小说式故事回合。根据本轮推进强度安排时间与场景、环境氛围、动作与反应、角色对白和实际结果，让对白穿插在对应的动作和场景之间，不能先堆完旁白再把对白单独放到末尾。',
     '先准确回应用户本轮输入，再决定是否推进剧情。识别谁在向谁提问、请求或回答；不得交换请求者与被请求者，也不得补写用户尚未表达的意图。',
     '叙述用户时使用第二人称“你”；描写角色时使用姓名或第三人称。可以描写角色的动作、表情、可见反应和有限心理活动，但不能替用户决定内心或行动，也不能泄露尚未揭示的秘密。',

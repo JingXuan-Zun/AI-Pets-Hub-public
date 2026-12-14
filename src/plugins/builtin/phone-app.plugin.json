@@ -1,0 +1,18 @@
+{
+  "id": "phone-app",
+  "name": "手机 App",
+  "version": "0.1.0",
+  "description": "我们自己的安卓 App：在家里 Wi-Fi 下直接连这台电脑，不经过中转服务器。手机扫码配对后会生成一把只存在手机里的钥匙，手机发来的每条消息都带签名，电脑只认配对过的手机；手机丢了可以在这里作废。",
+  "author": "AI Pets Hub",
+  "kind": "native",
+  "permissions": ["network", "send-messages"],
+  "settingsPageId": "platform-phone-app",
+  "roleScoped": false,
+  "useWhen": "想在手机上用我们自己的 App 和角色聊天、收电脑的通知时。",
+  "examples": ["怎么把手机 App 连到电脑？", "我手机丢了，把它作废"],
+  "troubleshooting": [
+    "手机连不上：手机和电脑要连同一个 Wi-Fi；第一次打开时 Windows 会问要不要允许网络访问，要选“允许”。",
+    "二维码过期了：二维码 5 分钟内有效、只能用一次，重新点“显示配对二维码”。",
+    "手机丢了：在这里点“作废”，那台手机发来的消息就一律不认了。"
+  ]
+}

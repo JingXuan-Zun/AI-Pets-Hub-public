@@ -30,6 +30,7 @@ function createMouseResultDiagnostics(options, prepared) {
   return captureScriptFragment`$cursorAfter = New-Object DesktopPetInput+POINT
 $cursorAfterOk = [DesktopPetInput]::GetCursorPos([ref]$cursorAfter)
 $foregroundAfter = Get-DesktopPetInputForegroundSnapshot
+Restore-DesktopPetUserCursor
 $diagnosticStartedAt.Stop()
 $foregroundStable = ($foregroundBefore.hwnd -ne 0 -and $foregroundBefore.hwnd -eq $foregroundAfter.hwnd)
 $failureClassification = if (-not $cursorSet -and -not $cursorVerified) { 'cursor_move_failed' } elseif (-not $cursorVerified) { 'cursor_not_verified' } elseif (-not $sendInputAllOk) { 'sendinput_failed' } elseif (-not $foregroundStable) { 'foreground_changed' } elseif ($sendInputOk -and $foregroundStable) { 'injected_no_effect_possible' } else { 'unknown' }

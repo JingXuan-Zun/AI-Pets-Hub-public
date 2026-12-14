@@ -1,5 +1,6 @@
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { desktopPetChatStore } from '../chatStore';
+import { settingsForPet } from '../settings/apiProfiles';
 import { createChatMessageId } from '../components/chat/multiPetChat';
 import { pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
 import { speakCompanionLine } from '../life-companion/companionLineSpeech';
@@ -28,7 +29,7 @@ async function composeLine(config: PetConfig, petId: string, events: Productivit
   ].join('\n');
   try {
     const { getPetResponseStrict } = await import('../services/geminiService');
-    const response = await getPetResponseStrict([], prompt, personality, { ...config.settings, webSearchEnabled: false }, 'block', [], AbortSignal.timeout(LINE_TIMEOUT_MS));
+    const response = await getPetResponseStrict([], prompt, personality, { ...settingsForPet(config.settings, petId), webSearchEnabled: false }, 'block', [], AbortSignal.timeout(LINE_TIMEOUT_MS));
     return response.trim() || fallbackProductivityLine(events);
   } catch (error) {
     pushFrontendRuntimeLog('提醒', '用角色口吻生成提醒失败，改用固定句子', { error: error instanceof Error ? error.message : String(error) });

@@ -138,6 +138,7 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
           </div>
           <BrainMemoryView
             {...graphProps}
+            belowTopLeftBar
             graph={viewGraph}
             onSelect={(nodeId) => { setSelectedId(nodeId); props.onOpen(); }}
             selectedNodeId={personaSelected ? personaId : selected?.nodeId}

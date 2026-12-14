@@ -44,6 +44,7 @@ if ($cursorVerified) {
 }
 if ($cursorVerified -and ${expectedTargetHwnd} -gt 0 -and $pointWindowMatchesTarget -ne $true) {
   $diagnosticStartedAt.Stop()
+  Restore-DesktopPetUserCursor
   @{ ok = $false; action = '${options.action}'; x = ${x}; y = ${y}; button = '${button}'; clickCount = ${clicks}; cursorSet = $cursorSet; cursorVerified = $cursorVerified; sendInput = $false; sendInputAllOk = $false; processElevated = $processElevated; cursorBefore = @{ ok = $cursorBeforeOk; x = [int]$cursorBefore.X; y = [int]$cursorBefore.Y }; cursorAfter = @{ ok = $true; x = [int]$point.X; y = [int]$point.Y }; inputDiagnostics = @{ backendName = 'DesktopInputBackend'; inputPlan = $inputPlan; failureClassification = 'target_hit_test_mismatch'; stageResults = $inputBackendStageResults; pointWindowHwnd = [int64]$pointWindow.ToInt64(); pointRootWindowHwnd = [int64]$pointRootWindow.ToInt64(); expectedTargetHwnd = [int64]${expectedTargetHwnd}; totalElapsedMs = [int]$diagnosticStartedAt.ElapsedMilliseconds; forceMouseEventFallback = ${forceMouseEventFallback ? '$true' : '$false'} }; error = 'target_hit_test_mismatch' } | ConvertTo-Json -Depth 10 -Compress
   exit 0
 }
@@ -68,6 +69,7 @@ if (-not $cursorVerified) {
 }
 if (-not $cursorVerified) {
   $diagnosticStartedAt.Stop()
+  Restore-DesktopPetUserCursor
   @{ ok = $false; action = '${options.action}'; x = ${x}; y = ${y}; button = '${button}'; clickCount = ${clicks}; cursorSet = $cursorSet; cursorVerified = $false; sendInput = $false; sendInputAllOk = $false; processElevated = $processElevated; cursorBefore = @{ ok = $cursorBeforeOk; x = [int]$cursorBefore.X; y = [int]$cursorBefore.Y }; cursorAfter = @{ ok = $true; x = [int]$point.X; y = [int]$point.Y }; inputDiagnostics = @{ backendName = 'DesktopInputBackend'; inputPlan = $inputPlan; failureClassification = 'cursor_target_not_reached'; stageResults = $inputBackendStageResults; setCursorLastError = [int]$cursorSetError; virtualMoveSent = [int]$virtualMoveSent; virtualMoveLastError = [int]$virtualMoveError; totalElapsedMs = [int]$diagnosticStartedAt.ElapsedMilliseconds; forceMouseEventFallback = ${forceMouseEventFallback ? '$true' : '$false'} }; error = 'cursor_target_not_reached' } | ConvertTo-Json -Depth 10 -Compress
   exit 0
 }
@@ -89,6 +91,7 @@ if (${expectedTargetHwnd} -gt 0) {
   $inputBackendStageResults += @{ stage = 'PointWindowVerify'; ok = [bool]$pointWindowMatchesTarget; pointHwnd = [int64]$pointWindow.ToInt64(); pointRootHwnd = [int64]$pointRootWindow.ToInt64(); expectedHwnd = [int64]${expectedTargetHwnd}; x = [int]$point.X; y = [int]$point.Y }
   if ($pointWindowMatchesTarget -ne $true) {
     $diagnosticStartedAt.Stop()
+    Restore-DesktopPetUserCursor
     @{ ok = $false; action = '${options.action}'; x = ${x}; y = ${y}; button = '${button}'; clickCount = ${clicks}; cursorSet = $cursorSet; cursorVerified = $cursorVerified; sendInput = $false; sendInputAllOk = $false; processElevated = $processElevated; cursorBefore = @{ ok = $cursorBeforeOk; x = [int]$cursorBefore.X; y = [int]$cursorBefore.Y }; cursorAfter = @{ ok = $true; x = [int]$point.X; y = [int]$point.Y }; inputDiagnostics = @{ backendName = 'DesktopInputBackend'; inputPlan = $inputPlan; failureClassification = 'target_hit_test_mismatch'; stageResults = $inputBackendStageResults; pointWindowHwnd = [int64]$pointWindow.ToInt64(); pointRootWindowHwnd = [int64]$pointRootWindow.ToInt64(); expectedTargetHwnd = [int64]${expectedTargetHwnd}; totalElapsedMs = [int]$diagnosticStartedAt.ElapsedMilliseconds; forceMouseEventFallback = ${forceMouseEventFallback ? '$true' : '$false'} }; error = 'target_hit_test_mismatch' } | ConvertTo-Json -Depth 10 -Compress
     exit 0
   }

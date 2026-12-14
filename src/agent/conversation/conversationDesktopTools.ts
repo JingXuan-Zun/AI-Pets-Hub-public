@@ -2,6 +2,7 @@ import { desktopPetShellRuntime } from '../../desktopShellRuntime';
 import { resolveVisionModelSettings } from '../../visionModelSettings';
 import type { PetConfig } from '../../types';
 import { executeDesktopInputWithFocusRetry, setElevatedInputApprover } from '../desktopTools/desktopInputFocusRetry';
+import { noteOwnInput, waitForUserToPause } from '../loop/userInputYield';
 import { formatElementMarks, type LoopElement } from '../loop/elementMarks';
 import { type LoopAction } from '../loop/loopActions';
 import {
@@ -113,7 +114,11 @@ function defaultDependencies(settings: PetConfig['settings']): DesktopToolDepend
       await new Promise((resolve) => { globalThis.setTimeout(resolve, 250); });
     },
     input: async (request) => {
+      // The real mouse / keyboard: wait while the user is using them (userInputYield.ts).
+      await waitForUserToPause();
+      noteOwnInput();
       const result = (await executeDesktopInputWithFocusRetry(request) ?? {}) as { error?: unknown; ok?: unknown; reason?: unknown };
+      noteOwnInput();
       return result.ok === false ? String(result.error ?? result.reason ?? '输入执行失败') : null;
     },
     look: !vision.disabled && vision.mode === 'dedicated-vision-model'
@@ -149,16 +154,6 @@ function defaultDependencies(settings: PetConfig['settings']): DesktopToolDepend
       },
     },
   };
-}
-
-function readableUrl(url: string) {
-  let readable = url;
-  try {
-    readable = decodeURI(url);
-  } catch {
-    // Keep the raw form when it is not valid percent-encoding.
-  }
-  return readable.length > 100 ? `${readable.slice(0, 100)}…` : readable;
 }
 
 function tool(name: string, description: string, properties: Record<string, unknown>, required: string[], run: ConversationDesktopTool['run']): ConversationDesktopTool {
@@ -202,6 +197,8 @@ export function createConversationDesktopSession(options: {
   let scopeApproved = false;
   let denied = false;
   let previousAction: LoopAction | null = null;
+  // The field she last typed into (its label): Enter after it may only sign in or search.
+  let previousLabel: string | undefined;
   let actions = 0;
   let startedAt: number | null = null;
   let approvalWaitMs = 0;
@@ -245,7 +242,7 @@ export function createConversationDesktopSession(options: {
   let refusalStops = false;
   const refused = (text: string): DesktopToolResult => ({ content: text, ok: false, ...(refusalStops ? { stopAndAsk: true } : {}) });
   /** Returns a refusal message, or null when the action may run. */
-  const authorize = async (action: LoopAction, label: string | undefined, override?: { reason: string; risk: LoopActionRisk; title?: string }) => {
+  const authorize = async (action: LoopAction, label: string | undefined, override?: { reason: string; risk: LoopActionRisk; soft?: boolean; title?: string }) => {
     refusalStops = false;
     if (denied) return '用户没有允许操作电脑。不要再尝试，直接告诉用户。';
     startedAt ??= now();
@@ -253,12 +250,14 @@ export function createConversationDesktopSession(options: {
     if (actions >= MAX_ACTIONS) return `这次已经操作了 ${MAX_ACTIONS} 步，先停下，把进展告诉用户，问要不要继续。`;
     if (now() - startedAt - approvalWaitMs > MAX_DURATION_MS) return '这次操作超过 5 分钟了，先停下，把进展告诉用户。';
     refusalStops = false;
-    const { reason, risk } = override ?? classifyLoopActionRisk(action, { elementLabel: label, previousAction, windowProcessName: (focus as LoopWindow | null)?.processName });
+    const { reason, risk, soft } = override ?? classifyLoopActionRisk(action, { elementLabel: label, previousAction, previousLabel, windowProcessName: (focus as LoopWindow | null)?.processName });
+    if (action.action === 'type_text') previousLabel = label;
     if (risk === 'confirm') {
       const request = override?.title
         ? { detail: `${override.title}\n原因：${reason}`, title: override.title }
         : { detail: createActionApprovalRequest(action, reason, label).detail, title: '' };
-      if (!await approve({ detail: request.detail, irreversible: true, title: request.title || request.detail.split('\n')[0] })) return '用户拒绝了这一步，没有执行。换个方法，或问用户。';
+      // soft: "今天都允许" covers it; sending, deleting, paying and closing ask every time.
+      if (!await approve({ detail: request.detail, irreversible: !soft, title: request.title || request.detail.split('\n')[0] })) return '用户拒绝了这一步，没有执行。换个方法，或问用户。';
       return null;
     }
     if (risk === 'scope' && !scopeApproved) {
@@ -367,13 +366,14 @@ export function createConversationDesktopSession(options: {
       if (outcome.ok) launched.add(key);
       return afterAction(action, outcome);
     }),
-    tool('open_url', '用默认浏览器打开网址（每次都会请用户确认）。搜索东西时直接打开搜索结果页最快，例如 https://www.bing.com/search?q=关键词，比在浏览器里点输入框、打字、回车稳得多。返回打开后的浏览器窗口清单。', {
+    tool('open_url', '用默认浏览器打开网址。搜索东西时直接打开搜索结果页最快，例如 https://www.bing.com/search?q=关键词，比在浏览器里点输入框、打字、回车稳得多。返回打开后的浏览器窗口清单。', {
       url: { description: '完整网址，以 http:// 或 https:// 开头', type: 'string' },
     }, ['url'], async (args) => {
       const url = text(args, 'url');
       if (!/^https?:\/\//iu.test(url)) return { content: '需要以 http:// 或 https:// 开头的完整网址。' };
       const action: LoopAction = { action: 'launch_app', name: url };
-      const refusal = await authorize(action, undefined, { reason: '打开网址每次都需要确认', risk: 'confirm', title: `打开网址：${readableUrl(url)}` });
+      // 12-08 (user): opening a page changes nothing on the computer, like opening an app: no question.
+      const refusal = await authorize(action, undefined, { reason: '打开网页', risk: 'free' });
       if (refusal) return refused(refusal);
       const error = await deps.openUrl(url);
       if (error) return { content: `打开失败：${error}` };

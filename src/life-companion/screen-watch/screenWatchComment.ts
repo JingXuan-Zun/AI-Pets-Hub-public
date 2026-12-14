@@ -1,5 +1,6 @@
 import { desktopPetChatStore } from '../../chatStore';
 import { createChatMessageId } from '../../components/chat/multiPetChat';
+import { settingsForPet } from '../../settings/apiProfiles';
 import { getDesktopPetSlot } from '../../multiPetRoster';
 import type { PetConfig } from '../../types';
 import { speakCompanionLine } from '../companionLineSpeech';
@@ -21,7 +22,7 @@ async function askCharacter(config: PetConfig, instruction: string) {
   const personality = getDesktopPetSlot(config, target.petId)?.personality ?? config.personality;
   // Strict: a failed request throws instead of returning "聊天请求失败…" as if the character said it.
   const { getPetResponseStrict } = await import('../../services/geminiService');
-  const reply = await getPetResponseStrict(desktopPetChatStore.getState().messages.slice(-RECENT_HISTORY_MESSAGES), instruction, personality, config.settings, 'block');
+  const reply = await getPetResponseStrict(desktopPetChatStore.getState().messages.slice(-RECENT_HISTORY_MESSAGES), instruction, personality, settingsForPet(config.settings, target.petId), 'block');
   return cleanLine(reply);
 }
 

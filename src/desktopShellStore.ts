@@ -36,6 +36,8 @@ export function useDesktopPetShellStore() {
       desktopPetShellRuntime.dispatch({ type: 'set-group-chat-continuation-mode', mode }),
     setActiveChatPet: (petId: string) =>
       desktopPetShellRuntime.dispatch({ type: 'set-active-chat-pet', petId }),
+    chatSession: (action: import('./chat-sessions/chatSessionActions').ChatSessionAction) =>
+      desktopPetShellRuntime.dispatch({ type: 'chat-session', ...action }),
     removePetRuntimeState: (petId: string, fallbackPetId = 'primary') =>
       desktopPetShellRuntime.dispatch({ type: 'remove-pet-runtime-state', petId, fallbackPetId }),
     sendChatMessage: (text?: string, options?: DesktopPetChatSendOptions) =>

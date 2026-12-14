@@ -41,6 +41,8 @@ const { createPluginPackageService, registerPluginPackageIpcHandlers } = require
 const { createPluginApiService, createPluginSecretStore, registerPluginApiIpcHandlers } = require('./pluginApiService.cjs');
 const { startAppUpdates } = require('./appUpdateIpc.cjs');
 const { createWeixinBridgeService, registerWeixinBridgeIpcHandlers } = require('./weixinBridgeService.cjs');
+const { createPhoneAppServer, registerPhoneAppIpcHandlers } = require('./phoneAppServer.cjs');
+const { buildPhoneSyncBundle, createOfflineContextRequester } = require('./phoneAppSyncBundle.cjs');
 const { createGptSovitsService } = require('./gptSovitsService.cjs');
 const { registerGptSovitsIpcHandlers } = require('./gptSovitsIpcHandlers.cjs');
 const { createStarterVoiceInstaller } = require('./starterVoiceInstall.cjs');
@@ -725,6 +727,33 @@ registerWeixinBridgeIpcHandlers({
   log: (message, details) => runtimeLogger.log('backend', 'weixin', message, details),
   service: weixinBridgeService,
 });
+// Our own phone app (Android) pairs with this PC and connects over the home network.
+const requestPhoneOfflineContext = createOfflineContextRequester({
+  emit: (channel, payload) => windowManager.getShellRendererWindows().forEach((win) => {
+    if (win && !win.isDestroyed?.()) win.webContents.send(channel, payload);
+  }),
+  ipcMain: trustedIpcMain,
+});
+const phoneAppServer = createPhoneAppServer({
+  emit: (channel, payload) => windowManager.getShellRendererWindows().forEach((win) => {
+    if (win && !win.isDestroyed?.()) win.webContents.send(channel, payload);
+  }),
+  // Personas and model keys for the phone's offline copy, from the decrypted config.
+  getSyncBundle: async () => {
+    const loaded = persistedConfigStore.load({ includeModelSecrets: true });
+    if (!loaded.ok) throw new Error('config-unavailable');
+    return buildPhoneSyncBundle(loaded.config, Date.now(), await requestPhoneOfflineContext());
+  },
+  safeStorage,
+  log: (message, details) => runtimeLogger.log('backend', 'phone-app', message, details),
+  userDataPath: app.getPath('userData'),
+});
+registerPhoneAppIpcHandlers({
+  ipcMain: trustedIpcMain,
+  log: (message, details) => runtimeLogger.log('backend', 'phone-app', message, details),
+  service: phoneAppServer,
+});
+void phoneAppServer.autoStart();
 const pluginPackageService = createPluginPackageService({
   log: (message, details) => runtimeLogger.log('backend', 'plugins', message, details),
   trashItem: (folder) => shell.trashItem(folder),
@@ -789,6 +818,7 @@ app.on('before-quit', () => {
   // SnowLuma started in the background by the pet goes away with it.
   snowLumaService.stop();
   weixinBridgeService.stop();
+  phoneAppServer.stopForQuit();
   const sharedState = windowManager.getSharedState();
   if (Array.isArray(sharedState?.chatState?.messages)) {
     persistedChatHistoryStore.save(sharedState.chatState.messages);

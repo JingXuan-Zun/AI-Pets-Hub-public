@@ -23,6 +23,7 @@ const SAMPLE_WIDTH = 192;
 const OPAQUE_ALPHA_THRESHOLD = 24;
 
 let sampleCanvas: HTMLCanvasElement | null = null;
+let warnedUnreadable = false;
 
 /**
  * Bounding box of the opaque pixels in the video's current frame, or null when
@@ -45,7 +46,12 @@ export function measureVideoContentBox(video: HTMLVideoElement): VideoContentBox
     context.clearRect(0, 0, width, height);
     context.drawImage(video, 0, 0, width, height);
     pixels = context.getImageData(0, 0, width, height).data;
-  } catch {
+  } catch (error) {
+    // 12-08: this failed silently (a cross-origin, "tainted" frame) and the whole frame was used.
+    if (!warnedUnreadable) {
+      warnedUnreadable = true;
+      console.warn('[video2d] cannot read the video frame to find the character; using the whole frame', error);
+    }
     return null;
   }
 
@@ -89,4 +95,20 @@ export function unionVideoContentBoxes(current: VideoContentBox | null, next: Vi
 export function areVideoContentBoxesEqual(left: VideoContentBox | null, right: VideoContentBox | null) {
   if (!left || !right) return left === right;
   return left.left === right.left && left.top === right.top && left.right === right.right && left.bottom === right.bottom;
+}
+
+/**
+ * Where the character's feet are, as a fraction of the (unscaled) shell height, for a frame drawn
+ * with object-fit: contain. 12-08: the shell scaled from its bottom edge, but a video's feet sit
+ * well above it (transparent space below), so resizing lifted or sank the feet: a pet standing on
+ * the bottom edge got a gap under it. Scaling from the feet keeps them where they are.
+ */
+export function videoFeetOriginFraction(input: { box: VideoContentBox | null; shellHeight: number; shellWidth: number; sourceHeight: number; sourceWidth: number }) {
+  const { box, shellHeight, shellWidth, sourceHeight, sourceWidth } = input;
+  if (!box || !(shellHeight > 0) || !(shellWidth > 0) || !(sourceHeight > 0) || !(sourceWidth > 0)) return null;
+  const contained = Math.min(shellWidth / sourceWidth, shellHeight / sourceHeight);
+  const frameHeight = sourceHeight * contained;
+  const frameTop = (shellHeight - frameHeight) / 2;
+  const feet = frameTop + frameHeight * box.bottom;
+  return Math.min(1, Math.max(0, feet / shellHeight));
 }

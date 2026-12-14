@@ -65,7 +65,7 @@ export function SettingsLifeCompanionPanel({
       <Row
         checked={settings.startupGreetingEnabled}
         label="开机打招呼"
-        hint="启动时角色用自己的语气说一句。"
+        hint="启动时每个角色自己决定要不要跟你打招呼、说什么（看她的性格、心情、上次聊到哪）；你已经在聊的那个角色不再打招呼。"
         onChange={(checked) => update({ startupGreetingEnabled: checked })}
       />
       <Row

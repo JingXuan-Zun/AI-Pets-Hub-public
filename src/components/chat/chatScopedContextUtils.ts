@@ -1,10 +1,13 @@
 import type { ChatMessage, DesktopPetChatMode, PetPersonality } from '../../types';
 import { isChatMessageInMode, resolveChatMessagePetId } from './chatMessageScopeUtils';
+import { currentChatSessionId } from '../../chat-sessions/chatSessionRuntime';
+import { messageSessionId } from '../../chat-sessions/chatSessions';
 
 export function buildScopedChatHistory(
   messages: ChatMessage[],
   chatMode: DesktopPetChatMode,
   targetPetId: string,
+  sessionId = currentChatSessionId(targetPetId),
 ) {
   const latestStoryId = chatMode === 'story'
     ? [...messages].reverse().find((message) => message.chatMode === 'story' && message.storyId)?.storyId
@@ -15,6 +18,11 @@ export function buildScopedChatHistory(
     }
 
     if (chatMode === 'single' && resolveChatMessagePetId(message) !== targetPetId) {
+      return [];
+    }
+
+    // Only the session she is talking in (side sessions are kept apart from the main one).
+    if (chatMode === 'single' && messageSessionId(message) !== sessionId) {
       return [];
     }
 

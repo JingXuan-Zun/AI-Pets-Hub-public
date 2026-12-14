@@ -18,5 +18,7 @@ export interface PetChatConversationMessageBubbleProps {
     options?: DesktopPetChatSendOptions,
   ) => void | Promise<void>;
   onStopAgentRun?: (messageId?: string | null) => void;
+  /** Private chat: start a new session from this message. */
+  onBranchFromMessage?: (message: ChatMessage) => void;
   showVoiceOutputStatus?: boolean;
 }

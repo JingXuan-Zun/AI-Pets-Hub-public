@@ -1,5 +1,6 @@
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { desktopPetChatStore } from '../chatStore';
+import { settingsForPet } from '../settings/apiProfiles';
 import { buildScopedChatHistory } from '../components/chat/chatScopedContextUtils';
 import { createChatMessageId } from '../components/chat/multiPetChat';
 import { judgeApprovalAnswerWithModel } from '../components/chat/voiceApproval';
@@ -38,7 +39,7 @@ async function askAloud(config: PetConfig, proposal: NeuralMemoryProposal) {
   if (!idle() || !inConversation() || readPendingMemoryAsk()) return;
   const history = buildScopedChatHistory(desktopPetChatStore.getState().messages, 'single', slot.id).slice(-10);
   const { getPetResponseStrict } = await import('../services/geminiService');
-  const question = (await getPetResponseStrict(history, buildMemoryAskInstruction(proposal), slot.personality, { ...config.settings, webSearchEnabled: false }, 'block', [], AbortSignal.timeout(MODEL_TIMEOUT_MS))).trim();
+  const question = (await getPetResponseStrict(history, buildMemoryAskInstruction(proposal), slot.personality, { ...settingsForPet(config.settings, slot.id), webSearchEnabled: false }, 'block', [], AbortSignal.timeout(MODEL_TIMEOUT_MS))).trim();
   if (!question || !idle()) return;
   desktopPetChatStore.addMessage({ chatMode: 'single', createdAt: Date.now(), id: createChatMessageId(`memory-ask-${slot.id}`), petId: slot.id, petName: slot.personality.name, role: 'model', text: question });
   speakCompanionLine(question, slot.id);

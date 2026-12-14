@@ -1,3 +1,5 @@
+import { currentChatSessionId } from '../../chat-sessions/chatSessionRuntime';
+import { graphStoreForSession } from '../../chat-sessions/sessionMemory';
 import {
   DEFAULT_NEURAL_PERSONA_CONFIG,
   DEFAULT_NEURAL_PERSONA_FEATURE_FLAGS,
@@ -23,7 +25,7 @@ import { readNeuralActivity, saveNeuralActivity } from '../../neural-memory/neur
 import { readMemoryLedger, recordMemoryRecall } from '../../neural-memory/memoryLedger';
 import { growthBasis, growthBasisVerdict } from '../../neural-memory/memoryDependencies';
 import { isGrowthNode } from '../../character-growth/growthRules';
-import { lifecycleReasons, memoryStatus, recallWeight, type MemoryStatus } from '../../neural-memory/memoryLifecycle';
+import { isWebMemoryNodeId, lifecycleReasons, memoryStatus, recallWeight, type MemoryStatus } from '../../neural-memory/memoryLifecycle';
 
 export type SingleChatNeuralContextResult =
   | { reason: string; status: 'classic' | 'unavailable' }
@@ -83,7 +85,7 @@ async function buildContext(
   const contested = new Set(options.contestedNodeIds ?? []);
   const plainStatusOf = (nodeId: string) => {
     const node = store.getNode(nodeId);
-    return node ? memoryStatus({ contested: contested.has(nodeId), createdAt: node.createdAt, history: ledger[nodeId], now, protected: node.protected, text: node.influenceSummary }) : null;
+    return node ? memoryStatus({ contested: contested.has(nodeId), createdAt: node.createdAt, history: ledger[nodeId], now, protected: node.protected, text: node.influenceSummary, fromWeb: isWebMemoryNodeId(nodeId) }) : null;
   };
   // A growth also looks at the memories it grew from (memoryDependencies.ts). Asked many times per turn: cached.
   const statusCache = new Map<string, MemoryStatus | null>();
@@ -95,6 +97,8 @@ async function buildContext(
       const basis = growthBasis({ alive: (id) => { const other = store.getNode(id); return Boolean(other && other.status !== 'deleted'); }, edges: store.listEdges(), growth: node, ledger, statusOf: plainStatusOf });
       const verdict = growthBasisVerdict(basis);
       if (verdict === 'changed' || verdict === 'weak') status = { ...status, shakyBasis: true };
+      // Its source travels with it: drawn mostly from what she read online, it is labelled so too.
+      if (basis.total && basis.fromWeb * 2 >= basis.total) status = { ...status, fromWeb: true };
     }
     statusCache.set(nodeId, status);
     return status;
@@ -159,9 +163,9 @@ export async function loadSingleChatNeuralContext(
     );
     if (!graphStore.valid) return { reason: 'graph-invalid', status: 'unavailable' };
     const now = options.now ?? Date.now();
-    const built = await buildContext(
-      options, createContextInput(options, now), graphStore.store,
-    );
+    // Memories learned in other side sessions stay out of this one (sessionMemory.ts).
+    const sessionStore = graphStoreForSession(graphStore.store, readMemoryLedger(options.roleId), currentChatSessionId(options.roleId));
+    const built = await buildContext(options, createContextInput(options, now), sessionStore);
     return { ...built, status: 'neural' };
   } catch (error) {
     return {

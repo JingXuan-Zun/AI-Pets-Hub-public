@@ -1,3 +1,4 @@
+import { resolveSegmentSpeechMood } from '../../voice/speechMood';
 import { useCallback, type MutableRefObject } from 'react';
 import { desktopPetChatStore } from '../../chatStore';
 import { pushFrontendRuntimeError, pushFrontendRuntimeLog } from '../../frontendRuntimeLogger';
@@ -68,12 +69,14 @@ export function useDirectVoiceTextPlayback({
       desktopPetChatStore.setSpeaking(true);
       desktopPetChatStore.setSpeakingPetId(targetPetId);
       desktopPetChatStore.setSpeechExpressionAction(targetPetId, expressionAction);
+      const speechMood = resolveSegmentSpeechMood(nextText, { expressionAction });
+      desktopPetChatStore.setSpeechMood(targetPetId, speechMood);
       pushFrontendRuntimeLog('voice', source === 'manual' ? 'manual voice playback started' : 'reply voice playback started', {
         provider: currentSettings.ttsProvider,
         textLength: nextText.length,
         force,
       });
-      const playback = await speakText(nextText, currentSettings, undefined, { force, expressionAction });
+      const playback = await speakText(nextText, currentSettings, undefined, { force, expressionAction, speechMood });
       unregisterMouthPlayback = registerReplyMouthPlayback({
         petId: targetPetId,
         playback,

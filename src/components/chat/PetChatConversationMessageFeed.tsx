@@ -1,3 +1,4 @@
+import { activeChatSessionId } from '../../chat-sessions/chatSessions';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { PRIMARY_DESKTOP_PET_SLOT_ID } from '../../multiPetRoster';
 import { PetChatConversationActivityStates } from './PetChatConversationActivityStates';
@@ -88,6 +89,7 @@ function ConversationMessageRow(props: ConversationMessageRowProps) {
       onPlayMessageVoice={onPlayMessageVoice}
       onResolveAgentApproval={conversation.onResolveAgentApproval}
       onSaveMessageToMemory={conversation.onSaveMessageToMemory}
+      onBranchFromMessage={conversation.chatMode === 'single' ? conversation.onBranchFromMessage : undefined}
       onSendMessage={conversation.onSendMessage}
       onStopAgentRun={conversation.onStopAgentRun}
       showVoiceOutputStatus={index === speakingMessageIndex}
@@ -145,7 +147,7 @@ interface PetChatConversationMessageFeedProps {
 }
 
 export function PetChatConversationMessageFeed({ conversation }: PetChatConversationMessageFeedProps) {
-  const visibleMessages = filterConversationMessages(conversation.messages, conversation.chatMode, conversation.activePetId);
+  const visibleMessages = filterConversationMessages(conversation.messages, conversation.chatMode, conversation.activePetId, activeChatSessionId(conversation.config, conversation.activePetId));
   const emptyState = buildConversationEmptyState(conversation.greeting, conversation.chatMode, conversation.petOptions.length);
   const { manualPlaybackKey, trackManualPlayback } = useManualPlaybackTarget(
     conversation.isSpeaking,

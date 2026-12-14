@@ -17,6 +17,7 @@ import comfyUiPlugin from './builtin/comfyui.plugin.json';
 import qqBridgePlugin from './builtin/qq-bridge.plugin.json';
 import devAgentPlugin from './builtin/dev-agent.plugin.json';
 import weixinBridgePlugin from './builtin/weixin-bridge.plugin.json';
+import phoneAppPlugin from './builtin/phone-app.plugin.json';
 import taskReportPlugin from './builtin/task-report.plugin.json';
 import webLearningPlugin from './builtin/web-learning.plugin.json';
 
@@ -148,6 +149,7 @@ function describeNativePlugins(settings: PetConfig['settings']): PluginManifest[
     describeBuiltin(weixinBridgePlugin as BuiltinPluginFile, settings.weixinBridge?.enabled
       ? { ready: true }
       : { ready: false, note: '还没开启：在下面扫码登录手机微信。' }),
+    describeBuiltin(phoneAppPlugin as BuiltinPluginFile, { ready: true }),
     describeBuiltin(devAgentPlugin as BuiltinPluginFile, settings.devAgent.enabled && settings.devAgent.workspaces.length
       ? { ready: true }
       : { ready: false, note: settings.devAgent.enabled ? '还没添加项目文件夹。' : '还没开启：在下面打开开发助手并添加项目。' }),

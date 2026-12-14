@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, type MutableRefObject } from 'react';
 import { type PetAction, type PetModelMotionBinding } from '../../types';
 import { pushFrontendRuntimeError, pushFrontendRuntimeLog } from '../../frontendRuntimeLogger';
+import { useDesktopPetSpeechMood } from '../../chatStore';
+import { speechMoodLive2DNames, type SpeechMood } from '../../voice/speechMood';
 import { type AvatarRuntimeEventListener } from '../../pet-runtime/avatar-runtime/avatarRuntimeEvents';
 import { type PetContentManifest } from '../../pet-runtime/content/petContentManifest';
 import { resolveLive2DExpressionCandidates } from '../../pet-runtime/live2d/live2dRuntimeMapping';
@@ -29,6 +31,19 @@ type UseLive2DExpressionPresentationSyncOptions = {
   runtimeReadyVersion: number;
 };
 
+/**
+ * A model that has an expression for the sentence's mood (shy, angry, surprised...) shows it; models
+ * without one keep the broad 开心/难过/睡 expression. A manual pick in the menu always wins.
+ */
+function resolveMoodExpressionTarget(model: Live2DModelLike, mood: SpeechMood | null, hasManualBinding: boolean) {
+  if (!mood || hasManualBinding) return null;
+  const available = new Map(resolveAvailableExpressionNames(model).map((name) => [name.toLowerCase(), name]));
+  const candidates = speechMoodLive2DNames(mood)
+    .map((name) => available.get(name.toLowerCase()))
+    .filter((name): name is string => Boolean(name));
+  return candidates.length ? { candidates: Array.from(new Set(candidates)), expressionKey: `mood:${mood}` } : null;
+}
+
 function resolveNowMs() {
   return window.performance?.now?.() ?? Date.now();
 }
@@ -50,6 +65,8 @@ export function useLive2DExpressionPresentationSync({
   const expressionSignatureRef = useRef('');
   const requestSerialRef = useRef(0);
   const transitionTimerRef = useRef<number | null>(null);
+  // Her tone of voice for the sentence she is saying (13 moods); the video-call view prefixes the id.
+  const speechMood = useDesktopPetSpeechMood(runtimePetId.replace(/^interactive-dialogue:/u, ''));
 
   const emitExpressionState = useCallback((expressionKey: string | null) => {
     onRuntimeEvent?.({
@@ -65,12 +82,13 @@ export function useLive2DExpressionPresentationSync({
     if (!model) {
       return undefined;
     }
-    const chatTarget = resolveLive2DExpressionCandidates({
-      contentManifest: contentManifestOverride,
-      expressionAction,
-      manualExpressionBinding: effectiveManualExpressionBinding,
-      manualMotionBinding,
-    });
+    const chatTarget = resolveMoodExpressionTarget(model, speechMood, Boolean(effectiveManualExpressionBinding || manualMotionBinding))
+      ?? resolveLive2DExpressionCandidates({
+        contentManifest: contentManifestOverride,
+        expressionAction,
+        manualExpressionBinding: effectiveManualExpressionBinding,
+        manualMotionBinding,
+      });
     const target = resolveLive2DExpressionPresentationTarget({
       chatCandidates: chatTarget.candidates,
       chatExpressionKey: chatTarget.expressionKey,
@@ -143,6 +161,7 @@ export function useLive2DExpressionPresentationSync({
     modelUrl,
     runtimeReadyVersion,
     runtimePetId,
+    speechMood,
   ]);
 
   useEffect(() => () => {

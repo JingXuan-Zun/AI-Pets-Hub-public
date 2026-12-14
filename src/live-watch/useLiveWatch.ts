@@ -1,5 +1,6 @@
 import { useEffect, type MutableRefObject } from 'react';
 import { desktopPetChatStore } from '../chatStore';
+import { settingsForPet } from '../settings/apiProfiles';
 import { buildScopedChatHistory } from '../components/chat/chatScopedContextUtils';
 import { resolveLifeCompanionPromptTarget } from '../life-companion/companionLineTarget';
 import { postCompanionLine } from '../life-companion/screen-watch/screenWatchComment';
@@ -24,7 +25,7 @@ async function askForLine(config: PetConfig, instruction: string) {
   const history = buildScopedChatHistory(desktopPetChatStore.getState().messages, 'single', target.petId).slice(-RECENT_HISTORY_MESSAGES);
   const { getPetResponseStrict } = await import('../services/geminiService');
   return getPetResponseStrict(history, instruction, slot?.personality ?? config.personality,
-    { ...config.settings, webSearchEnabled: false }, 'block', [], AbortSignal.timeout(LINE_TIMEOUT_MS));
+    { ...settingsForPet(config.settings, target.petId), webSearchEnabled: false }, 'block', [], AbortSignal.timeout(LINE_TIMEOUT_MS));
 }
 
 /** One running session: eyes and ears feed what she knows; she is asked when something new came. */

@@ -12,6 +12,7 @@ import {
   CHAT_FONT_WEIGHT_MIN,
 } from '../../chatAppearanceSettings';
 import { SettingsMcpSection } from './SettingsMcpSection';
+import { SettingsUnlockHelper } from './SettingsUnlockHelper';
 import { toggleButtonClass, inputClassName, selectClassName } from './settingsVoiceUtils';
 
 export type RealWorldTimeSnapshot = {
@@ -637,6 +638,7 @@ export function SettingsSystemTab({
 
       {!onlyWebSearch && !onlyChatDisplay ? (
         <>
+      <SettingsUnlockHelper />
       <SettingsMcpSection />
 
       <div className="rounded-sm border border-border bg-secondary/20 p-4">

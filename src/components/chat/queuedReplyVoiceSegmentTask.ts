@@ -1,3 +1,4 @@
+import { type SpeechMood } from '../../voice/speechMood';
 import { desktopPetChatStore } from '../../chatStore';
 import { pushFrontendRuntimeLog } from '../../frontendRuntimeLogger';
 import { prepareIndependentVoicePlayback } from '../../services/voiceService';
@@ -40,20 +41,25 @@ interface RunQueuedReplyVoiceSegmentTaskOptions extends Pick<
   preparedPlaybackPromise: Promise<PreparedQueuedReplyVoiceSegment>;
   queueDepth: number;
   segmentText: string;
+  speechMood: SpeechMood;
   targetPetId: string | null;
 }
 
 export async function prepareQueuedReplyVoiceSegmentTask({
   configRef,
+  force = false,
   segmentText,
+  speechMood,
   targetPetId,
-}: Pick<RunQueuedReplyVoiceSegmentTaskOptions, 'configRef' | 'segmentText' | 'targetPetId'>): Promise<PreparedQueuedReplyVoiceSegment> {
+}: Pick<RunQueuedReplyVoiceSegmentTaskOptions, 'configRef' | 'segmentText' | 'speechMood' | 'targetPetId'> & { force?: boolean }): Promise<PreparedQueuedReplyVoiceSegment> {
   const settings = resolvePetVoiceSettings(configRef.current, targetPetId);
   const startedAt = getNowMs();
 
   return {
     playback: await prepareIndependentVoicePlayback(segmentText, settings, {
       expressionAction: resolvePetMessageExpressionAction(segmentText),
+      speechMood,
+      force,
     }),
     prepareElapsedMs: Math.round(getNowMs() - startedAt),
     provider: settings.ttsProvider,
@@ -70,6 +76,7 @@ export async function runQueuedReplyVoiceSegmentTask({
   queuedVoicePlaybackSessionsRef,
   queuedVoiceSegmentCountRef,
   segmentText,
+  speechMood,
   targetPetId,
   voicePlaybackTokenRef,
 }: RunQueuedReplyVoiceSegmentTaskOptions) {
@@ -113,6 +120,7 @@ export async function runQueuedReplyVoiceSegmentTask({
       targetPetId,
       resolvePetMessageExpressionAction(segmentText),
     );
+    desktopPetChatStore.setSpeechMood(targetPetId, speechMood);
     const overlapMs = resolveClockedPlaybackOverlapMs(preparedPlayback.durationMs);
     const scheduleSlipMs = scheduledCursor !== null && typeof playback.scheduledStartTime === 'number'
       ? Math.round((playback.scheduledStartTime - scheduledCursor) * 1000)

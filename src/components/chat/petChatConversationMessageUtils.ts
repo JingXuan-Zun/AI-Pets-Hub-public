@@ -2,6 +2,8 @@ import { PRIMARY_DESKTOP_PET_SLOT_ID } from '../../multiPetRoster';
 import { type ChatMessage, type DesktopPetChatMode, type PetConfig } from '../../types';
 import { resolveChatUserDisplayName } from './chatAppearanceUtils';
 import { isChatMessageInMode } from './chatMessageScopeUtils';
+import { currentChatSessionId } from '../../chat-sessions/chatSessionRuntime';
+import { messageSessionId } from '../../chat-sessions/chatSessions';
 
 function resolveReplyTargetLabel(message: ChatMessage) {
   if (message.groupInteractionKind === 'group') {
@@ -59,6 +61,7 @@ export function filterConversationMessages(
   messages: ChatMessage[],
   chatMode: DesktopPetChatMode,
   activePetId: string,
+  sessionId = currentChatSessionId(activePetId),
 ) {
   if (chatMode === 'group') {
     return messages.filter((message) => isChatMessageInMode(message, 'group'));
@@ -76,5 +79,6 @@ export function filterConversationMessages(
   return messages.filter((message) => (
     isChatMessageInMode(message, 'single')
     && resolveDisplayPetId(message) === activePetId
+    && messageSessionId(message) === sessionId
   ));
 }

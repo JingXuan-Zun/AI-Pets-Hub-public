@@ -30,6 +30,7 @@ function PetChatConversationMessageBubbleComponent({
   onSaveMessageToMemory,
   onSendMessage,
   onStopAgentRun,
+  onBranchFromMessage,
   showVoiceOutputStatus = false,
 }: PetChatConversationMessageBubbleProps) {
   const messageContainerRef = useRef<HTMLDivElement | null>(null);
@@ -230,6 +231,7 @@ function PetChatConversationMessageBubbleComponent({
             isModelMessage={isModelMessage}
             isVoicePlaybackActive={isVoicePlaybackActive}
             timeLabel={timeLabel}
+            onBranch={onBranchFromMessage && message.id && message.text.trim() ? () => onBranchFromMessage(message) : undefined}
             onOpenMemoryMenu={(event) => {
               const rect = event.currentTarget.getBoundingClientRect();
               setMemoryMenuPosition(clampMemoryMenuPosition(rect.left, rect.bottom));

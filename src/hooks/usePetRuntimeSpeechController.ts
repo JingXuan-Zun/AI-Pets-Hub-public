@@ -1,14 +1,25 @@
+import { resolveSegmentSpeechMood } from '../voice/speechMood';
 import { isChatModelConfigured } from '../onboarding/onboardingApiSetup';
 import { useCallback, useRef, type MutableRefObject } from 'react';
+import { settingsForPet } from '../settings/apiProfiles';
 import { desktopPetChatStore } from '../chatStore';
+import { buildScopedChatHistory } from '../components/chat/chatScopedContextUtils';
 import { pushFrontendRuntimeError, pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
 import { speakText, stopVoicePlayback } from '../services/voiceService';
 import { type PetAutoSpeechTrigger, type PetConfig } from '../types';
 import { getVoiceErrorMessage, isVoiceCancellationError } from '../voice/errorMessages';
 import { resolvePetMessageExpressionAction } from '../pet-runtime/interactions/petMessageExpressionSignals';
-import { getStartupGreetingLlmResponse } from '../life-companion/startupGreetingLlm';
+import { getStartupGreetingLlmResponse, startupGreetingSnapshot } from '../life-companion/startupGreetingLlm';
+import { describeCognitionForReply } from '../character-cognition/characterCognitionRules';
+import { readCharacterCognition } from '../character-cognition/characterCognitionStore';
 import { resolvePetVoiceSettings } from '../voice/petVoiceSettings';
 import { getDesktopPetSlot, PRIMARY_DESKTOP_PET_SLOT_ID } from '../multiPetRoster';
+
+/** Her mood and concerns for the startup moment (none yet: nothing). */
+function mindTextFor(petId: string) {
+  const cognition = readCharacterCognition(petId);
+  return cognition ? describeCognitionForReply(cognition, Date.now()) : '';
+}
 
 interface UsePetRuntimeSpeechControllerOptions {
   addLog: (message: string) => void;
@@ -101,12 +112,14 @@ export function usePetRuntimeSpeechController({
       desktopPetChatStore.setSpeakingPetId(speaker.id);
       const expressionAction = resolvePetMessageExpressionAction(text);
       desktopPetChatStore.setSpeechExpressionAction(speaker.id, expressionAction);
+      const speechMood = resolveSegmentSpeechMood(text, { expressionAction });
+      desktopPetChatStore.setSpeechMood(speaker.id, speechMood);
       pushFrontendRuntimeLog('语音', '开始主动播报', {
         provider: settings.ttsProvider,
         textLength: text.length,
       });
       const voiceSettings = resolvePetVoiceSettings({ ...configRef.current, settings }, speaker.id);
-      const playback = await speakText(text, voiceSettings, undefined, { expressionAction });
+      const playback = await speakText(text, voiceSettings, undefined, { expressionAction, speechMood });
       if (playbackToken !== autoSpeechTokenRef.current) {
         playback.stop();
         return;
@@ -195,6 +208,13 @@ export function usePetRuntimeSpeechController({
     startupGreetingAbortRef.current?.abort();
     const abortController = new AbortController();
     startupGreetingAbortRef.current = abortController;
+    // The chat as it is now; a character the user has written to since then skips her greeting.
+    const snapshot = startupGreetingSnapshot(desktopPetChatStore.getState().messages);
+    const userIsTalkingTo = (petId: string) => {
+      if (!snapshot.userSpokeTo(desktopPetChatStore.getState().messages, petId)) return false;
+      pushFrontendRuntimeLog('对话', '用户已经在和这个角色聊天，跳过她的启动问候', { petId });
+      return true;
+    };
     autoSpeechQueueRef.current = autoSpeechQueueRef.current
       .catch(() => undefined)
       .then(async () => {
@@ -202,16 +222,25 @@ export function usePetRuntimeSpeechController({
         try {
           for (const petId of petIds) {
             const speaker = resolveSpeaker(petId);
+            if (userIsTalkingTo(speaker.id)) continue;
             pushFrontendRuntimeLog('对话', '开始生成启动模型问候', { petId: speaker.id });
             const text = await getStartupGreetingLlmResponse({
-              history: desktopPetChatStore.getState().messages,
+              // Only her own private chat (it was every chat of every character).
+              history: buildScopedChatHistory(snapshot.messages, 'single', speaker.id),
+              mindText: mindTextFor(speaker.id),
               personality: speaker.personality,
-              settings: configRef.current.settings,
+              settings: settingsForPet(configRef.current.settings, speaker.id),
               signal: abortController.signal,
             });
             if (requestToken !== startupGreetingTokenRef.current || abortController.signal.aborted) return;
+            if (userIsTalkingTo(speaker.id)) continue;
+            if (!text) {
+              pushFrontendRuntimeLog('对话', '她这次开机没想打招呼', { petId: speaker.id });
+              continue;
+            }
             await waitForChatIdle(abortController.signal);
             if (requestToken !== startupGreetingTokenRef.current || abortController.signal.aborted) return;
+            if (userIsTalkingTo(speaker.id)) continue;
             await playPetSpeech(text, configRef.current.settings, speaker.id);
           }
           addLog('启动问候已发送');

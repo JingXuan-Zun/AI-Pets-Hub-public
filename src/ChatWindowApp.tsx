@@ -16,6 +16,7 @@ export default function ChatWindowApp() {
     const store = () => storeRef.current;
     return {
       onActivePetChange: ((petId) => store().setActiveChatPet(petId)) as ChatWindowProps['onActivePetChange'],
+      onChatSessionAction: ((action) => store().chatSession(action)) as ChatWindowProps['onChatSessionAction'],
       onChatModeChange: ((mode) => store().setChatMode(mode)) as ChatWindowProps['onChatModeChange'],
       onClose: () => store().closeChatWindow(),
       onDeleteStory: ((storyId) => store().deleteStory(storyId)) as ChatWindowProps['onDeleteStory'],
