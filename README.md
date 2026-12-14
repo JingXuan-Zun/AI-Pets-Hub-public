@@ -27,8 +27,8 @@
 **AI Pets Hub is an AI companion platform for the Windows desktop: your characters live on your screen, talk to you, remember you, and — when you allow it — help you operate your computer.**
 
 > Built with Electron, React, and TypeScript. Put 2D image / video, Live2D, or VRM / MMD / 3D characters on your desktop;
-> give each one its own personality, voice, wake words, and memories, then chat one-on-one, in a group, or play out a story.
-> Memories are proposed by the character and saved only after you approve them, and screen watching starts only with your consent.
+> give each one its own personality, model, voice, speaking speed, wake words, and memories, then chat one-on-one, in a group, or play out a story, with several conversations per character.
+> Each has her own moods and concerns and decides when to come to you; memories are saved on their own by default, each with its source (or you can have every one asked first), and screen watching starts only with your consent.
 > Chatting and getting things done share one conversation loop: say it, and she does it — asking you out loud before any step that changes something.
 
 ---
@@ -48,7 +48,7 @@
 - 🧠 **They remember you** — What is worth keeping is remembered on its own (on by default; you can have every one asked first), each with its source; every character shares what they know "about you"
 - 🆕 **Memories that age and get corrected** — Every memory has a history; she asks how a plan went once its day has passed, holds old news loosely, and rewrites an old memory when you say otherwise; a knowledge-memory character's memories are a 3D brain you can click into
 - 👀 **Life companion** — Only with your consent does a character look at what you're doing and check in on you; she watches videos and games with you; disconnect with one click
-- 🆕 **She goes online to learn** — When you haven't talked for a while she asks whether she may go and learn something, browses in her own browser once you agree, and tells you about it; you set the daily budget
+- 🆕 **She goes online to learn** — When she wakes up wanting to look something up online she asks you first, browses in her own browser once you agree, and tells you about it; you set the daily budget
 - 📞 **Interactive dialogue** — Like a video call: the character appears in the chat window and talks with you face to face (preview)
 - 📱 **Chat from your phone** — Connect QQ or WeChat to chat with her, send pictures, and get her voice replies on your phone; 🆕 while you're away from the computer, reminders, finished drawings and questions that need your OK reach you there
 - 🆕 **Pictures** — "Send me a screenshot", "find a few pictures of Zhongli from Genshin", "send me that photo on my desktop" — in the chat and on your phone
@@ -231,6 +231,9 @@ A pink glass look across the chat window and settings center; the settings cente
 - **Switching characters keeps the thread** — The new character speaks first and picks up what you were talking about, as if she had been there all along.
 - **Family wording** — Characters whose persona makes them family say "our home"; a wording you corrected once is remembered for good.
 - **Personality and knowledge** — Every character has its own name, personality, system prompt, knowledge base, and conversation context; SillyTavern presets can be imported and switched entry by entry.
+- 🆕 **One character, several conversations** — A conversation column sits next to the character list: start a blank one or branch from any message; names turn into a summary of the content, or double-click to rename; each keeps its own memories, and switching lands on the latest message.
+- 🆕 **Each character on her own model** — Give any character her own model connection, or leave her on the global one; if hers can't be reached she tells you and uses the global one for now.
+- 🆕 **Her own startup greeting** — After startup each character decides from her personality and mood whether to say hello and what to say; the one you're already talking to doesn't cut in with a greeting.
 - **Long chats without forgetting** — History stays on your machine, and very long conversations get automatic summaries.
 - **Long chats that stay cheap** — Requests are laid out so the model service can reuse its cache (DeepSeek, measured: about 95% of each message billed at the cache price), so long conversations cost far less.
 - **Your choice of model** — Gemini or any OpenAI-compatible API, with streaming replies and image input.
@@ -245,7 +248,7 @@ A pink glass look across the chat window and settings center; the settings cente
   <img src="./docs/image/memory-approval.en.png" alt="Memory approval: the character proposes, you decide" width="880">
 </p>
 
-- **Memory approval** — When something worth remembering comes up, the character asks "should I remember that?"; you approve, edit, or reject it in the sidebar. **Nothing enters long-term memory without your approval.**
+- **Remembered on its own, or asked every time** — When something worth remembering comes up she saves it herself (on by default), and each memory shows whether it was saved automatically or approved by you; edit or delete anything on the memory page. Turn "auto-remember" off and she asks "should I remember that?" each time, for you to approve, edit, or reject. What you've turned down isn't proposed again.
 - **Shared "about you" memory** — Tell one character "remember this" and every character knows; "forget it" asks to confirm before deleting.
 - **Knowledge-memory persona** — Each character can switch between "persona prompt" and "knowledge-memory persona". A knowledge-memory character's memories are a 3D brain: grouped by topic into clusters you can click into, read and edit, with brightness and size you can adjust; memories are grouped by topic and can be deleted several at once; the list, editor and 3D view of the workbench can be resized and the view moved to the middle.
 - **Growth** — Once enough approved memories have built up, she looks back for new likes, views or small habits (her character itself stays the same); each one needs your OK and appears in her "growth diary", where you can edit or delete it.
@@ -261,7 +264,7 @@ A pink glass look across the chat window and settings center; the settings cente
 ### 🔊 Voice
 
 - **Xiaoling's real voice in one click** — One button at the top of Settings → AI → Voice installs the local voice runtime and her voice, then switches to it. No Python on the computer? One is prepared automatically; with an NVIDIA card the accelerated build is installed, otherwise the CPU build.
-- **A voice for every character** — GPT-SoVITS support: lite voice packs need only a few reference recordings, trained packs sound closer to the original; each pet slot can use a different voice and speed.
+- **A voice for every character** — GPT-SoVITS support: lite voice packs need only a few reference recordings, trained packs sound closer to the original; each character can have her own voice and her own speaking speed (or follow the global one).
 - 🆕 **13 tones of voice** — Happy, shy, surprised, hopeful, tender, pouty, worried, sad, angry, serious, scared, sleepy and neutral, one per sentence, with matching Live2D expressions; a missing tone falls back to the closest one.
 - 🆕 **Speed without a different voice** — Changing the speech speed only changes how fast she talks.
 - **Many voice sources** — Browser speech, OpenAI / Gemini speech APIs, a local voice runtime, or GPT-SoVITS.
@@ -285,7 +288,7 @@ See [`docs/voice-pack-format.md`](./docs/voice-pack-format.md) for the voice pac
 - **Between characters** — In group chat, what's on each one's mind decides who wants to speak; relationship changes are decided by the characters themselves, by their personas; and you can turn on "characters share recent news" (off by default) so they know what the others are up to — what you say is never passed on.
 - **Gaming buddy** — While you play, she glances at the game now and then and says a word at the right moment; how often is adjustable (Settings → Advanced → Game companion), and you can stop it anytime.
 - **Watch videos together** — Say "watch a video with me": she watches the window you're watching and listens to the computer's sound, mostly quiet, saying a short line when something is worth it; "stop watching" stops at once. An unchanged picture is not looked at again.
-- 🆕 **Online learning** — When you haven't talked for a while she asks whether she may go online to learn something (not only her persona's hobbies — new fields, or following up on last time). Once you agree she browses in her own browser, can watch videos muted, avoids sites that don't load and may bring other characters along; she tells you about it, on your phone if you're away. The home page has her online diary; it is a built-in plugin, can be turned on per character, and you set how much it may spend a day.
+- **Online learning** — No more timed asking: when she wakes she decides from her own interests whether to go and what to look at (not only her persona's hobbies — new fields, or following up on last time), and asks you before she goes. Once you agree she browses in her own browser, can watch videos muted, avoids sites that don't load and may bring other characters along; she tells you about it, on your phone if you're away. The home page has her online diary; it is a built-in plugin, can be turned on per character, and you set how much it may spend a day.
 
 <p align="center">
   <img src="./docs/image/screenshot-screen-consent.webp" alt="Left: the character asks before looking; right: watching, with a disconnect button" width="680">
@@ -304,6 +307,8 @@ See [`docs/voice-pack-format.md`](./docs/voice-pack-format.md) for the voice pac
 </p>
 
 - **Characters that can act** — Open apps, click buttons, type, press keys, open web pages, search the web, read and write files, check system info, and run commands; apps running as administrator work too (after a system prompt).
+- 🆕 **Leaves your mouse alone** — Buttons she can press and boxes she can fill directly don't touch your mouse; when the real mouse is unavoidable she puts the pointer back afterwards, and waits while you're moving it.
+- **Shut down · unlock the screen** — "Shut down the PC", "shut down in half an hour", "restart": shutdown and restart ask you with a card every time. On the lock screen, say "unlock it for me" and she does (the password is entered only in Settings and she never sees it; needs the system helper installed).
 - **Desktop tidying** — Tidy just one screen and sort icons by file type, or move an icon to a named spot on a chosen screen ("bottom-right of the second screen").
 - **Moving windows** — "Put Notepad in the bottom-right of the second screen" in one step, keeping the window size.
 - **A process you can see** — One card per task shows each step as it happens; failed steps are marked, and she tries another way.
@@ -429,28 +434,28 @@ Settings → Overview → Current version → **Export diagnostics**, then send 
 
 ## 📊 Project Status
 
-The project is in early public development: the core experience works, and some capabilities are still being polished.
+The project is still under active development: chat, memory, voice, getting things done, and phone connections are ready for daily use; parts marked "Preview" are still being polished.
 
 What she can and can't do, when she asks you, and what data leaves your computer: see the [capability notes](./docs/starter/about-ai-pets-hub.md) (in Chinese; the starter Xiaoling answers questions from them).
 
 | Module | Status | Notes |
 | --- | :---: | --- |
 | Desktop companions and windows | ✅ Ready | Pets, chat, and settings run independently and share state |
-| Character chat (solo / group / story) | ✅ Ready | Requires your own model service |
-| Say it, she does it (conversation agent) | ✅ Ready | 20 everyday tasks tested, all completed, including tasks across several apps; she stops and asks when an app needs a sign-in or activation |
+| Character chat (solo / group / story) | ✅ Ready | Requires your own model service; each character can use her own model and have several conversations |
+| Say it, she does it (conversation agent) | ✅ Ready | 20 everyday tasks tested, all completed, including tasks across several apps; leaves your mouse alone where it can; she stops and asks when an app needs a sign-in or activation |
 | Reminders / to-dos / pomodoro | ✅ Ready | Data stays on your machine |
-| Memory approval and "about you" memory | ✅ Ready | Nothing enters long-term memory without your approval |
-| Knowledge-memory persona (3D memory brain) | ✅ Ready | 🆕 Memory lifecycle (history, ageing, corrections, fading, check-up) and the living brain (links, other wordings) are in; the persona prompt is still the default, switchable per character |
-| Online learning | ✅ Ready | 🆕 Built-in plugin; uses her own browser, daily budget set by you |
-| Pictures (screenshot / web / file) | ✅ Ready | 🆕 Finding pictures online takes half a minute to a minute, in the background |
+| Memory and "about you" memory | ✅ Ready | Remembered on its own by default, each with its source; can be set to ask you every time |
+| Knowledge-memory persona (3D memory brain) | ✅ Ready | Memory lifecycle (history, ageing, corrections, fading, check-up) and the living brain (links, other wordings) are in; the persona prompt is still the default, switchable per character |
+| Online learning | ✅ Ready | Built-in plugin; she decides whether to go and what to read, and asks you first; daily budget set by you |
+| Pictures (screenshot / web / file) | ✅ Ready | Finding pictures online takes half a minute to a minute, in the background |
 | Watch videos together | 🧪 Preview | Needs visual recognition on; hearing the sound needs local speech recognition |
 | First-run guide (Xiaoling) | ✅ Ready | Xiaoling sets up the model with you on first launch |
-| Voice and wake words | ✅ Ready | Xiaoling's real voice installs in one click (a few GB to download; faster with a GPU) |
+| Voice and wake words | ✅ Ready | Xiaoling's real voice installs in one click (a few GB to download; faster with a GPU); 13 tones, and each character can have her own speed |
 | Life companion / gaming buddy | 🧪 Preview | Screen watching needs your consent and can be disconnected anytime; very small numbers in games can be misread |
 | Interactive dialogue (video call) | 🧪 Preview | The character talks with you in the chat window; lip sync and expressions are in progress |
 | 2D / Live2D / VRM / MMD characters | ⚙️ Needs assets | Runtimes are ready; bring your own models and motions |
 | Plugin market / install from a link | ✅ Ready | Skills, MCP tools, plugin packages; GitHub plugins install only after you agree |
-| QQ / WeChat | ✅ Ready | QQ through NapCat or another OneBot tool; WeChat uses the official ClawBot channel, voice is sent as a short video; 🆕 reaches your phone when you're away |
+| QQ / WeChat | ✅ Ready | QQ through NapCat or another OneBot tool; WeChat uses the official ClawBot channel, voice is sent as a short video; reaches your phone when you're away |
 | Her own browser (chrome-devtools) | ✅ Ready | Needs Node.js and Chrome; you sign in her accounts |
 | ComfyUI image generation | ✅ Ready | Tested with a real ComfyUI on another computer; workflows differ, some need the prompt box picked by hand |
 | In-app updates | ✅ Ready | From v0.4.0 |
@@ -466,11 +471,12 @@ What she can and can't do, when she asks you, and what data leaves your computer
 
 **Focus areas**
 
+- A voice of her own for every character (finishing the existing characters first).
+- How she starts a conversation: where topics come from, and when speaking up feels natural.
+- Game companion: starting with Don't Starve Together — first watching you play, later playing alongside you in the game.
+- Steadier long tasks: picking up where she left off, with a spending cap.
 - Interactive dialogue, next step: lip sync and expressions that follow what she says, and her suggesting a call herself.
-- A plugin process host: plugins in any language running in their own process, with clearer permissions.
-- Importing characters from other desktop-pet platforms (starting with VPet character animations, only from copies you installed yourself).
 - Browse and install DeepSeek Harness plugins right in the plugin market (its server side isn't live yet, so the tab is hidden in this version; having her rebuild one our way already works).
-- Keep polishing the knowledge-memory persona: more of what you mention together linked automatically, and emotional colour for memories.
 
 </details>
 
