@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readConfigNormalizationSource } from './harness/configNormalizationSource';
 import { readFileSync } from 'node:fs';
 import { removeEmptyBeginDialogDrafts } from '../src/components/settings/settingsPersonalityBeginDialogs';
 import type { PetConfig } from '../src/types';
@@ -30,7 +31,7 @@ assert.deepEqual(
   'saving should remove fully empty companion dialog drafts too',
 );
 
-const normalizationSource = readFileSync('src/petConfigNormalization.ts', 'utf8');
+const normalizationSource = readConfigNormalizationSource();
 assert.match(
   normalizationSource,
   /const beginDialogs = Array\.isArray\(input\?\.beginDialogs\)[\s\S]*?\.map\(\(dialog\) => \(\{[\s\S]*?\}\)\)\s*: fallback\.beginDialogs;/u,

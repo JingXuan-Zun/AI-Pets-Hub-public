@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { readConfigNormalizationSource } from './harness/configNormalizationSource';
 import { resolveVideo2DVisualBounds } from '../src/components/pet/video2dVisualBounds.ts';
 import { readProjectSources } from './smokeTestHarness.ts';
 
@@ -12,7 +13,6 @@ const {
   storeSource,
   visualRouterSource,
   visualRendererSurfaceSource,
-  normalizationSource,
 } = readProjectSources({
   playbackQueueSource: 'src/pet-runtime/video2d/useVideo2DPlaybackQueue.ts',
   importSource: 'src/components/settings/useSettingsPanelModelAssetsState.ts',
@@ -23,8 +23,8 @@ const {
   storeSource: 'electron/sequenceAssetStore.cjs',
   visualRouterSource: 'src/components/pet/PetVisualRenderer.tsx',
   visualRendererSurfaceSource: 'src/components/pet/petVisualRendererSurface.ts',
-  normalizationSource: 'src/petConfigNormalization.ts',
 });
+const normalizationSource = readConfigNormalizationSource();
 
 assert.match(settingsSource, /\.webm/u);
 assert.match(settingsSource, /透明 WebM/u);

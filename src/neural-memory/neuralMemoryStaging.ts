@@ -11,6 +11,7 @@ import {
 import type { NeuralMemoryProposal } from './neuralMemoryProposalTypes';
 import { placeMemoriesInTopics } from './memoryTopics';
 import { pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
+import { withAskWordTags } from './askWords';
 
 /**
  * Until 2026-11-20 approved memories were written as 'pending-review' (staged): the access
@@ -91,7 +92,11 @@ export async function stageNeuralMemoryProposal(
       commandId: commandId('rewrite'),
       expectedRevision: loaded.record.revision,
       nodeId: replaced.nodeId,
-      patch: { influenceSummary: content.trim(), ...(proposal.sourceExcerpt ? { retrievalSummary: proposal.sourceExcerpt } : {}) },
+      patch: {
+        influenceSummary: content.trim(),
+        ...(proposal.sourceExcerpt ? { retrievalSummary: proposal.sourceExcerpt } : {}),
+        ...(proposal.askWords?.length ? { tags: withAskWordTags(replaced.tags, proposal.askWords) } : {}),
+      },
       roleId: proposal.roleId,
     });
   }
@@ -112,7 +117,7 @@ export async function stageNeuralMemoryProposal(
       sourceRef: `${NEURAL_MEMORY_SOURCE_PREFIX}${proposal.sourceMessageIds[0] ?? proposal.id}`,
       stability: 0.6,
       status: NEURAL_MEMORY_APPROVED_STATUS,
-      tags: [],
+      tags: withAskWordTags([], proposal.askWords ?? []),
       type: proposal.type,
     },
   });

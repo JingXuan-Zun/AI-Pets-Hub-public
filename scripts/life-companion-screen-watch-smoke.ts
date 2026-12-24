@@ -7,7 +7,7 @@ import {
 import { isScreenWatchAcceptance, isScreenWatchRefusal } from '../src/life-companion/screen-watch/screenWatchRefusal';
 import { buildActivityLineInstruction, buildWatchCommentInstruction } from '../src/life-companion/screen-watch/screenWatchComment';
 import { normalizeLifeCompanionSettings } from '../src/life-companion/lifeCompanionSettings';
-import { readableScreenWatchSummary } from '../src/life-companion/screen-watch/screenWatchLook';
+import { readableScreenWatchSummary, runScreenWatchLook } from '../src/life-companion/screen-watch/screenWatchLook';
 import { screenWatchGaps } from '../src/hooks/useLifeCompanionScreenWatch';
 import { pickScreenWatchSource } from '../src/life-companion/screen-watch/screenWatchCapture';
 import { keepLiveScreenWatchConsent } from '../src/life-companion/screen-watch/screenWatchConsentMerge';
@@ -77,7 +77,7 @@ assert.equal(keepLiveScreenWatchConsent(withConsent(true), withConsent(false), w
 assert.equal(keepLiveScreenWatchConsent(withConsent(false), withConsent(true), withConsent(true)).settings.lifeCompanion.screenWatchConsented, false,
   'turning it off in settings still wins');
 
-// Capture the window in front by handle, never an oversized overlay, else the screen it is on.
+// Only the window in front, matched by handle: the user agreed to that, not to the whole screen (12-24).
 const screen1 = { bounds: { height: 1440, width: 2560, x: 0, y: 0 }, displayId: 'd1', id: 'screen:0:0', name: '屏幕 1', type: 'screen' };
 const screen2 = { bounds: { height: 1440, width: 3440, x: 2560, y: 0 }, displayId: 'd2', id: 'screen:1:0', name: '屏幕 2', type: 'screen' };
 const chatgpt = { bounds: { height: 1188, width: 1695, x: 434, y: 99 }, id: 'window:394970:0', name: 'ChatGPT', type: 'window' };
@@ -85,8 +85,32 @@ const duplicateTitle = { bounds: { height: 600, width: 800, x: 0, y: 0 }, id: 'w
 const overlay = { bounds: { height: 1440, width: 6000, x: 0, y: 0 }, id: 'window:222:0', name: 'Weixin', type: 'window' };
 const sources = [screen1, screen2, duplicateTitle, chatgpt, overlay] as DesktopPetCaptureSourceLike[];
 assert.equal(pickScreenWatchSource(sources, { displayId: 'd1', hwnd: 394970, title: 'ChatGPT' })?.id, 'window:394970:0', 'matched by window handle');
-assert.equal(pickScreenWatchSource(sources, { displayId: 'd2', hwnd: 222, title: 'Weixin' })?.id, 'screen:1:0', 'an all-monitor overlay falls back to its screen');
-assert.equal(pickScreenWatchSource(sources, { displayId: 'd2', hwnd: 999, title: '未知' })?.id, 'screen:1:0', 'unknown windows use the screen they are on');
+assert.equal(pickScreenWatchSource(sources, { displayId: 'd2', hwnd: 222, nativeBounds: overlay.bounds, title: 'Weixin' }), null, 'an all-monitor overlay is not looked at');
+assert.equal(pickScreenWatchSource(sources, { displayId: 'd2', hwnd: 999, nativeBounds: { height: 700, width: 900, x: 2600, y: 50 }, title: '未知' }), null, 'an unknown window: no whole screen instead');
+assert.equal(pickScreenWatchSource(sources, { displayId: 'd1', hwnd: 999, title: 'ChatGPT' }), null, 'another window with the same title is not the one in front');
+assert.equal(pickScreenWatchSource(sources, { title: 'ChatGPT' }), null, 'without a handle, two windows with that title decide nothing');
+assert.equal(pickScreenWatchSource(sources, { title: 'Weixin' }), null, 'an overlay is not looked at by title either');
+assert.equal(pickScreenWatchSource(sources, { displayId: 'd2', hwnd: 999, nativeBounds: screen2.bounds, title: '全屏游戏' })?.id, 'screen:1:0', 'a full-screen game fills its screen: the screen shows only that');
+assert.equal(pickScreenWatchSource(sources, { displayId: 'gone', hwnd: 999, nativeBounds: screen1.bounds, title: '全屏游戏' }), null, 'an unknown screen is not guessed');
+
+assert.equal(pickScreenWatchSource([screen1, { ...overlay, bounds: null }] as DesktopPetCaptureSourceLike[], { displayId: 'd1', hwnd: 222, nativeBounds: overlay.bounds }), null, 'the size the shell read counts when the source has none');
+
+// Disconnecting at any moment of a look: no later step starts, nothing is said (12-24).
+type LookOptions = Parameters<typeof runScreenWatchLook>[0];
+async function lookStoppedDuring(step: string | null, mayComment: () => boolean = () => true) {
+  const session = new AbortController();
+  const ran: string[] = [];
+  const pass = <T,>(name: string, value: T) => async () => { ran.push(name); if (name === step) session.abort(); return value; };
+  const steps = {
+    capture: pass('capture', { imageDataUrl: 'data:image/png;base64,AA==', sourceLabel: '窗口' }),
+    comment: pass('comment', '这个好看'),
+    post: () => { ran.push('post'); return true; },
+    recognize: pass('recognize', '在看视频'),
+    thumb: pass('thumb', new Uint8Array(4)),
+  } as unknown as LookOptions['steps'];
+  const look = await runScreenWatchLook({ activeWindow: {}, activity: null, mayComment, config: { settings: {} } as PetConfig, signal: session.signal, steps });
+  return { ran, status: look.status };
+}
 
 // Wake-on-change: same picture → no vision call; a real change (scrolling, a video) → look.
 const page = new Uint8Array(48 * 48).fill(200);
@@ -97,4 +121,15 @@ assert.equal(isFrameUnchanged(scrolled, page), false, 'scrolled text is a change
 assert.equal(isFrameUnchanged(page, null), false, 'no earlier look → look');
 assert.ok(frameChangeShare(scrolled, page) > SCREEN_WATCH_CHANGE.minShare);
 
-console.log('life companion screen watch smoke ok');
+void (async () => {
+  const order = ['capture', 'thumb', 'recognize', 'comment'];
+  // A look takes seconds: something else she said meanwhile keeps the remark back (12-24).
+  let asked = 0;
+  assert.deepEqual(await lookStoppedDuring(null, () => { asked += 1; return asked === 1; }), { ran: order, status: 'quiet' }, 'the gap is checked again before she says it');
+  assert.deepEqual(await lookStoppedDuring(null, () => false), { ran: order.slice(0, 3), status: 'quiet' }, 'no remark is thought of while she must wait');
+  assert.deepEqual(await lookStoppedDuring(null), { ran: [...order, 'post'], status: 'commented' });
+  for (const [index, step] of order.entries()) {
+    assert.deepEqual(await lookStoppedDuring(step), { ran: order.slice(0, index + 1), status: 'stopped' }, `disconnected during ${step}`);
+  }
+  console.log('life companion screen watch smoke ok');
+})().catch((error) => { console.error(error); process.exitCode = 1; });

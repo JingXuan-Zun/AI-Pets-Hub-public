@@ -94,12 +94,16 @@ async function launchApp(name: string): Promise<LoopActionOutcome> {
   const before = new Set((await observeLoopWindows()).windows.map((window) => window.hwnd));
   const launched = await desktopPetShellRuntime.launchLocalApp({ query: name });
   const appName = launched?.app?.name?.trim() || name;
+  // The launcher already found (or brought forward) its window: that one, not another window with
+  // the same words in its title (her own browser is also “… - Google Chrome”).
+  const foundHwnd = launched?.verification?.ok ? launched.verification.window?.hwnd : undefined;
   // Launchers often return before their window exists; poll for a new matching window.
   const deadline = Date.now() + LAUNCH_WAIT_MS;
   while (Date.now() < deadline) {
     await sleep(LAUNCH_POLL_MS);
     const { windows } = await observeLoopWindows();
-    const match = resolveLoopWindow(appName, windows.filter((window) => !before.has(window.hwnd)))
+    const match = (foundHwnd ? windows.find((window) => window.hwnd === foundHwnd) : undefined)
+      ?? resolveLoopWindow(appName, windows.filter((window) => !before.has(window.hwnd)))
       ?? resolveLoopWindow(name, windows.filter((window) => !before.has(window.hwnd)))
       ?? resolveLoopWindow(appName, windows);
     if (match?.box) return { detail: `已启动，窗口「${match.title}」出现。`, focusWindow: match, ok: true };

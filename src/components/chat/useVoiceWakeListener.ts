@@ -5,10 +5,14 @@ import { type PetConfig } from '../../types';
 import { startConversationCapture, type ConversationCapture } from '../../voice/conversationCapture';
 import { resolveConversationSttSettings } from '../../voice/conversationSttModel';
 import { transcribeLocalVoice } from '../../voice/runtime';
+import { encodeWavBase64 } from '../../voice/stt';
+import { createLatestOnlyQueue } from '../../voice/latestOnlyQueue';
 import { buildVoiceWakeTargets, matchVoiceWakeTarget, type VoiceWakeTarget } from '../../voice/voiceWakeTargets';
 import { desktopPetChatStore } from '../../chatStore';
 import { voiceMicStatusStore } from '../../voice/voiceMicStatus';
-import { isAwaitingVoiceApproval, isPetVoiceBusy, subscribePetVoiceBusy } from './voiceConversationBusy';
+import { latestPendingAgentLoopApprovalId } from './runController/agentLoopApprovalRegistry';
+import { isPetAudible, isPetVoiceBusy, subscribePetVoiceBusy } from './voiceConversationBusy';
+import { shouldReplyToSpeechWhileWaiting } from './approvalSpeechRouting';
 import { judgeApprovalAnswerWithModel, resolvePendingApprovalBySpeech } from './voiceApproval';
 import { resolveConversationUnavailableReason } from './useVoiceConversationController';
 
@@ -25,6 +29,8 @@ interface UseVoiceWakeListenerOptions {
   onOpenChat?: () => void;
   /** A character's own wake phrase was heard: make that character the one being talked to. */
   onWakeCharacter: (petId: string) => void;
+  /** A question about a waiting step: answered on the side, the card stays. */
+  onQuestion: (text: string) => void;
   publishStatusMessage: (message: string) => void;
   startConversation: (initialText?: string) => Promise<boolean>;
 }
@@ -39,10 +45,10 @@ function shouldListenForWake(config: PetConfig, conversationActive: boolean) {
 // Opt-in background listener: local STT on each short utterance, starts hands-free conversation on a
 // wake phrase. Muted while the pet has the floor so her own voice cannot wake her.
 export function useVoiceWakeListener({
-  config, conversationActive, onOpenChat, onWakeCharacter, publishStatusMessage, startConversation,
+  config, conversationActive, onOpenChat, onQuestion, onWakeCharacter, publishStatusMessage, startConversation,
 }: UseVoiceWakeListenerOptions) {
-  const callbacksRef = useRef({ onOpenChat, onWakeCharacter, publishStatusMessage, startConversation });
-  callbacksRef.current = { onOpenChat, onWakeCharacter, publishStatusMessage, startConversation };
+  const callbacksRef = useRef({ onOpenChat, onQuestion, onWakeCharacter, publishStatusMessage, startConversation });
+  callbacksRef.current = { onOpenChat, onQuestion, onWakeCharacter, publishStatusMessage, startConversation };
   const enabled = shouldListenForWake(config, conversationActive);
   const targetsKey = JSON.stringify(buildVoiceWakeTargets(config));
 
@@ -97,7 +103,12 @@ export function useVoiceWakeListener({
           return;
         }
         // The microphone only listens mid-task to hear the answer; nothing else starts a chat then.
-        if (isAwaitingVoiceApproval()) return;
+        if (latestPendingAgentLoopApprovalId()) {
+          const said = match?.remainder || transcript;
+          // Called by name, she is being spoken to; otherwise only a question about the step counts.
+          if (!isPetAudible() && shouldReplyToSpeechWhileWaiting(said, match?.remainder ? 'conversation' : 'background')) callbacksRef.current.onQuestion(said);
+          return;
+        }
         if (!match) {
           // Local-only diagnostics so misheard wake phrases can be tuned (e.g. add the heard variant).
           pushFrontendRuntimeLog('voice', 'wake phrase not matched', { durationMs, heardLength: transcript.length });
@@ -105,8 +116,14 @@ export function useVoiceWakeListener({
         }
         pushFrontendRuntimeLog('voice', 'wake phrase detected', { phrase: match.phrase, petId: match.petId, hasRemainder: Boolean(match.remainder) });
         shutdown();
+        // Someone else is called over: she makes her own entrance (character-handoff, 11-19), and a
+        // message sent for the user would take its place.
+        const { activePetId, chatMode } = desktopPetChatStore.getState();
+        const comesOver = chatMode === 'single' && match.petId !== null && match.petId !== activePetId;
         if (match.petId) callbacksRef.current.onWakeCharacter(match.petId);
-        await callbacksRef.current.startConversation(match.remainder);
+        // Called by name only: she answers. She used to start listening without a word, which looked
+        // exactly like not having heard (12-22).
+        await callbacksRef.current.startConversation(match.remainder || (comesOver ? '' : `${match.phrase}！`));
       } catch (error) {
         pushFrontendRuntimeError('voice', 'wake recognition failed', error);
         failures += 1;
@@ -117,7 +134,10 @@ export function useVoiceWakeListener({
         }
       }
     };
-    const openCapture = () => startConversationCapture({ onUtterance: (audio, ms) => void onUtterance(audio, ms) })
+    const utterances = createLatestOnlyQueue<{ audio: string; ms: number }>(({ audio, ms }) => onUtterance(audio, ms), (dropped) => {
+      pushFrontendRuntimeLog('voice', 'wake listener skipped older sounds; the recognizer is slow', { dropped });
+    });
+    const openCapture = () => startConversationCapture({ onUtterance: (audio, ms) => utterances.push({ audio, ms }) })
       .then((nextCapture) => {
         if (disposed) {
           void nextCapture.stop();
@@ -142,6 +162,11 @@ export function useVoiceWakeListener({
         .then((stt) => {
           if ('error' in stt) throw new Error(stt.error);
           sttSettings = stt.settings;
+          // The recognizer used to load only when the first sound came in, so the first call had to
+          // wait for it (5-30 s, 12-22). A moment of silence loads it now; "nothing heard" is expected.
+          const startedAt = Date.now();
+          void transcribeLocalVoice(encodeWavBase64(new Float32Array(8000), 16000), stt.settings).catch(() => undefined)
+            .then(() => pushFrontendRuntimeLog('voice', 'wake recognizer ready', { elapsedMs: Date.now() - startedAt }));
           return openCapture();
         })
         .catch((error) => pushFrontendRuntimeError('voice', 'wake listener start failed', error));

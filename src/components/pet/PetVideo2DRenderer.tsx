@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { arePetVisualBoundsEqual, type PetVisualBounds } from './petVisualBounds';
 import { type PetAction, type PetVideoEmotionFolderAliases } from '../../types';
 import { useVideo2DPlaybackQueue } from '../../pet-runtime/video2d/useVideo2DPlaybackQueue';
+import { describeVideoMediaError } from '../../pet-runtime/video2d/video2dPlaybackPlan';
 import { resolveVideo2DVisualBounds } from './video2dVisualBounds';
 import {
   areVideoContentBoxesEqual,
@@ -209,7 +210,7 @@ const PetVideo2DRenderer = memo(function PetVideo2DRenderer({
           loop={shouldLoopBase}
           preload="auto"
           onEnded={handleEnded}
-          onError={() => handlePlaybackFailure('media error')}
+          onError={(event) => handlePlaybackFailure(describeVideoMediaError(event.currentTarget.error))}
           aria-label="2D 视频桌宠"
         />
       </div>

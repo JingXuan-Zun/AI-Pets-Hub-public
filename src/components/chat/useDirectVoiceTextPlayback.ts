@@ -47,7 +47,7 @@ export function useDirectVoiceTextPlayback({
 
   const playVoiceText = useCallback(async (text: string, options?: PlayVoiceTextOptions) => {
     const nextText = text.trim();
-    if (!nextText) {
+    if (!nextText || options?.signal?.aborted) {
       return;
     }
 
@@ -63,6 +63,10 @@ export function useDirectVoiceTextPlayback({
     const playbackToken = ++voicePlaybackTokenRef.current;
     resetVoicePlaybackState(null);
     let unregisterMouthPlayback = () => undefined;
+    const stopThisLine = () => {
+      if (playbackToken === voicePlaybackTokenRef.current) stopDirectVoicePlayback();
+    };
+    options?.signal?.addEventListener('abort', stopThisLine, { once: true });
 
     try {
       const expressionAction = resolvePetMessageExpressionAction(nextText);
@@ -107,6 +111,7 @@ export function useDirectVoiceTextPlayback({
           : buildVoicePlaybackFailedMessage(error),
       );
     } finally {
+      options?.signal?.removeEventListener('abort', stopThisLine);
       unregisterMouthPlayback();
       if (playbackToken === voicePlaybackTokenRef.current) {
         voicePlaybackStopRef.current = null;
@@ -119,6 +124,7 @@ export function useDirectVoiceTextPlayback({
     configRef,
     publishStatusMessage,
     resetVoicePlaybackState,
+    stopDirectVoicePlayback,
     voicePlaybackStopRef,
     voicePlaybackTokenRef,
   ]);

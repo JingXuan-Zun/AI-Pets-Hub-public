@@ -1,6 +1,6 @@
 import { desktopPetShellRuntime } from '../desktopShellRuntime';
 import { isDesktopPetForeground } from '../life-companion/screen-watch/lifeCompanionActivity';
-import { pickScreenWatchSource } from '../life-companion/screen-watch/screenWatchCapture';
+import { pickScreenWatchSource, type ScreenWatchActiveWindow } from '../life-companion/screen-watch/screenWatchCapture';
 import { desktopShellRuntimeCaptureSources } from '../life-companion/screen-watch/screenWatchCaptureSources';
 import { readableScreenWatchSummary } from '../life-companion/screen-watch/screenWatchLook';
 import { summarizeAgentVisualSnapshot } from '../services/agentVisualSnapshotService';
@@ -62,17 +62,21 @@ export async function look(config: PetConfig, imageDataUrl: string, previous: st
 
 /**
  * The window the user is watching in. While the pet itself is in front (the user is talking to
- * her) the window being watched is kept; only at the start does that mean the whole screen.
+ * her), or a window that cannot be captured by itself, the one being watched is kept; only at the
+ * start does that mean the whole screen, until the user is back in the video's window.
  */
 async function pickSource(keepCurrent: boolean) {
   const result = await desktopPetShellRuntime.listRunningApps({ includeWindows: true }) as {
-    activeWindow?: { displayId?: string | null; hwnd?: number | null; processName?: string; title?: string } | null;
+    activeWindow?: (ScreenWatchActiveWindow & { processName?: string }) | null;
   };
   const active = result.activeWindow ?? null;
   const petInFront = !active || isDesktopPetForeground(active.processName ?? '', active.title ?? '');
   if (petInFront && keepCurrent) return null;
   const sources = await desktopShellRuntimeCaptureSources();
-  return pickScreenWatchSource(sources, petInFront ? { displayId: active?.displayId } : { displayId: active?.displayId, hwnd: active?.hwnd, title: active?.title });
+  const window = petInFront || !active ? null : pickScreenWatchSource(sources, active);
+  if (window || keepCurrent) return window;
+  const screens = sources.filter((source) => source.type === 'screen');
+  return screens.find((source) => active?.displayId && source.displayId === active.displayId) ?? screens[0] ?? null;
 }
 
 export interface LiveWatchEyes { stop: () => void }

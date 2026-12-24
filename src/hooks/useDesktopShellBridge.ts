@@ -9,6 +9,8 @@ import { useDesktopShellWindowState } from './useDesktopShellWindowState';
 interface UseDesktopShellBridgeOptions {
   chatControllerRef: MutableRefObject<DesktopPetChatController | null>;
   config: PetConfig;
+  /** The newest config, including a change not rendered yet (usePetRuntimeConfigController.ts). */
+  getLatestConfig?: () => PetConfig;
   interactiveDialogueActive: boolean;
   logs: string[];
   petVisualSize: PetVisualSize | null;
@@ -25,6 +27,7 @@ interface UseDesktopShellBridgeOptions {
 export function useDesktopShellBridge({
   chatControllerRef,
   config,
+  getLatestConfig,
   interactiveDialogueActive,
   logs,
   petVisualSize,
@@ -63,7 +66,9 @@ export function useDesktopShellBridge({
 
   useDesktopShellActionBridge({
     chatControllerRef,
-    getCurrentConfig: () => configRef.current,
+    // Changes from other windows build on the newest config, not the last rendered one: two of them
+    // arriving before a re-render used to undo each other (switching check, 12-15).
+    getCurrentConfig: () => getLatestConfig?.() ?? configRef.current,
     isDesktopShell,
     onPreviewCaptureOptionsChange,
     onRequestSharedStateSync: scheduleSharedStateSync,

@@ -188,6 +188,10 @@ export interface NeuralContextContribution {
   requestId: string;
   roleId: string;
   tokenBudgetUsed: number;
+  /** Her topic pages for topics that came up directly (neural-memory/topicPages.ts); behind = older than its memories. */
+  topicPages?: Array<{ behind: boolean; text: string; topic: string }>;
+  /** The user says they told her before, and no memory came up for it (askWords.ts): she should not go along with it. */
+  nothingRecalledForTold?: boolean;
   traceId?: string;
   turnId: string;
   version: typeof NEURAL_CONTEXT_CONTRIBUTION_VERSION;

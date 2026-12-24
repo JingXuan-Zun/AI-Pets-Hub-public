@@ -32,10 +32,16 @@ export interface PhoneAppPairing {
 
 /** A message from a paired phone. It passed the phone-key signature check. */
 export interface PhoneAppInboundMessage {
+  /** The app's 电脑也一起播 switch; absent from app versions without live events. */
+  alsoOnPc?: boolean;
   at: number;
   clientId: string;
   deviceId: string;
   deviceName: string;
+  /** Files sent along: already saved on this PC. */
+  files?: Array<{ name: string; path: string; size: number }>;
+  /** Pictures sent along (data URLs). */
+  images?: string[];
   /** Sent with the owner's own key (the paired phone), not guessed from the channel. */
   fromOwnerKey: true;
   mode: 'single' | 'group';

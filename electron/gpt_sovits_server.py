@@ -5,38 +5,21 @@ Verified constraints (docs/voice-gpt-sovits-integration-plan-20261006.md):
 - empty or implausibly short/long output is retried with a new seed instead of being played.
 """
 import argparse
-import io
 import json
 import os
 import random
 import re
 import sys
 import threading
-import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from gpt_sovits_synthesis import split_synthesis_text
+from gpt_sovits_speed import quicken, run_settings
+from gpt_sovits_synthesis import client_left, encode_wav, judge_audio, retry_text, split_synthesis_text, stays_wanted
 from gpt_sovits_voice_style import parse_voice_style, reference_lang, stretch_phrase_tails
 
 MODEL_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 EMOTION_PATTERN = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
 MAX_ATTEMPTS = 3
 KNOWN_REQUEST_ERRORS = {"invalid_model_id", "model_not_found", "invalid_manifest"}
-
-
-def judge_audio(sample_count, sample_rate, text):
-    """Classify output length against the text: 'ok', 'empty', 'short' or 'long'."""
-    if sample_count <= 0 or sample_rate <= 0:
-        return "empty"
-    duration = sample_count / sample_rate
-    cjk = len(re.findall(r"[一-鿿]", text))
-    latin = len(re.findall(r"[A-Za-z0-9]", text))
-    expected_min = 0.08 * cjk + 0.03 * latin
-    expected_max = 0.6 * cjk + 0.25 * latin + 2.0
-    if duration < max(0.25, expected_min):
-        return "short"
-    if duration > expected_max:
-        return "long"
-    return "ok"
 
 
 def install_compat_shims(source_dir):
@@ -98,8 +81,10 @@ class VoiceEngine:
         self.device = device
         self.lock = threading.Lock()
         self.cancelled = threading.Event()
+        self.unwanted = None  # of the running request: True once its client has left
         self.tts = None
         self.model_id = None
+        self.tidy = lambda: None  # gives spare graphics memory back, see quicken
         self.weights = None  # (gpt, sovits) currently loaded; lite packs share the base pair
 
     def _ensure_model(self, model_id):
@@ -114,6 +99,7 @@ class VoiceEngine:
                 "device": self.device, "is_half": self.device == "cuda", "version": "v2ProPlus",
                 "t2s_weights_path": manifest["gpt"], "vits_weights_path": manifest["sovits"],
             }}))
+            self.tidy = quicken(self.tts, self.lock)
         elif self.weights != weights:
             self.tts.init_t2s_weights(manifest["gpt"])
             self.tts.init_vits_weights(manifest["sovits"])
@@ -129,6 +115,7 @@ class VoiceEngine:
             "temperature": 1, "text_split_method": "cut0", "batch_size": 1, "seed": seed,
             "parallel_infer": False, "repetition_penalty": 1.35, "return_fragment": False,
         }
+        run_settings()
         sample_rate, chunks = 0, []
         for sample_rate, audio in self.tts.run(request):
             chunks.append(audio)
@@ -140,7 +127,7 @@ class VoiceEngine:
             if self.cancelled.is_set():
                 raise InterruptedError("cancelled")
             seed = manifest["seed"] if attempt == 0 and manifest["seed"] is not None else random.randint(1, 2**31 - 1)
-            sample_rate, audio = self._run_once(text, reference, seed, manifest["blend"])
+            sample_rate, audio = self._run_once(retry_text(text, attempt), reference, seed, manifest["blend"])
             if self.cancelled.is_set() or self.tts.stop_flag:
                 raise InterruptedError("cancelled")
             verdict = judge_audio(len(audio), sample_rate, text)
@@ -149,24 +136,35 @@ class VoiceEngine:
             sys.stderr.write(f"[gpt-sovits] retrying rejected output: {verdict}\n")
         raise RuntimeError(f"synthesis_rejected:{verdict}")
 
-    def synthesize(self, model_id, text, emotion, seed=None):
-        import numpy as np
+    def synthesize(self, model_id, text, emotion, seed=None, unwanted=None):
         with self.lock:
+            # Sentences of an interrupted reply used to be made anyway, one after another, before the
+            # new reply got its turn (its first sentence took 17.8 s instead of 1.8 s, 12-22).
+            if unwanted is not None and unwanted():
+                raise InterruptedError("client left")
             self.cancelled.clear()
-            manifest = self._ensure_model(model_id)
-            manifest = manifest if seed is None else {**manifest, "seed": seed}  # the user's seed wins
-            # "shy,happy,neutral": the first mood this pack has a reference clip for (13 moods, 12-10).
-            reference = next((manifest["emotions"][k.strip()] for k in str(emotion or "").split(",") if k.strip() in manifest["emotions"]), manifest["emotions"]["neutral"])
-            sample_rate, chunks = 0, []
-            for part in split_synthesis_text(text):
-                rate, audio = self._synthesize_chunk(part, reference, manifest)
-                if sample_rate and rate != sample_rate:
-                    raise RuntimeError("inconsistent_sample_rate")
-                sample_rate = rate
-                chunks.append(stretch_phrase_tails(audio, rate, manifest["tail_stretch"]))
-            if not chunks:
-                raise ValueError("empty_text")
-            return sample_rate, np.concatenate(chunks)
+            self.unwanted = unwanted
+            try:
+                return self._synthesize_locked(model_id, text, emotion, seed)
+            finally:
+                self.unwanted = None
+
+    def _synthesize_locked(self, model_id, text, emotion, seed):
+        import numpy as np
+        manifest = self._ensure_model(model_id)
+        manifest = manifest if seed is None else {**manifest, "seed": seed}  # the user's seed wins
+        # "shy,happy,neutral": the first mood this pack has a reference clip for (13 moods, 12-10).
+        reference = next((manifest["emotions"][k.strip()] for k in str(emotion or "").split(",") if k.strip() in manifest["emotions"]), manifest["emotions"]["neutral"])
+        sample_rate, chunks = 0, []
+        for part in split_synthesis_text(text):
+            rate, audio = self._synthesize_chunk(part, reference, manifest)
+            if sample_rate and rate != sample_rate:
+                raise RuntimeError("inconsistent_sample_rate")
+            sample_rate = rate
+            chunks.append(stretch_phrase_tails(audio, rate, manifest["tail_stretch"]))
+        if not chunks:
+            raise ValueError("empty_text")
+        return sample_rate, np.concatenate(chunks)
 
     def warmup(self, model_id):
         """Load weights and run one short sentence so the first real reply skips CUDA/kernel init."""
@@ -175,19 +173,13 @@ class VoiceEngine:
             self._run_once("你好。", manifest["emotions"]["neutral"], 1, manifest["blend"])
 
     def cancel(self):
+        """Stops the running sentence if its own client has left; someone else's (the phone's) goes on."""
+        unwanted = self.unwanted
+        if unwanted is not None and stays_wanted(unwanted, lambda: self.unwanted is unwanted):
+            return
         self.cancelled.set()
         if self.tts is not None:
             self.tts.stop()
-
-
-def encode_wav(sample_rate, audio):
-    buffer = io.BytesIO()
-    with wave.open(buffer, "wb") as handle:
-        handle.setnchannels(1)
-        handle.setsampwidth(2)
-        handle.setframerate(sample_rate)
-        handle.writeframes(audio.astype("int16").tobytes())
-    return buffer.getvalue()
 
 
 def build_handler(engine):
@@ -231,6 +223,7 @@ def build_handler(engine):
                 self._send(404, {"error": "not_found"})
                 return
             self._handle_tts()
+            engine.tidy()
 
         def _read_json(self):
             length = int(self.headers.get("Content-Length") or 0)
@@ -257,7 +250,7 @@ def build_handler(engine):
                     return
                 seed = payload.get("seed")
                 seed = seed % 2**31 if isinstance(seed, int) and not isinstance(seed, bool) and seed >= 0 else None
-                sample_rate, audio = engine.synthesize(str(payload.get("model_id") or ""), text, emotion, seed)
+                sample_rate, audio = engine.synthesize(str(payload.get("model_id") or ""), text, emotion, seed, lambda: client_left(getattr(self, "connection", None)))
                 self._send(200, encode_wav(sample_rate, audio), "audio/wav")
             except InterruptedError:
                 self._send(409, {"error": "cancelled"})

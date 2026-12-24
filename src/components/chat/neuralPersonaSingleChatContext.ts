@@ -23,9 +23,11 @@ import type { DesktopPetChatMode } from '../../types';
 import { buildLivingNeuralContext, directRecalls, emptyNeuralActivity, noteNeuralRecall, recallToNote, storeWithLearnedLinks } from '../../neural-memory/neuralActivity';
 import { readNeuralActivity, saveNeuralActivity } from '../../neural-memory/neuralActivityStore';
 import { readMemoryLedger, recordMemoryRecall } from '../../neural-memory/memoryLedger';
+import { readTopicPages, topicPagesForRecall } from '../../neural-memory/topicPages';
 import { growthBasis, growthBasisVerdict } from '../../neural-memory/memoryDependencies';
 import { isGrowthNode } from '../../character-growth/growthRules';
 import { isWebMemoryNodeId, lifecycleReasons, memoryStatus, recallWeight, type MemoryStatus } from '../../neural-memory/memoryLifecycle';
+import { asksAboutSomethingTold } from '../../neural-memory/askWords';
 
 export type SingleChatNeuralContextResult =
   | { reason: string; status: 'classic' | 'unavailable' }
@@ -166,7 +168,22 @@ export async function loadSingleChatNeuralContext(
     // Memories learned in other side sessions stay out of this one (sessionMemory.ts).
     const sessionStore = graphStoreForSession(graphStore.store, readMemoryLedger(options.roleId), currentChatSessionId(options.roleId));
     const built = await buildContext(options, createContextInput(options, now), sessionStore);
-    return { ...built, status: 'neural' };
+    const directNodeIds = built.contribution.influences.filter((influence) => influence.reason.some((reason) => /keyword|tag|semantic/u.test(reason))).map((influence) => influence.nodeId);
+    // "我上次跟你说的…" with nothing found: she says she doesn't remember (memory test 50, 12-17).
+    const nothingRecalledForTold = !directNodeIds.length && asksAboutSomethingTold(options.promptText);
+    // Topic pages (12-17) come along only next to memories of their topic that came up directly.
+    const topicPages = topicPagesForRecall({
+      directNodeIds,
+      graph: loaded.record.graph,
+      ledger: readMemoryLedger(options.roleId),
+      pages: readTopicPages(options.roleId),
+    });
+    const contribution = {
+      ...built.contribution,
+      ...(topicPages.length ? { topicPages } : {}),
+      ...(nothingRecalledForTold ? { nothingRecalledForTold } : {}),
+    };
+    return { ...built, contribution, status: 'neural' };
   } catch (error) {
     return {
       reason: error instanceof Error ? error.message : 'neural-context-load-failed',

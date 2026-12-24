@@ -30,6 +30,7 @@ export interface UsePetChatMessageSenderOptions {
       requestToken: number;
       browserSearchMode?: 'allow' | 'block' | 'force';
       groupInteractionPlan?: GroupChatInteractionPlan;
+      phoneTurn?: import('../../phone-channel/phoneTurn').PhoneTurn;
       conversationTools?: import('../../agent/conversation/conversationTools').ConversationToolRuntime | null;
     },
   ) => Promise<{ cancelled: boolean; finalResponse: string; groupRoleTurnOutput?: GroupRoleTurnOutput }>;

@@ -50,15 +50,16 @@ export function buildCognitionUpdatePrompt(input: CognitionPersonaInput & {
   const { current } = input;
   const now = input.now ?? Date.now();
   return {
+    // What stays the same comes first: the provider bills a repeated beginning at a fiftieth.
     payload: JSON.stringify({
-      baselineRules: current.baseline.rules,
       character: input.name,
+      persona: clip(input.persona, 6000),
+      others: input.otherNames,
+      baselineRules: current.baseline.rules,
       currentConcerns: current.concerns.map((concern) => ({ about: concern.about, id: concern.id, notedOn: formatCognitionDay(concern.createdAt), text: concern.text, ...(isConcernResting(concern, now) ? { alreadyRaised: true } : {}) })),
       currentMood: current.mood,
       dialogue: input.dialogue.map((line) => ({ speaker: line.speaker, text: clip(line.text, 300) })),
       ...(input.familyNews?.length ? { familyNews: input.familyNews.map((line) => clip(line, 200)) } : {}),
-      others: input.otherNames,
-      persona: clip(input.persona, 6000),
       today: describeCognitionToday(now),
     }),
     systemInstruction: [

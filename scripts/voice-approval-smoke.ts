@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { shouldReplyToSpeechWhileWaiting } from '../src/components/chat/approvalSpeechRouting';
 import { subscribeAgentLoopApprovals, waitForAgentLoopApproval } from '../src/components/chat/runController/agentLoopApprovalRegistry';
 import { classifyVoiceApproval, resolvePendingApprovalBySpeech, resolvePendingApprovalByVoice } from '../src/components/chat/voiceApproval';
 
@@ -64,4 +66,19 @@ resolvePendingApprovalByVoice('同意');
 assert.equal(await seventh, true);
 assert.equal(wakeUps, 2, 'told when it is answered');
 unsubscribe();
+// 12-24 (user): "这个指令是什么作用" was heard and dropped; only typing got an answer. Now it gets the same
+// side reply. The background microphones also hear the television: only a question about the step counts.
+for (const text of ['这个指令是什么作用', '这个命令是干嘛的？', '你为什么要这个权限', '这个安全吗', '刚才那一步是做什么的']) {
+  assert.equal(shouldReplyToSpeechWhileWaiting(text, 'background'), true, text);
+  assert.equal(shouldReplyToSpeechWhileWaiting(text, 'conversation'), true, text);
+}
+for (const text of ['今天天气怎么样', '欢迎收看新闻联播', '嗯', '。']) assert.equal(shouldReplyToSpeechWhileWaiting(text, 'background'), false, text);
+assert.equal(shouldReplyToSpeechWhileWaiting('今天天气怎么样', 'conversation'), true, 'spoken to her: answered on the side');
+for (const text of ['嗯', '。', '']) assert.equal(shouldReplyToSpeechWhileWaiting(text, 'conversation'), false, `nothing to answer: ${text}`);
+const controller = readFileSync('src/components/chat/useVoiceConversationController.ts', 'utf8');
+assert.match(controller, /await sendMessage\(text, \{ notAnApprovalAnswer: true \}\)/u);
+const sender = readFileSync('src/components/chat/petChatMessageSendExecution.ts', 'utf8');
+assert.match(sender, /input\.hasImageAttachments \|\| input\.options\?\.notAnApprovalAnswer/u, 'such speech never answers the card through the typed word list');
+assert.match(sender, /if \(!input\.options\?\.phoneTurn\) void context\.playVoiceText\(explained/u, 'the side reply is spoken');
+
 console.log('voice approval smoke ok');

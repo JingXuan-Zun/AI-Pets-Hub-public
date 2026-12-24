@@ -10,6 +10,7 @@ import { publishAgentRuntimeWorldProgress } from '../../../runtime-world/agentRu
 import { resolveUserAddressedGroupChatSlot } from '../chatGroupUserAddressing';
 import type { PetConfig, PetConfigUpdateHandler } from '../../../types';
 import { createChatMessageId } from '../multiPetChat';
+import { isPhoneOnlyTurn, noteReplyOrigin } from '../../../phone-channel/phoneTurn';
 import { announceApprovalRequest, APPROVAL_REMINDER_DELAY_MS, waitForSilence } from './approvalAnnouncement';
 import { createConversationTaskCard } from './conversationTaskCard';
 import type { PreparedChatSendRequest } from '../chatMessageSendFlowTypes';
@@ -47,8 +48,9 @@ export function createConversationChatRuntime(options: {
   const { configRef, executeAgentCommand, onUpdateConfig, preparedRequest, targetSlot } = options;
   const chatMode = preparedRequest.currentChatState.chatMode;
   const sourceText = preparedRequest.outgoingText;
+  const { phoneTurn } = preparedRequest;
   // One card per task: its steps, which one runs, and the confirmations, all in one place.
-  const taskCard = createConversationTaskCard({ chatMode, goal: sourceText.trim().slice(0, 80) || '帮你办一件事', targetSlot });
+  const taskCard = createConversationTaskCard({ chatMode, goal: sourceText.trim().slice(0, 80) || '帮你办一件事', onCreated: (id) => noteReplyOrigin(id, phoneTurn), targetSlot });
   let askedInThisTask = false;
   const requestApproval: ConversationToolRuntime['requestApproval'] = async (input) => {
     // Sending, deleting, paying, closing… ask every time; everything else is covered by
@@ -61,15 +63,19 @@ ${input.detail}`) };
     // loud, and only then does the question appear on the card and the microphone listen for
     // the answer. (The card used to show the question while she was still talking.) After a
     // while without an answer she asks again and the chat window shakes.
-    const spoken = configRef.current.settings.lifeCompanion?.approvalVoicePromptEnabled !== false;
+    // Asked on our phone app: the card (and with it the question on the phone) appears at once,
+    // never after the computer has read it out (that took 6-40 s, 12-21).
+    const askedOnPhone = phoneTurn?.channel === 'app';
+    const spoken = configRef.current.settings.lifeCompanion?.approvalVoicePromptEnabled !== false && !isPhoneOnlyTurn(phoneTurn);
     const brief = askedInThisTask;
     askedInThisTask = true;
     let waiting = true;
     const announce = (reminder: boolean) => announceApprovalRequest({
       brief: brief && !reminder, chatMode, config: configRef.current, isStillWaiting: () => waiting && !taskCard.signal.aborted, reminder, request: request.title, slot: targetSlot,
     }).catch(() => undefined);
-    if (spoken) await announce(false);
-    else await waitForSilence();
+    if (askedOnPhone) { if (spoken) void announce(false); }
+    else if (spoken) await announce(false);
+    else if (configRef.current.settings.voiceEnabled !== false) await waitForSilence();
     if (taskCard.signal.aborted) return false;
     const reminderTimer = globalThis.setTimeout(() => { if (waiting && spoken) void announce(true); }, APPROVAL_REMINDER_DELAY_MS);
     try {
@@ -79,6 +85,7 @@ ${input.detail}`) };
       globalThis.clearTimeout(reminderTimer);
     }
   };
+  const noted = (id: string) => { noteReplyOrigin(id, phoneTurn); return id; };
   const presentImages: ConversationToolRuntime['presentImages'] = (images, caption) => {
     // Full-size screenshots are several MB each and the whole chat is copied between windows and
     // saved on every change: a smaller JPEG goes into the chat (chatImageCompression.ts).
@@ -93,7 +100,7 @@ ${input.detail}`) };
       attachments,
       chatMode,
       createdAt: Date.now(),
-      id: createChatMessageId('agent-image'),
+      id: noted(createChatMessageId('agent-image')),
       petId: targetSlot.id,
       petName: targetSlot.personality.name,
       ...delegatedScopeFields(targetSlot.id),
@@ -111,7 +118,7 @@ ${input.detail}`) };
         if (status === 'cancelled') return;
         if (ok && images?.length) presentImages(images, '');
         await announceBackgroundOutcome({
-          chatMode, config: configRef.current, outcome: { ok, text }, petId: targetSlot.id, petName: targetSlot.personality.name, title: job.title,
+          chatMode, config: configRef.current, outcome: { ok, text }, petId: targetSlot.id, petName: targetSlot.personality.name, ...(phoneTurn ? { phoneTurn } : {}), title: job.title,
         });
       },
       petId: targetSlot.id,

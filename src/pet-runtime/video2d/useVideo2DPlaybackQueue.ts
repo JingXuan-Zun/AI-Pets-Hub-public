@@ -4,6 +4,7 @@ import { pushFrontendRuntimeLog } from '../../frontendRuntimeLogger';
 import { subscribeVideoClipRequests, subscribeVideoItemInteractions } from './videoItemInteraction';
 import { isVideoEmotionAction, resolveVideoEmotionFolderNames } from './videoLibraryEmotionFolders';
 import {
+  VIDEO_2D_FAILURE_PAUSE_MS,
   VIDEO_2D_MAX_CONSECUTIVE_FAILURES,
   resolveVideo2DNextStep,
   shouldLoopVideo2DBase,
@@ -37,6 +38,7 @@ export function useVideo2DPlaybackQueue({
   const activeSourceRef = useRef<Video2DClipSource | null>(null);
   const pendingEmotionRef = useRef<PetVideoEmotionAction | null>(null);
   const failureCountRef = useRef(0);
+  const [failurePauseRound, setFailurePauseRound] = useState(0);
   const aliasesRef = useRef(emotionFolderAliases);
   aliasesRef.current = emotionFolderAliases;
   const idleRotationActive = Boolean(randomPlaybackEnabled && libraryRootPath) && !idleRotationPaused;
@@ -98,6 +100,7 @@ export function useVideo2DPlaybackQueue({
 
   useEffect(() => {
     setIdleRotationPaused(false);
+    setFailurePauseRound(0);
     failureCountRef.current = 0;
   }, [libraryRootPath, modelUrl, randomPlaybackEnabled]);
 
@@ -141,16 +144,34 @@ export function useVideo2DPlaybackQueue({
     });
   }), [modelUrl, requestClip]);
 
+  // Failed clips only pause rotation for a while (12-18 soak: a burst of media errors at
+  // night used to stop the rotation until the model or library changed).
+  useEffect(() => {
+    if (!failurePauseRound) return undefined;
+    const timer = setTimeout(() => {
+      failureCountRef.current = 0;
+      pushFrontendRuntimeLog('model', 'video pet playback resumed after failures', { round: failurePauseRound });
+      setIdleRotationPaused(false);
+    }, VIDEO_2D_FAILURE_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [failurePauseRound]);
+
   const handleEnded = useCallback(() => {
     failureCountRef.current = 0;
     advance();
   }, [advance]);
 
   const handlePlaybackFailure = useCallback((error: string) => {
-    pushFrontendRuntimeLog('model', 'video pet playback failed', { error, modelUrl: activeVideo?.url ?? modelUrl });
+    pushFrontendRuntimeLog('model', 'video pet playback failed', {
+      error,
+      failuresInRow: failureCountRef.current + 1,
+      modelUrl: activeVideo?.url ?? modelUrl,
+      source: activeVideo?.source ?? 'base',
+    });
     failureCountRef.current += 1;
     if (failureCountRef.current >= VIDEO_2D_MAX_CONSECUTIVE_FAILURES) {
       setIdleRotationPaused(true);
+      setFailurePauseRound((round) => round + 1);
       showClip(null);
       return;
     }

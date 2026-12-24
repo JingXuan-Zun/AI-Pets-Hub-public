@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { desktopPetChatStore } from '../../chatStore';
 import { pushFrontendRuntimeError, pushFrontendRuntimeLog } from '../../frontendRuntimeLogger';
+import type { DesktopPetChatSendOptions } from '../../chatState';
 import { type PetConfig } from '../../types';
 import { startConversationCapture } from '../../voice/conversationCapture';
 import { resolveConversationSttSettings } from '../../voice/conversationSttModel';
 import { getVoiceErrorMessage } from '../../voice/errorMessages';
 import { voiceMicStatusStore } from '../../voice/voiceMicStatus';
 import { transcribeLocalVoice } from '../../voice/runtime';
+import { shouldReplyToSpeechWhileWaiting } from './approvalSpeechRouting';
 import { judgeApprovalAnswerWithModel, resolvePendingApprovalBySpeech } from './voiceApproval';
 import { answerMemoryAskBySpeech } from '../../neural-memory/voiceMemoryAsk';
 import { latestPendingAgentLoopApprovalId } from './runController/agentLoopApprovalRegistry';
@@ -17,7 +19,7 @@ interface UseVoiceConversationControllerOptions {
   configRef: MutableRefObject<PetConfig>;
   onOpenChat?: () => void;
   publishStatusMessage: (message: string) => void;
-  sendMessage: (textOverride?: string) => Promise<void>;
+  sendMessage: (textOverride?: string, options?: DesktopPetChatSendOptions) => Promise<void>;
 }
 
 type ConversationSession = ReturnType<typeof createVoiceConversationSession>;
@@ -75,15 +77,18 @@ export function useVoiceConversationController({
       startCapture: startConversationCapture,
       recognize: (audioBase64) => transcribeLocalVoice(audioBase64, stt.settings),
       // A spoken "同意"/"拒绝" while an approval card waits answers the card instead of chatting;
-      // other speech then is not sent, so it cannot cut into the task that is waiting.
+      // anything else gets a side reply that leaves the waiting task alone.
       send: async (text) => {
         // Her spoken "可以记下来吗？" waits for an answer first (voiceMemoryAsk.ts).
         if (await answerMemoryAskBySpeech(text)) return;
         const decision = await resolvePendingApprovalBySpeech(text, judgeApprovalAnswerWithModel(configRef.current.settings));
         if (isAwaitingVoiceApproval() || decision) pushFrontendRuntimeLog('voice', 'approval answer heard', { decision, heardLength: text.length, listener: 'conversation' });
         if (decision) return;
-        if (isAwaitingVoiceApproval()) {
-          if (!isPetAudible()) publishStatusMessage('正在等你确认上面的卡片：说“好”或“不要”就可以。');
+        if (latestPendingAgentLoopApprovalId()) {
+          // Whatever is heard while she talks is most likely herself. Otherwise the same side reply
+          // as for typed words: she answers, the card keeps waiting (12-24).
+          if (isPetAudible() || !shouldReplyToSpeechWhileWaiting(text, 'conversation')) return;
+          await sendMessage(text, { notAnApprovalAnswer: true });
           return;
         }
         await sendMessage(text);

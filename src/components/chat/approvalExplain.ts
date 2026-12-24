@@ -37,7 +37,7 @@ export function plainApprovalExplanation(pending: { detail: string; irreversible
 }
 
 /** What she is told about the waiting card and what to do with the user's words. */
-export function sideTalkInstruction(pending: { detail: string; irreversible?: boolean; title: string }, said: string) {
+export function sideTalkInstruction(pending: { detail: string; irreversible?: boolean; title: string }, said: string, spoken = false) {
   return [
     '（系统说明，不要念出来：你正在帮用户做一件事，做到一步停下来等用户确认，确认卡还开着：',
     `标题：${pending.title}`,
@@ -51,14 +51,16 @@ export function sideTalkInstruction(pending: { detail: string; irreversible?: bo
     `- 最后一句提醒他还有这一步在等他确认（说清是哪一步），以及怎么回答：${HOW_TO_ANSWER}`,
     '）',
     `用户说：${said}`,
-  ].join('\n');
+    // Last, or a persona with long replies wins over it (it said 300 characters aloud).
+    spoken ? '（系统说明：他是用嘴问的，你的回答会直接念出来。这一次只说一到两句，总共不超过 60 个字，不写动作和神态描写，不念命令、路径、代码；提醒他说“好”或“不要”就行。）' : '',
+  ].filter(Boolean).join('\n');
 }
 
 /**
  * Her reply to anything said while a card waits (not a yes/no); null when no card waits.
  * Never stops or answers the card.
  */
-export async function replyWhileApprovalWaits(config: PetConfig, said: string, attachments: ChatMessageImageAttachment[] = []) {
+export async function replyWhileApprovalWaits(config: PetConfig, said: string, attachments: ChatMessageImageAttachment[] = [], spoken = false) {
   const pending = findPendingApproval();
   if (!pending) return null;
   const state = desktopPetChatStore.getState();
@@ -69,7 +71,7 @@ export async function replyWhileApprovalWaits(config: PetConfig, said: string, a
     try {
       const { getPetResponseStrict } = await import('../../services/geminiService');
       const reply = await getPetResponseStrict(
-        history, sideTalkInstruction(pending, said), slot?.personality ?? config.personality,
+        history, sideTalkInstruction(pending, said, spoken), slot?.personality ?? config.personality,
         { ...settingsForPet(config.settings, state.activePetId), webSearchEnabled: false }, 'block', attachments, AbortSignal.timeout(45_000),
       );
       const text = String(reply ?? '').trim();

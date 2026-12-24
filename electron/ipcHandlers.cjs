@@ -1094,6 +1094,21 @@ function registerDesktopPetIpcHandlers({
     log: (message, details) => runtimeLogger?.log('backend', 'power', message, details),
   });
   registerLoggedHandle(ipcMain, runtimeLogger, 'desktop-pet:power-control', async (_event, payload) => powerControl.control(payload ?? {}));
+  // The computer's volume and mute (volumeControlService.cjs).
+  const volumeControl = require('./volumeControlService.cjs').createVolumeControlService({
+    log: (message, details) => runtimeLogger?.log('backend', 'volume', message, details),
+  });
+  registerLoggedHandle(ipcMain, runtimeLogger, 'desktop-pet:volume-control', async (_event, payload) => volumeControl.control(payload ?? {}));
+  // Everything about the computer itself: windows, files, switches, programs, status (computerControl/).
+  require('./computerControl/computerControlIpc.cjs').registerComputerControlIpc({ app, ipcMain, runtimeLogger });
+  // Her click marker and the double-Esc stop (actionMarkerService.cjs, 12-17).
+  require('./actionMarkerService.cjs').registerActionMarkerIpc({
+    ipcMain,
+    registerLoggedHandle,
+    runtimeLogger,
+    sendToRenderers: (channel, payload) => require('electron').BrowserWindow.getAllWindows().forEach((win) => { if (!win.isDestroyed()) win.webContents.send(channel, payload); }),
+    service: require('./actionMarkerService.cjs').createActionMarkerService({ log: (message) => runtimeLogger?.log('backend', 'action-marker', message) }),
+  });
   // The system helper service: unlocking the locked screen (systemHelperService.cjs).
   require('./systemHelperService.cjs').registerSystemHelperIpc({ ipcMain, registerLoggedHandle, runtimeLogger, service: require('./systemHelperService.cjs').createSystemHelperService({ log: (message, details) => runtimeLogger?.log('backend', 'system-helper', message, details) }) });
 

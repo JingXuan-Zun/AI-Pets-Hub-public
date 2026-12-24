@@ -8,8 +8,9 @@ import { resolveConversationSttSettings } from '../../voice/conversationSttModel
 import { transcribeLocalVoice } from '../../voice/runtime';
 import { voiceMicStatusStore } from '../../voice/voiceMicStatus';
 import { latestPendingAgentLoopApprovalId, subscribeAgentLoopApprovals } from './runController/agentLoopApprovalRegistry';
+import { shouldReplyToSpeechWhileWaiting } from './approvalSpeechRouting';
 import { judgeApprovalAnswerWithModel, resolvePendingApprovalBySpeech } from './voiceApproval';
-import { isPetVoiceBusy, subscribePetVoiceBusy } from './voiceConversationBusy';
+import { isPetAudible, isPetVoiceBusy, subscribePetVoiceBusy } from './voiceConversationBusy';
 import { resolveConversationUnavailableReason } from './useVoiceConversationController';
 
 const MAX_ANSWER_UTTERANCE_MS = 8000;
@@ -17,9 +18,16 @@ const MAX_ANSWER_UTTERANCE_MS = 8000;
 // While a task waits for the user's yes/no and neither live conversation nor the wake listener
 // has the microphone, it listens just for that answer and lets go once the question is
 // settled. Without this a spoken "同意" went unheard whenever the microphone was off.
-export function useApprovalVoiceListener({ config, conversationActive }: { config: PetConfig; conversationActive: boolean }) {
+export function useApprovalVoiceListener({ config, conversationActive, onQuestion }: {
+  config: PetConfig;
+  conversationActive: boolean;
+  /** A question about the waiting step: answered on the side, the card stays. */
+  onQuestion: (text: string) => void;
+}) {
   const settingsRef = useRef(config.settings);
   settingsRef.current = config.settings;
+  const onQuestionRef = useRef(onQuestion);
+  onQuestionRef.current = onQuestion;
   const allowed = desktopPetShellRuntime.isDesktopMode()
     && !conversationActive
     && resolveConversationUnavailableReason(config.settings) === null;
@@ -49,6 +57,7 @@ export function useApprovalVoiceListener({ config, conversationActive }: { confi
         const decision = await resolvePendingApprovalBySpeech(transcript, judgeApprovalAnswerWithModel(settingsRef.current));
         // Local diagnostics: what was heard and whether it answered the question.
         pushFrontendRuntimeLog('voice', 'approval answer heard', { decision, heardLength: transcript.length, listener: 'approval' });
+        if (!decision && latestPendingAgentLoopApprovalId() && !isPetAudible() && shouldReplyToSpeechWhileWaiting(transcript, 'background')) onQuestionRef.current(transcript);
       } catch (error) {
         pushFrontendRuntimeError('voice', 'approval answer recognition failed', error);
       }

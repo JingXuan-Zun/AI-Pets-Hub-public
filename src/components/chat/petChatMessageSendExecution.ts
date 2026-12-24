@@ -1,3 +1,4 @@
+import { notePcMessage } from '../../phone-channel/phoneTurn';
 import { handleOnboardingMessage } from '../../onboarding/onboardingController';
 import { createConversationChatRuntime, createConversationToolActorGate } from './runController/conversationChatRuntime';
 import { beginDelegatedScope, findMentionedSlotId, resolveDelegatedSlotId } from './runController/chatDelegation';
@@ -55,7 +56,7 @@ function resolveSendInput(textOverride?: string, options?: DesktopPetChatSendOpt
 }
 
 async function tryResolveTextApproval(context: PetChatMessageSenderContext, input: SendInput) {
-  if (input.hasImageAttachments) {
+  if (input.hasImageAttachments || input.options?.notAnApprovalAnswer) {
     return false;
   }
   const state = desktopPetChatStore.getState();
@@ -103,12 +104,13 @@ async function tryReplyWhileApprovalWaits(context: PetChatMessageSenderContext, 
   desktopPetChatStore.setInputValue('');
   desktopPetChatStore.addMessage({ attachments: input.outgoingAttachments.length ? input.outgoingAttachments : undefined, chatMode: state.chatMode, createdAt: Date.now(), id: createChatMessageId('user'), petId, role: 'user', text: input.outgoingText });
   // A free-form yes or no ("去吧没事", "先别了") still answers the card, the same as by voice or phone.
-  if (!input.hasImageAttachments && await resolvePendingApprovalBySpeech(input.outgoingText, judgeApprovalAnswerWithModel(context.configRef.current.settings), () => false)) {
+  // Speech was already read that way before it came here.
+  if (!input.hasImageAttachments && !input.options?.notAnApprovalAnswer && await resolvePendingApprovalBySpeech(input.outgoingText, judgeApprovalAnswerWithModel(context.configRef.current.settings), () => false)) {
     pushFrontendRuntimeLog('agent-run', 'free-form answer resolved the waiting approval card', { textLength: input.outgoingText.length });
     return true;
   }
   const slot = getDesktopPetSlot(context.configRef.current, state.activePetId);
-  const explained = await replyWhileApprovalWaits(context.configRef.current, input.outgoingText, input.outgoingAttachments);
+  const explained = await replyWhileApprovalWaits(context.configRef.current, input.outgoingText, input.outgoingAttachments, input.options?.notAnApprovalAnswer);
   // The card was answered elsewhere meanwhile: the message is already in the chat, nothing more to say.
   if (!explained) return true;
   desktopPetChatStore.addMessage({
@@ -116,6 +118,8 @@ async function tryReplyWhileApprovalWaits(context: PetChatMessageSenderContext, 
     petId: state.activePetId, petName: slot?.personality.name, role: 'model', text: explained,
   });
   pushFrontendRuntimeLog('agent-run', 'answered while an approval card waits', { textLength: input.outgoingText.length });
+  // Said like any other reply (it was only shown, so a spoken question got no spoken answer).
+  if (!input.options?.phoneTurn) void context.playVoiceText(explained, { petId: state.activePetId });
   return true;
 }
 
@@ -209,9 +213,14 @@ async function runDelegatedRequest(context: PetChatMessageSenderContext, prepare
 }
 
 async function executePreparedRequest(
-  context: PetChatMessageSenderContext,
+  baseContext: PetChatMessageSenderContext,
   preparedRequest: PreparedChatSendRequest,
 ) {
+  // Every reply of this send knows where the message came from (phone or computer).
+  const { phoneTurn } = preparedRequest;
+  const context: PetChatMessageSenderContext = phoneTurn
+    ? { ...baseContext, runPetResponseTurn: (targetSlot, turnOptions) => baseContext.runPetResponseTurn(targetSlot, { ...turnOptions, phoneTurn }) }
+    : baseContext;
   // Story mode keeps its own narrator and uses no tools.
   if (preparedRequest.currentChatState.chatMode === 'story') {
     await runPreparedChatSendRequest({ ...context, preparedRequest });
@@ -269,8 +278,11 @@ export async function executePetChatMessageSend(
       });
     });
   }
-  const preparedRequest = await prepareSendRequest(context, input);
-  if (!preparedRequest) return;
+  const phoneTurn = options?.phoneTurn;
+  if (!phoneTurn) notePcMessage();
+  const prepared = await prepareSendRequest(context, input);
+  if (!prepared) return;
+  const preparedRequest: PreparedChatSendRequest = phoneTurn ? { ...prepared, phoneTurn } : prepared;
   try {
     await executePreparedRequest(context, preparedRequest);
   } finally {

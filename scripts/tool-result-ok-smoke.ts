@@ -15,7 +15,7 @@ assert.equal(toolOutputOk('已经打开了记事本'), true);
 assert.ok(FAILED_OUTPUT.test('还不知道在哪个窗口按键'));
 
 // The pieces use it.
-const desktop = readFileSync('src/agent/conversation/conversationDesktopTools.ts', 'utf8');
+const desktop = ['DeadEndCheck', 'InputTools', 'ReadTools', 'Session', 'WindowTools'].map((part) => readFileSync(`src/agent/conversation/desktop/desktop${part}.ts`, 'utf8')).join('\n');
 assert.doesNotMatch(desktop, /FAILED_RESULT/u, 'the second failure list is gone');
 assert.match(desktop, /failuresInARow = toolOutputOk\(result\) \? 0 : failuresInARow \+ 1;/u);
 assert.match(desktop, /没有找到窗口「\$\{query\}」。用 list_windows 看看有哪些，或 launch_app 打开它。`, ok: false \}/u);
@@ -23,8 +23,8 @@ assert.match(desktop, /stopAndAsk: true \}/u, 'dead ends say stop and ask');
 assert.doesNotMatch(desktop, /if \(refusal\) return \{ content: refusal \};/u, 'refusals are failures');
 const bridge = readFileSync('src/agent/conversation/conversationAgentBridgeTools.ts', 'utf8');
 assert.match(bridge, /if \(typeof call === 'string'\) return \{ content: call, ok: false \};/u, 'wrong arguments are a failure');
-assert.match(bridge, /return \{ content: formatResult\(result\), ok: result\.ok !== false \};/u);
-const stream = readFileSync('src/agent/conversation/conversationToolStream.ts', 'utf8');
+assert.match(bridge, /return \{ content: formatResult\(result, spec\.maxResultChars\), ok: result\.ok !== false \};/u);
+const stream = readFileSync('src/agent/conversation/conversationLoopOutcome.ts', 'utf8');
 assert.match(stream, /result\.stopAndAsk \|\| STOP_AND_ASK\.test/u, 'the flag first, the words as fallback');
 
 console.log('tool result ok smoke ok');

@@ -6,6 +6,9 @@ const { buildFailureLogDetails, buildTranscriptionOutput, buildTranscriptionRunn
 } = require('./localVoiceRuntimeRequestUtils.cjs');
 const { buildJsonError } = require('./localVoiceRuntimeProcessUtils.cjs');
 
+const LEFTOVER_INPUT_PATTERN = /^stt-input-.+\.wav$/u;
+const LEFTOVER_INPUT_MIN_AGE_MS = 10 * 60 * 1000;
+
 function prepareTranscription(context, audioBase64, settings, requestId) {
   const { writeRuntimeLog, resolveAssetSelection, ensureDir, runtimeRoot } = context;
   const safeSettings = settings ?? {};
@@ -88,9 +91,35 @@ async function transcribe(context, { audioBase64, settings }) {
   }
 }
 
+// Each recording is deleted once recognized; closing the app in the middle leaves it on disk.
+// Fresh files are kept, since another running copy may still be reading them.
+function removeLeftoverTranscriptionInputs({ runtimeRoot, writeRuntimeLog, now = Date.now(), fileSystem = fs }) {
+  let removedCount = 0;
+  let names = [];
+  try {
+    names = fileSystem.readdirSync(runtimeRoot);
+  } catch {
+    return removedCount;
+  }
+  for (const name of names) {
+    if (!LEFTOVER_INPUT_PATTERN.test(name)) continue;
+    const filePath = path.join(runtimeRoot, name);
+    try {
+      const stats = fileSystem.lstatSync(filePath);
+      if (!stats.isFile() || now - stats.mtimeMs < LEFTOVER_INPUT_MIN_AGE_MS) continue;
+      fileSystem.unlinkSync(filePath);
+      removedCount += 1;
+    } catch {
+      // Ignore a file that is locked or already gone; the next start tries again.
+    }
+  }
+  if (removedCount > 0) writeRuntimeLog('Removed leftover voice recordings', { removedCount });
+  return removedCount;
+}
+
 function createLocalVoiceTranscription(context) {
   const capabilities = { fs, ...context };
   return { transcribe: (input) => transcribe(capabilities, input) };
 }
 
-module.exports = { createLocalVoiceTranscription };
+module.exports = { createLocalVoiceTranscription, removeLeftoverTranscriptionInputs };

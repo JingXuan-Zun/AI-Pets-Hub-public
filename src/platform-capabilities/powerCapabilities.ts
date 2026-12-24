@@ -47,18 +47,31 @@ const clockText = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2
 const actionOf = (args: PlatformCapabilityArgs) => stringArg(args, 'action');
 const kindText = (action: string) => (action === 'restart' ? '重启' : '关机');
 
+const POWER_TIME = '(?:(?:过|等)?[\\d零一二两三四五六七八九十半]+(?:个)?(?:秒钟?|分钟|小时|点半?|点钟?)(?:以?后|之后)?|现在|马上|立刻|直接)?';
+const PLAIN_POWER_REQUEST: Record<string, RegExp> = {
+  restart: new RegExp(`^(?:请|麻烦)?(?:你)?${POWER_TIME}(?:帮我|给我)?(?:把|将)?(?:电脑|计算机)?${POWER_TIME}(?:重启|重新启动)(?:一下|下)?(?:电脑|计算机)?(?:吧|啊|呀|哈|了)?$`, 'u'),
+  shutdown: new RegExp(`^(?:请|麻烦)?(?:你)?${POWER_TIME}(?:帮我|给我)?(?:(?:把|将)?(?:电脑|计算机)?${POWER_TIME}(?:关机|关一下机|关个机)|(?:把|将)?(?:电脑|计算机)${POWER_TIME}(?:关了|关掉|关上|关一下)|(?:关|关掉|关闭)(?:一下)?(?:电脑|计算机))(?:吧|啊|呀|哈|了)?$`, 'u'),
+};
+
+/** The whole message is a request to do exactly this, not a sentence that mentions it. */
+export function plainlyAsksForPower(request: string | undefined, action: string) {
+  const text = (request ?? '').replace(/[\s，,。.！!～~]/gu, '');
+  return Boolean(PLAIN_POWER_REQUEST[action]?.test(text));
+}
+
 export const POWER_CAPABILITIES: PlatformCapability[] = [
   {
     args: [
-      { description: 'shutdown 关机，restart 重启，sleep 睡眠，cancel 取消已经安排的关机/重启，status 看有没有安排。', enumValues: ['shutdown', 'restart', 'sleep', 'cancel', 'status'], key: 'action', required: true, type: 'string' },
+      { description: 'shutdown 关机，restart 重启，sleep 睡眠，lock 锁屏，cancel 取消已经安排的关机/重启，status 看有没有安排。', enumValues: ['shutdown', 'restart', 'sleep', 'lock', 'cancel', 'status'], key: 'action', required: true, type: 'string' },
       { description: 'shutdown/restart：多少分钟后。用户没说时间就都不填（默认 10 秒后）。', key: 'minutes', type: 'number' },
       { description: 'shutdown/restart：多少秒后（最少 10），用户说了秒数才用。', key: 'seconds', type: 'number' },
       { description: 'shutdown/restart：几点，例如 "23:00"（代替 minutes）。', key: 'at', type: 'string' },
       { description: 'Only after the user said to go ahead although documents are unsaved.', key: 'ignore_unsaved', type: 'boolean' },
     ],
     description: [
-      'Shut down, restart or sleep this computer, or cancel a planned shutdown: “帮我关电脑”“半小时后关机”“11点关机”“重启一下”“让电脑睡觉”“别关了”.',
-      'Shutdown/restart always come with a countdown (10 seconds when the user gave no time) and the user is asked on a card; tell the user when it will happen and that “别关了” cancels it.',
+      'Shut down, restart, sleep or lock this computer, or cancel a planned shutdown: “帮我关电脑”“半小时后关机”“11点关机”“重启一下”“让电脑睡觉”“锁屏”“别关了”.',
+      'After locking you can no longer see or use the desktop until it is unlocked: do everything else first.',
+      'Shutdown/restart always come with a countdown (10 seconds when the user gave no time); unless the user plainly asked for it, a card asks first; tell the user when it will happen and that “别关了” cancels it.',
       'If it reports unsaved documents, tell the user which ones and ask; only call again with ignore_unsaved=true when they say to shut down anyway.',
     ].join(' '),
     describe: (args) => {
@@ -67,9 +80,13 @@ export const POWER_CAPABILITIES: PlatformCapability[] = [
         const seconds = powerDelaySeconds(args);
         return `${durationText(seconds)}后${kindText(action)}${seconds >= 60 ? `（约 ${clockText(Date.now() + seconds * 1000)}）` : ''}。到点前 Windows 会提示，跟她说“别关了”能取消`;
       }
-      return action === 'sleep' ? '让电脑睡眠' : action === 'cancel' ? '取消关机' : '看有没有安排关机';
+      return action === 'sleep' ? '让电脑睡眠' : action === 'lock' ? '锁屏' : action === 'cancel' ? '取消关机' : '看有没有安排关机';
     },
-    confirmWhen: (args) => actionOf(args) === 'shutdown' || actionOf(args) === 'restart',
+    // The user's own plain "关机" is the yes (12-22): the countdown and “别关了” remain. Anything less
+    // clear, and going on despite unsaved documents, still asks.
+    // Locking loses nothing, but in the middle of their work only when they said so.
+    confirmWhen: (args, request) => (actionOf(args) === 'lock' && !/锁/u.test(request ?? '')) || (actionOf(args) === 'shutdown' || actionOf(args) === 'restart')
+      && (booleanArg(args, 'ignore_unsaved') === true || !plainlyAsksForPower(request, actionOf(args))),
     irreversible: (args) => actionOf(args) === 'shutdown' || actionOf(args) === 'restart',
     group: '电脑',
     id: 'power.control',
@@ -96,13 +113,17 @@ export const POWER_CAPABILITIES: PlatformCapability[] = [
         const result = await power({ action: 'sleep' });
         return result.ok ? { ok: true, text: `电脑几秒后进入睡眠${result.dryRun ? '【测试模式，不会真的执行】' : ''}，动一下鼠标或按电源键就能唤醒。` } : { ok: false, text: `没能睡眠：${result.error ?? '未知原因'}` };
       }
+      if (action === 'lock') {
+        const result = await power({ action: 'lock' });
+        return result.ok ? { ok: true, text: `两秒后锁屏${result.dryRun ? '【测试模式，不会真的执行】' : ''}，开着的东西都还在。` } : { ok: false, text: `没能锁屏：${result.error ?? '未知原因'}` };
+      }
       if (action === 'status') {
         const result = await power({ action: 'status' });
         const planned = result.scheduled;
         return { ok: true, text: planned ? `已安排约 ${clockText(planned.at)} ${kindText(planned.kind)}。` : '现在没有安排关机或重启（只知道我安排的）。' };
       }
-      return { ok: false, text: 'action 只能是 shutdown、restart、sleep、cancel、status。' };
+      return { ok: false, text: 'action 只能是 shutdown、restart、sleep、lock、cancel、status。' };
     },
-    title: '关机 / 重启 / 睡眠',
+    title: '关机 / 重启 / 睡眠 / 锁屏',
   },
 ];

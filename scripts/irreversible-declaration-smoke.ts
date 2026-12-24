@@ -12,7 +12,7 @@ for (const title of ['发个微信给妈妈', '发条消息给小李', '撤回�
 assert.equal(isIrreversibleApproval('打开记事本'), false);
 
 // The generic step passes the tool's own declaration on to the confirmation.
-const tools = readFileSync('src/agent/conversation/conversationTools.ts', 'utf8');
+const tools = ['conversationToolRunner', 'tools/capabilityTools', 'tools/memoryTool'].map((file) => readFileSync(`src/agent/conversation/${file}.ts`, 'utf8')).join('\n');
 assert.match(tools, /requestApproval\(\{ detail: confirmation, irreversible: tool\.irreversible\?\.\(args\), title: confirmation \}\)/u);
 assert.match(tools, /irreversible: \(args\) => args\.action === 'forget'/u, 'forgetting is declared not undoable');
 assert.match(tools, /capability\.irreversible \? \{ irreversible: capability\.irreversible \}/u, 'capabilities pass theirs on');

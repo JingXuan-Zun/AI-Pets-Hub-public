@@ -2,12 +2,12 @@ import type { AgentChatCommand, AgentChatCommandResult, AgentToolCallName } from
 import { ensureMcpToolsListed, isDeclaredUndoableMcpTool, isReadOnlyMcpCall } from '../agentMcpRegistry';
 import { describeChromeDevtoolsTips, describeHerBrowserAccounts, describeMcpServersForPet, isChromeDevtoolsServer, isUnreviewedMcpServer, refreshMcpServerDirectory } from '../../plugins/mcpServerDirectory';
 import { herBrowserPort } from '../../plugins/herBrowser';
-import { HER_BROWSER_REQUEST } from './conversationRequestHints';
+import { asksForUsersBrowser, HER_BROWSER_REQUEST } from './conversationRequestHints';
 import { runCharacterAnimationSkill } from '../agentCharacterSkillRuntime';
 import { buildAgentPermissionRoute } from '../agentPermissionRouter';
 import { getDesktopPetSlot, PRIMARY_DESKTOP_PET_SLOT_ID } from '../../multiPetRoster';
 import { resolvePetModelMotionBindingsForModel } from '../../pet-runtime/content/petModelMotionBindings';
-import type { ConversationTool, ConversationToolRuntime } from './conversationTools';
+import type { ConversationTool, ConversationToolRuntime } from './conversationToolContract';
 
 // The rest of the platform's tools, reused from the existing Agent runtime instead of being
 // rewritten: web pages, commands, system info, desktop icons, skills, MCP, game companion and
@@ -19,16 +19,36 @@ const BLOCKED_COMMAND = /\b(?:remove-item|rm|del|erase|rd|rmdir|diskpart|bcdedit
 
 // Commands that only look things up run without a card, like reading files does. Only the
 // first word decides, and anything that could run a second command inside it — $(...),
-// (...), {...}, @(...), variables — or write a file (-OutFile) still asks.
-const READ_ONLY_COMMAND = /^(?:get-[a-z]+|test-path|test-connection|select-string|measure-object|resolve-path|dir|ls|gci|gps|ps|cat|type|where|where\.exe|whoami|hostname|ipconfig|systeminfo|tasklist|ver|nslookup|ping)$/iu;
-const EMBEDDED_CODE = /[$(){}@`]|-outfile\b|-filepath\b|-destination\b/iu;
+// (...), {...}, @(...), &, variables — or write a file (-OutFile) still asks.
+const READ_ONLY_COMMAND = /^(?:echo|write-output|get-[a-z]+|test-path|test-connection|select-string|measure-object|resolve-path|dir|ls|gci|gps|ps|cat|type|where|where\.exe|whoami|hostname|ipconfig|systeminfo|tasklist|ver|nslookup|ping)$/iu;
+const EMBEDDED_CODE = /[$(){}@`&]|-outfile\b|-filepath\b|-destination\b/iu;
 
 // "(Get-Process -Name x).MainWindowTitle" only reads a property; a parenthesised look-up with
 // nothing else inside is unwrapped before the check.
 const PARENTHESISED_LOOKUP = /\((\s*get-[a-z]+[^()$`{}@;|]*)\)/giu;
 
+// 12-24 (user: "一直在调取指令向我索要权限"): plain look-ups still asked, eight in a row, because of the
+// brackets in "C:\Program Files (x86)" or a folder variable like $env:LOCALAPPDATA. Folder variables
+// are only a path (others may hold keys and still ask), and brackets inside a double-quoted text
+// are letters. With mixed or curly quotes or an escape in the command it is not taken apart: it asks.
+const FOLDER_VARIABLE = /\$env:(?:APPDATA|LOCALAPPDATA|USERPROFILE|TEMP|TMP|PROGRAMFILES|PROGRAMDATA|SYSTEMROOT|WINDIR|PUBLIC|HOMEDRIVE|HOMEPATH|SYSTEMDRIVE|COMPUTERNAME|USERNAME)(?![\w(:])/giu;
+const CURLY_OR_ESCAPE = /[`\u2018-\u201F]/u;
+
+function withoutHarmlessParts(command: string) {
+  const text = command.replace(FOLDER_VARIABLE, 'folder');
+  if (CURLY_OR_ESCAPE.test(text) || (text.includes('"') && text.includes("'"))) return text;
+  // cmd does not know single quotes, so & inside them still counts.
+  return text.includes("'")
+    ? text.replace(/'[^'$]*'/gu, (quoted) => quoted.replace(/[(){}@]/gu, ' '))
+    : text.replace(/"[^"$]*"/gu, (quoted) => quoted.replace(/[(){}@&]/gu, ' '));
+}
+
 export function isReadOnlyCommand(command: string) {
-  const trimmed = command.trim().replace(PARENTHESISED_LOOKUP, '$1');
+  const trimmed = withoutHarmlessParts(command.trim()).replace(PARENTHESISED_LOOKUP, '$1');
+  if (trimmed === 'folder') return true;
+  // cmd: %NAME% may be a key.
+  if (/^(?:echo|write-output)\b/iu.test(trimmed) && trimmed.includes('%')) return false;
+  if (/^reg(?:\.exe)?\s+query\s/iu.test(trimmed)) return !EMBEDDED_CODE.test(trimmed) && !BLOCKED_COMMAND.test(trimmed);
   const firstWord = trimmed.split(/\s+/u)[0] ?? '';
   return READ_ONLY_COMMAND.test(firstWord) && !EMBEDDED_CODE.test(trimmed) && !BLOCKED_COMMAND.test(trimmed);
 }
@@ -38,6 +58,10 @@ interface BridgeSpec {
   call: (args: Record<string, unknown>) => { input: Record<string, unknown>; name: AgentToolCallName } | string;
   /** Fixed, or written for the character (e.g. the MCP plugins she may use). */
   description: string | ((petId: string | null | undefined, herBrowserPortNumber: number) => string);
+  /** Longer than the usual result (a whole web page). */
+  maxResultChars?: number;
+  /** Refuses the call because of what the user asked for; the text tells her what to do instead. */
+  refuse?: (request: string | undefined, args: Record<string, unknown>) => string | null;
   /** Confirmation text; the policy decides whether it is shown. */
   describe: (args: Record<string, unknown>) => string;
   name: string;
@@ -76,6 +100,10 @@ function trustedReadOnlyMcpCall(args: Record<string, unknown>) {
 
 const BRIDGE_SPECS: BridgeSpec[] = [
   {
+    maxResultChars: 40_000,
+    refuse: (request, args) => (str(args, 'action') === 'open_url' && asksForUsersBrowser(request)
+      ? '不能用：用户要的是他自己电脑上的浏览器，这个是你的。用 launch_app，name 写“浏览器”；要打开某个网址就用 open_url。不用查他装了哪些浏览器。'
+      : null),
     call: (args) => {
       const action = str(args, 'action');
       if (!['open_url', 'read_page', 'list_tabs', 'focus_tab', 'status', 'close_browser', 'keep_open'].includes(action)) return `不支持的 action “${action}”。`;
@@ -89,7 +117,7 @@ const BRIDGE_SPECS: BridgeSpec[] = [
       const reopen = action === 'open_url' ? { forceOpen: true } : {};
       return { input: { action, ...(str(args, 'url') ? { url: str(args, 'url') } : {}), ...(str(args, 'tab_id') ? { tabId: str(args, 'tab_id') } : {}), ...reopen }, name: 'control_browser' };
     },
-    description: '应用自带的浏览器（你自己的浏览器）：open_url 打开网页，read_page 读取当前页面的文字（总结网页、视频页、文章时用），list_tabs / focus_tab 管理标签页，close_browser 关掉整个浏览器（用户让你关、或者你用完了；不用问用户）；keep_open 让浏览器先别自动关（用户要自己用：登录账号、扫码、看页面、等一会儿再用；minutes 默认 30，reason 写一句为什么），用户用完或让你关就 close_browser。要读网页内容用它；只是给用户打开网页看用 open_url 工具。',
+    description: '应用自带的浏览器（你自己的浏览器，不是用户平时用的那个；用户让你打开他的 / 常用的 / 默认浏览器，用 launch_app，name 写“浏览器”）：open_url 打开网页，read_page 读取当前页面的文字（总结网页、视频页、文章时用），list_tabs / focus_tab 管理标签页，close_browser 关掉整个浏览器（用户让你关、或者你用完了；不用问用户）；keep_open 让浏览器先别自动关（用户要自己用：登录账号、扫码、看页面、等一会儿再用；minutes 默认 30，reason 写一句为什么），用户用完或让你关就 close_browser。要读网页内容用它；只是给用户打开网页看用 open_url 工具。',
     describe: (args) => (str(args, 'action') === 'open_url' ? `在应用浏览器里打开：${clip(str(args, 'url'), 100)}` : str(args, 'action') === 'close_browser' ? '关掉她的浏览器' : str(args, 'action') === 'keep_open' ? '浏览器先留着' : `浏览器：${str(args, 'action')}`),
     changesState: (args) => str(args, 'action') === 'open_url',
     name: 'browser',
@@ -112,10 +140,10 @@ const BRIDGE_SPECS: BridgeSpec[] = [
       if (!command) return '需要 command。';
       // Same limits as the command service, checked before the user is asked.
       if (/[\r\n]/u.test(command) || /(?:&&|\|\||[|<>;`])/u.test(command)) return '不能用：命令里不能有管道 |、重定向 > <、分号或 && 连接，也不能多行。改成一条简单命令再试。';
-      if (BLOCKED_COMMAND.test(command)) return '不能用：删除、关机、结束进程、改注册表这类命令不允许运行。删文件请用 files 工具（移到回收站）。';
+      if (BLOCKED_COMMAND.test(command)) return '不能用：删除、关机、结束进程、改注册表这类命令不允许运行。删文件请用 files 工具（移到回收站）；程序卡死了用强制结束程序的工具。';
       return { input: { command, ...(str(args, 'cwd') ? { cwd: str(args, 'cwd') } : {}), shell: str(args, 'shell') === 'cmd' ? 'cmd' : 'powershell' }, name: 'run_controlled_command' };
     },
-    description: '在电脑上运行一条简单命令（默认 PowerShell），返回输出。打开文件、写文本文件不要用命令，用 files 的 open_file / write。只查询信息的命令（Get-Process、Get-ChildItem、Test-Path、tasklist、ipconfig 等）直接运行；会改动东西的命令会请用户确认。查信息时命令往往比点界面更快更稳。限制：一次一条，不能用管道 |、重定向、分号或 && 连接；不能删除、关机、结束进程。',
+    description: '在电脑上运行一条简单命令（默认 PowerShell），返回输出。打开文件、写文本文件不要用命令，用 files 的 open_file / write。只查询信息的命令（Get-Process、Get-ChildItem、Test-Path、tasklist、ipconfig 等）直接运行；会改动东西的命令每条都会请用户确认，所以一件事不要连着换命令试：一两条没成就停下告诉用户。启动应用、打开浏览器用 launch_app，音量、播放、亮度、蓝牙和其他系统开关、屏幕设置、剪贴板、截图、窗口摆放、压缩解压、回收站、电量和硬盘空间、谁在占内存、开机自启、安装和卸载软件都有专门的工具，都不要用命令。查信息时命令往往比点界面更快更稳。限制：一次一条，不能用管道 |、重定向、分号或 && 连接；不能删除、关机、结束进程。',
     describe: (args) => `运行命令：${clip(str(args, 'command'), 120)}`,
     changesState: (args) => !isReadOnlyCommand(str(args, 'command')),
     // A command can do anything once it runs: asked every time, not covered by "今天都允许".
@@ -260,9 +288,9 @@ function toCommand(call: { input: Record<string, unknown>; name: AgentToolCallNa
   return { kind: 'tool-call', toolCall: { input: call.input, name: call.name } } as AgentChatCommand;
 }
 
-function formatResult(result: AgentChatCommandResult) {
+function formatResult(result: AgentChatCommandResult, max = MAX_RESULT_CHARS) {
   const text = [result.responseText, result.ok ? '' : result.errorText].filter(Boolean).join('\n').trim() || (result.ok ? '完成。' : '失败。');
-  const clipped = text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}\n（结果太长，后面省略了）` : text;
+  const clipped = text.length > max ? `${text.slice(0, max)}\n（结果太长，后面省略了）` : text;
   return result.ok ? clipped : `失败：${clipped}`;
 }
 
@@ -282,6 +310,8 @@ function bridgeTool(spec: BridgeSpec, petId: string | null | undefined, herBrows
       type: 'function',
     },
     run: async (runtime, args) => {
+      const refusal = spec.refuse?.(runtime.request, args);
+      if (refusal) return { content: refusal, ok: false };
       const call = spec.call(args);
       // A string from call() is what was wrong with the arguments: the step did not run.
       if (typeof call === 'string') return { content: call, ok: false };
@@ -290,7 +320,7 @@ function bridgeTool(spec: BridgeSpec, petId: string | null | undefined, herBrows
       if (route.blockedStep) return { content: `失败：权限策略不允许这一步（${route.blockedStep.decision.reason}）。`, ok: false };
       const result = await runtime.executeAgentCommand(toCommand(call), { petId: runtime.petId, signal: runtime.signal ?? null });
       if (result.images?.length) runtime.presentImages?.(result.images, '');
-      return { content: formatResult(result), ok: result.ok !== false };
+      return { content: formatResult(result, spec.maxResultChars), ok: result.ok !== false };
     },
   };
 }

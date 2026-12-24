@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { bubbleTimeLeft } from './petBubbleFreshness';
 
 const DEFAULT_PET_BUBBLE_IDLE_HIDE_DELAY_MS = 20_000;
 
@@ -19,16 +20,11 @@ export function useTimedPetBubbleMessage({
 }: TimedPetBubbleMessageOptions) {
   const trimmedActiveMessage = activeMessage.trim();
   const trimmedLatestMessage = latestMessage.trim();
-  const [visibleLatestMessage, setVisibleLatestMessage] = useState(trimmedLatestMessage);
+  const [visibleLatestMessage, setVisibleLatestMessage] = useState(() => (bubbleTimeLeft(trimmedLatestMessage, hideDelayMs) > 0 ? trimmedLatestMessage : ''));
 
   useEffect(() => {
-    if (trimmedLatestMessage) {
-      setVisibleLatestMessage(trimmedLatestMessage);
-      return;
-    }
-
-    setVisibleLatestMessage('');
-  }, [trimmedLatestMessage]);
+    setVisibleLatestMessage(bubbleTimeLeft(trimmedLatestMessage, hideDelayMs) > 0 ? trimmedLatestMessage : '');
+  }, [hideDelayMs, trimmedLatestMessage]);
 
   useEffect(() => {
     if (isActive || trimmedActiveMessage || !visibleLatestMessage) {
@@ -37,7 +33,7 @@ export function useTimedPetBubbleMessage({
 
     const timeoutId = window.setTimeout(() => {
       setVisibleLatestMessage('');
-    }, hideDelayMs);
+    }, Math.max(1, bubbleTimeLeft(visibleLatestMessage, hideDelayMs)));
 
     return () => {
       window.clearTimeout(timeoutId);

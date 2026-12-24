@@ -64,7 +64,7 @@ export function useAutoRememberProposals(options: {
           if (!listNeuralMemoryProposals(configRef.current).some((item) => item.id === proposal.id)) continue;
           const tried = (attempts.current.get(proposal.id) ?? 0) + 1;
           attempts.current.set(proposal.id, tried);
-          const outcome = await approveNeuralMemoryProposal(configRef.current, proposal, proposal.content, { by: 'auto' });
+          const outcome = await approveNeuralMemoryProposal(configRef.current, proposal, proposal.content, { by: 'auto', latest: () => configRef.current });
           if (outcome.ok) {
             onUpdateConfig(outcome.config, { persist: true });
             // The new config is not in configRef until the next render: the next proposal must build on it.

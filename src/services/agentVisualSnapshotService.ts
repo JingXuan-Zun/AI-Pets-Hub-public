@@ -58,7 +58,14 @@ export interface AgentVisualSnapshotSummaryOptions {
   promptMode?: 'desktop' | 'game' | 'loop';
   question?: string | null;
   settings: PetConfig['settings'];
+  /** Ends the request early (the user no longer wants to be watched). */
+  signal?: AbortSignal;
   sourceLabel?: string | null;
+}
+
+function requestSignal(signal: AbortSignal | undefined) {
+  const timeout = AbortSignal.timeout(AGENT_VISION_REQUEST_TIMEOUT_MS);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
 function parseVisualSnapshotDataUrl(imageDataUrl: string) {
@@ -166,7 +173,7 @@ async function requestOpenAICompatibleVisualSnapshotSummary(options: AgentVisual
       'Content-Type': 'application/json',
       Accept: 'application/json',
     },
-    signal: AbortSignal.timeout(AGENT_VISION_REQUEST_TIMEOUT_MS),
+    signal: requestSignal(options.signal),
     body: JSON.stringify({
       ...requestParams,
       model: visionModelSettings.modelName.trim(),
@@ -208,7 +215,7 @@ async function requestGeminiVisualSnapshotSummary(options: AgentVisualSnapshotSu
     systemInstruction: getAgentVisualSnapshotSystemInstruction(options),
   };
   applyGeminiVisionModelRequestParams(config, options.settings);
-  config.abortSignal = AbortSignal.timeout(AGENT_VISION_REQUEST_TIMEOUT_MS);
+  config.abortSignal = requestSignal(options.signal);
 
   const result = await aiClient.models.generateContent({
     model: resolveGeminiVisionModelName(options.settings),

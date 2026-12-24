@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createConversationDesktopSession, type DesktopToolDependencies } from '../src/agent/conversation/conversationDesktopTools';
 import { listConversationToolDefinitions, runConversationToolCalls, type ConversationToolRuntime } from '../src/agent/conversation/conversationTools';
 import { claimsSomethingDone, looksLikeActionRequest, noteUnresolvedToolFailures, streamConversationWithTools } from '../src/agent/conversation/conversationToolStream';
+import { describeOpenFailures, identifyStep, type StepFailures } from '../src/agent/conversation/stepFailures';
 import { createConversationToolSink, type ConversationToolTurn } from '../src/agent/conversation/conversationToolTypes';
 import { DEFAULT_LIFE_COMPANION_SETTINGS } from '../src/life-companion/lifeCompanionSettings';
 import { readOpenAITextStream } from '../src/services/openAITextStream';
@@ -130,6 +131,7 @@ const elementsOf = (window: FakeWindow, labels: string[]) => labels.map((label, 
 let readCount = 0;
 const inputs: Array<Record<string, unknown>> = [];
 const executed: string[] = [];
+const markerLabels: string[] = [];
 const desktopApprovals: string[] = [];
 const fakeDesktop = (labelsFor: (window: FakeWindow) => string[]): DesktopToolDependencies => ({
   closeWindow: async () => null,
@@ -152,7 +154,11 @@ const fakeDesktop = (labelsFor: (window: FakeWindow) => string[]): DesktopToolDe
 const desktopRuntime: ConversationToolRuntime = {
   ...runtime,
   desktop: createConversationDesktopSession({
-    dependencies: fakeDesktop((window) => (window.hwnd === 42 ? ['文件', '编辑', readCount > 1 ? '已保存' : '保存'] : ['报告.docx', '回收站'])),
+    dependencies: {
+      ...fakeDesktop((window) => (window.hwnd === 42 ? ['文件', '编辑', readCount > 1 ? '已保存' : '保存'] : ['报告.docx', '回收站'])),
+      // The click marker (12-17): shown before the click, with what she clicks.
+      showMarker: async (_point: { x: number; y: number }, label: string) => { markerLabels.push(`${label}@${executed.length}`); },
+    },
     goal: '帮我在记事本里保存',
     requestApproval: async ({ title }) => { desktopApprovals.push(title); return true; },
     settings: config.settings,
@@ -167,6 +173,7 @@ assert.match(read.content, /\[3\] 按钮 "保存"/u);
 check(desktopApprovals.length, 0, 'reading needs no approval');
 const [click] = await runConversationToolCalls(desktopRuntime, [call('click', { target: '3' })]);
 check([executed, desktopApprovals], [['click'], ['让我操作你的电脑']], 'first click asks once for the task scope');
+check(markerLabels, ['点「保存」@0'], 'the marker shows what she clicks, before the click runs');
 assert.match(click.content, /变化：窗口内容变化/u);
 assert.match(click.content, /已保存/u);
 check(Boolean(click.compact) && !click.compact?.includes('[1]'), true, 'click result has a compact form without the list');
@@ -318,15 +325,39 @@ check([worldKinds[0], worldKinds.at(-1)], ['agent.task-started', 'agent.task-suc
   order.length = 0;
   const stopped = await runConversationToolCalls({ ...runtime, signal: stopper.signal }, [call('cap_test__get_value', {}, 'g4'), call('cap_test__set_value', {}, 's2')]);
   check([order.length, stopped.every((result) => !result.ok)], [0, true], 'after 停止 no tool starts');
-  const open = new Set<string>();
-  noteUnresolvedToolFailures(open, [{ name: 'click', ok: false }]);
-  noteUnresolvedToolFailures(open, [{ name: 'search', ok: true }]);
-  check(open.size, 1, 'a look-up afterwards does not cover a failed action');
-  noteUnresolvedToolFailures(open, [{ name: 'click', ok: true }]);
-  check(open.size, 0, 'retrying the same step successfully clears it');
-  noteUnresolvedToolFailures(open, [{ name: 'type', ok: false }]);
-  noteUnresolvedToolFailures(open, [{ name: 'verify_goal', ok: true, verification: { failed: 0, outcomes: [], passed: 1, total: 1, unknown: 0 } }]);
-  check(open.size, 0, 'a passing goal check clears earlier failures');
+  // Failed steps are kept per action + target (12-17 outside review, their four cases plus the check case).
+  const step = (name: string, args: Record<string, unknown>, named?: string) => identifyStep(name, args, named);
+  const passing = (...targets: string[]) => ({ failed: 0, outcomes: targets.map((target) => ({ check: { kind: 'window_open' as const, target }, evidence: '', status: 'passed' as const })), passed: targets.length, total: targets.length, unknown: 0 });
+  const saveA = step('click', { target: '12' }, '草稿A - 记事本 里的 保存');
+  const saveB = step('click', { target: '7' }, '草稿B - 记事本 里的 保存');
+  let open: StepFailures = new Map();
+  noteUnresolvedToolFailures(open, [{ name: 'search', ok: true, step: step('search', { query: '天气' }) }, { name: 'click', ok: false, step: saveA }]);
+  check(open.size, 1, 'look-up worked, action failed: failed');
+  open = new Map();
+  noteUnresolvedToolFailures(open, [{ name: 'click', ok: false, step: saveA }]);
+  noteUnresolvedToolFailures(open, [{ name: 'search', ok: true, step: step('search', { query: '天气' }) }]);
+  check(open.size, 1, 'action failed, look-up worked after: failed');
+  noteUnresolvedToolFailures(open, [{ name: 'click', ok: true, step: step('click', { target: '15' }, '草稿A - 记事本 里的 保存') }]);
+  check(open.size, 0, 'A failed, A again worked (new list number): done');
+  open = new Map();
+  noteUnresolvedToolFailures(open, [{ name: 'click', ok: false, step: saveA }]);
+  noteUnresolvedToolFailures(open, [{ name: 'click', ok: true, step: saveB }]);
+  check(open.size, 1, 'A failed, the same tool on B worked: A still open');
+  check(describeOpenFailures(open), '点「草稿A - 记事本 里的 保存」没做成，后来也没有重新做成', 'the card names the step that did not get done');
+  noteUnresolvedToolFailures(open, [{ id: 'v1', name: 'verify_goal', ok: true, verification: passing('草稿B') }]);
+  check(open.size, 1, 'a check of B alone does not clear A');
+  noteUnresolvedToolFailures(open, [{ id: 'v2', name: 'verify_goal', ok: true, verification: passing('草稿A') }]);
+  check(open.size, 0, 'a passing check of A clears A');
+  open = new Map();
+  noteUnresolvedToolFailures(open, [{ name: 'files', ok: false, step: step('files', { action: 'move', from: 'D:/a.txt', to: 'D:/x/' }) }]);
+  noteUnresolvedToolFailures(open, [{ name: 'files', ok: true, step: step('files', { action: 'move', from: 'D:/b.txt', to: 'D:/x/' }) }]);
+  noteUnresolvedToolFailures(open, [{ name: 'files', ok: true, step: step('files', { action: 'delete', from: 'D:/a.txt' }) }]);
+  check(open.size, 1, 'moving another file, or another action on the same file, does not count as redoing it');
+  open = new Map();
+  noteUnresolvedToolFailures(open, [{ name: 'press_keys', ok: false, step: step('press_keys', { keys: '^s' }) }]);
+  noteUnresolvedToolFailures(open, [{ name: 'verify_goal', ok: true, verification: passing('记事本') }]);
+  check(open.size, 0, 'a step with no named target is still covered by a fully passing check');
+  check(step('type_text', { target: '3', text: '我的密码123' }).target.includes('密码'), false, 'what she types never goes into the record');
 }
 
 // Says done, did nothing: a request that reads like something to do, answered with no tool call,

@@ -9,9 +9,13 @@ import {
 import { type EnqueueQueuedReplyVoiceSegmentOptions } from './queuedReplyVoiceSegmentQueueTypes';
 import { resolveSegmentSpeechMood, type SpeechMood } from '../../voice/speechMood';
 import { resolvePetMessageExpressionAction } from '../../pet-runtime/interactions/petMessageExpressionSignals';
+import { resolvePetVoiceSettings } from '../../voice/petVoiceSettings';
 import { beginVoiceOutputJob } from '../../voice/voiceOutputActivity';
 
 const MAX_PARALLEL_QUEUED_VOICE_PREPARATIONS = 8;
+// The voice service on this computer makes one sentence at a time, in no particular order among
+// those waiting: with 8 waiting, a later sentence could be made before the next one to play.
+const MAX_PARALLEL_LOCAL_VOICE_PREPARATIONS = 2;
 // A long reply queues many sentences; each one waits for those before it, so its job may
 // legitimately last minutes (every sentence still ends within its own length plus a margin).
 const QUEUED_SEGMENT_JOB_WATCHDOG_MS = 10 * 60_000;
@@ -47,6 +51,7 @@ function releaseQueuedVoicePreparationSlot({
 }
 
 async function acquireQueuedVoicePreparationSlot({
+  maxParallel,
   queuedVoicePreparationActiveCountRef,
   queuedVoicePreparationEpochRef,
   queuedVoicePreparationWaitersRef,
@@ -55,10 +60,10 @@ async function acquireQueuedVoicePreparationSlot({
   'queuedVoicePreparationActiveCountRef'
   | 'queuedVoicePreparationEpochRef'
   | 'queuedVoicePreparationWaitersRef'
->) {
+> & { maxParallel: number }) {
   const epoch = queuedVoicePreparationEpochRef.current;
 
-  if (queuedVoicePreparationActiveCountRef.current < MAX_PARALLEL_QUEUED_VOICE_PREPARATIONS) {
+  if (queuedVoicePreparationActiveCountRef.current < maxParallel) {
     queuedVoicePreparationActiveCountRef.current += 1;
   } else {
     const granted = await new Promise<boolean>((resolve) => {
@@ -107,7 +112,9 @@ async function prepareQueuedReplyVoiceSegmentWithConcurrency({
   segmentText: string;
   speechMood: SpeechMood;
 }) {
+  const { ttsProvider } = resolvePetVoiceSettings(configRef.current, targetPetId);
   const releaseSlot = await acquireQueuedVoicePreparationSlot({
+    maxParallel: ttsProvider === 'gpt-sovits' ? MAX_PARALLEL_LOCAL_VOICE_PREPARATIONS : MAX_PARALLEL_QUEUED_VOICE_PREPARATIONS,
     queuedVoicePreparationActiveCountRef,
     queuedVoicePreparationEpochRef,
     queuedVoicePreparationWaitersRef,

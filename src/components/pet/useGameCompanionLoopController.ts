@@ -711,7 +711,7 @@ export function useGameCompanionLoopController({
       role: 'model',
       text: trimmedText,
     });
-    speakCompanionLine(trimmedText, slot?.id ?? null);
+    speakCompanionLine(trimmedText, slot?.id ?? null, { live: true });
   };
 
   const stopInternal = (reason?: string | null) => {

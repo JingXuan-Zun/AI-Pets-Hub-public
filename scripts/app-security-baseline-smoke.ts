@@ -44,6 +44,7 @@ check(!/<script(?![^>]*\bsrc=)[^>]*>/i.test(indexHtml), 'index.html has no inlin
 
 // Every BrowserWindow is sandboxed with context isolation and no Node integration.
 const windowFiles = [
+  'electron/actionMarkerService.cjs',
   'electron/areaPickerBorderWindow.cjs',
   'electron/areaPickerWindow.cjs',
   'electron/reportImageRenderer.cjs',
@@ -60,10 +61,13 @@ for (const file of windowFiles) {
 // The report window only shows a page the app built: no script at all, no preload.
 const reportWindow = fs.readFileSync(path.join(root, 'electron/reportImageRenderer.cjs'), 'utf8');
 check(/javascript:\s*false/.test(reportWindow) && !/preload:/.test(reportWindow), 'report window runs no script and has no preload');
+// The click marker overlay (12-17) only draws what the main process sends: no preload, no clicks.
+const markerWindow = fs.readFileSync(path.join(root, 'electron/actionMarkerService.cjs'), 'utf8');
+check(!/preload:/.test(markerWindow) && /setIgnoreMouseEvents\(true\)/.test(markerWindow) && /focusable:\s*false/.test(markerWindow), 'marker overlay has no preload and never takes clicks or focus');
 const windowCreators = fs.readdirSync(path.join(root, 'electron'), { recursive: true })
   .map(String).filter((file) => file.endsWith('.cjs'))
   .filter((file) => fs.readFileSync(path.join(root, 'electron', file), 'utf8').includes('new BrowserWindow('));
-assert.deepEqual(windowCreators.length, 7, `a new window type appeared (${windowCreators.join(', ')}); add its options file above`); checks += 1;
+assert.deepEqual(windowCreators.length, 8, `a new window type appeared (${windowCreators.join(', ')}); add its options file above`); checks += 1;
 
 // Preloads may only use what a sandboxed preload has.
 for (const file of ['electron/preload.cjs', 'electron/postDragInputProxyPreload.cjs']) {

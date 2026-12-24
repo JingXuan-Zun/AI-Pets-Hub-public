@@ -43,7 +43,31 @@ export function grantDailyApproval() {
   write(today());
 }
 
+const COMMANDS_KEY = 'desktop-pet.approved-commands.v1';
+
+function approvedCommands(): string[] {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(COMMANDS_KEY) ?? 'null') as { day?: unknown; steps?: unknown } | null;
+    return saved?.day === today() && Array.isArray(saved.steps) ? saved.steps.filter((step): step is string => typeof step === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Exactly this command (every character of it) got a yes earlier today. */
+export function isCommandApprovedToday(step: string) {
+  return approvedCommands().includes(step);
+}
+
+export function noteCommandApprovedToday(step: string) {
+  try {
+    window.localStorage.setItem(COMMANDS_KEY, JSON.stringify({ day: today(), steps: [...new Set([...approvedCommands(), step])].slice(-50) }));
+  } catch { /* asked again next time */ }
+}
+
+/** Any "no" ends the day's approval, also of commands. */
 export function revokeDailyApproval() {
+  try { window.localStorage.removeItem(COMMANDS_KEY); } catch { /* nothing kept */ }
   if (readDay()) write(null);
 }
 

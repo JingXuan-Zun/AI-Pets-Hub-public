@@ -79,6 +79,16 @@ function isConnectionError(error: unknown) {
   return error instanceof Error && /Failed to fetch|NetworkError|ERR_CONNECTION_REFUSED/iu.test(error.message);
 }
 
+// Clips made for playing here can be followed by someone else (our phone app plays the same ones).
+type ClipListener = (clip: Promise<Blob>) => void;
+const clipListeners = new Set<ClipListener>();
+
+/** Hands over every clip made for this computer, in the order it is asked for. Returns the stop. */
+export function tapGptSovitsClips(listener: ClipListener) {
+  clipListeners.add(listener);
+  return () => { clipListeners.delete(listener); };
+}
+
 export async function prepareGptSovitsVoicePlayback(
   text: string,
   settings: VoiceSettings,
@@ -87,12 +97,14 @@ export async function prepareGptSovitsVoicePlayback(
   const controller = new AbortController();
   activeRequests.add(controller);
   try {
-    const blob = await requestGptSovitsAudio(text, settings, emotion, controller.signal).catch((error: unknown) => {
+    const clip = requestGptSovitsAudio(text, settings, emotion, controller.signal).catch((error: unknown) => {
       if (!isConnectionError(error) || controller.signal.aborted) throw error;
       // The sidecar died or was restarted: drop the cached ready state and let one retry restart it.
       readyState = null;
       return requestGptSovitsAudio(text, settings, emotion, controller.signal);
     });
+    clipListeners.forEach((listener) => listener(clip));
+    const blob = await clip;
     return await createPreparedAudioPlayback(URL.createObjectURL(blob), true, 'GPT-SoVITS playback', settings.speechPlaybackRate);
   } catch (error) {
     // Callers detect cancellation by the raw marker, so it must not be translated into user text.
@@ -115,8 +127,10 @@ export async function synthesizeGptSovitsWav(text: string, settings: VoiceSettin
   const signal = new AbortController().signal;
   try {
     return await requestGptSovitsAudio(text, settings, emotion, signal).catch((error: unknown) => {
-      if (!isConnectionError(error)) throw error;
-      readyState = null;
+      // Nobody cancels these: a stop meant for the computer's own voice (or a restarted service) gets
+      // one more try instead of a missing sentence on the phone.
+      if (!isConnectionError(error) && !isVoiceCancellationError(error)) throw error;
+      if (isConnectionError(error)) readyState = null;
       return requestGptSovitsAudio(text, settings, emotion, signal);
     });
   } catch (error) {

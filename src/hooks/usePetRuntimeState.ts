@@ -1,4 +1,6 @@
+import { planStartupGreeting, readLastGreetingDay } from '../life-companion/startupGreetingPlan';
 import { ensureOfficialPluginsRecorded } from '../plugins/officialPlugins';
+import { useLiveConfigRef } from '../latestPetConfig';
 import { useLiveWatch } from '../live-watch/useLiveWatch';
 import { getDesktopPetSlots } from '../multiPetRoster';
 import { useCompanionNeedSpeech } from './useCompanionNeedSpeech';
@@ -31,7 +33,8 @@ export function usePetRuntimeState() {
   const [logs, setLogs] = useState<string[]>(INITIAL_LOGS);
   const [isFatigueSleeping, setIsFatigueSleeping] = useState(false);
   const [statReactionAction, setStatReactionAction] = useState<PetAction | null>(null);
-  const configRef = useRef(config);
+  // Live: reminders, speech and other background work always read the newest config (12-15).
+  const configRef = useLiveConfigRef(config);
   const eatingResetTimerRef = useRef<number | null>(null);
   const fatigueSleepTimerRef = useRef<number | null>(null);
   const hungerCoaxTimerRef = useRef<number | null>(null);
@@ -77,10 +80,6 @@ export function usePetRuntimeState() {
     const time = new Date().toLocaleTimeString('en-GB', { hour12: false });
     appendLogLine(`[${time}][业务] ${msg}`);
   }, [appendLogLine]);
-
-  useEffect(() => {
-    configRef.current = config;
-  }, [config]);
 
   useDesktopPetRuntimeLogs({ appendLogLine });
   const { cleanupAutoSpeech, enqueueStartupGreeting, enqueueTriggeredPetSpeech } = usePetRuntimeSpeechController({
@@ -163,14 +162,15 @@ export function usePetRuntimeState() {
       startupGreetingTimerRef.current = null;
       startupGreetingScheduledRef.current = true;
       const chatState = desktopPetChatStore.getState();
-      if (chatState.messages.length > 0 || chatState.isTyping || chatState.isSpeaking) {
-        return;
-      }
+      if (chatState.isTyping || chatState.isSpeaking) return;
 
-      // Every character on the desktop says hello, one after another.
-      enqueueStartupGreeting(getDesktopPetSlots(configRef.current)
-        .filter((slot) => slot.enabled)
-        .map((slot) => slot.id));
+      enqueueStartupGreeting(planStartupGreeting({
+        lastDay: readLastGreetingDay(),
+        messages: chatState.messages,
+        now: Date.now(),
+        petIds: getDesktopPetSlots(configRef.current).filter((slot) => slot.enabled).map((slot) => slot.id),
+        selectedPetId: chatState.activePetId,
+      }));
     }, 1200);
 
     return () => {
@@ -181,7 +181,7 @@ export function usePetRuntimeState() {
     };
   }, [chatHistoryReady, config.settings.lifeCompanion.startupGreetingEnabled, configRef, enqueueStartupGreeting]);
 
-  const { handleUpdateConfig, resetFolders, setAction } = usePetRuntimeConfigController({
+  const { getLatestConfig, handleUpdateConfig, resetFolders, setAction } = usePetRuntimeConfigController({
     addLog,
     applyConfigStateUpdate,
     clearHighHungerCoaxTimer,
@@ -211,6 +211,7 @@ export function usePetRuntimeState() {
   return {
     addLog,
     config,
+    getLatestConfig,
     handleUpdateConfig,
     isFatigueSleeping,
     logs,

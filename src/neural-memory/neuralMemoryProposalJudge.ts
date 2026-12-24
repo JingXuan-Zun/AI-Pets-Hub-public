@@ -9,6 +9,7 @@ import {
 } from './neuralMemoryProposalTypes';
 import { synonymExpansions } from './synonyms';
 import { resolveMemorySource } from './memorySource';
+import { ASK_WORDS_RULE, normalizeAskWords } from './askWords';
 
 const MAX_DIALOGUE_MESSAGES = 8;
 const MAX_MESSAGE_CHARACTERS = 600;
@@ -97,7 +98,8 @@ export function buildNeuralMemoryJudgementPrompt(input: NeuralMemoryJudgementInp
       `Write each memory in Chinese from the character's first-person view, at most ${NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH} characters.`,
       'Give each memory a short Chinese topic of 2-8 characters naming what it is about (家人, 工作, 游戏…), reusing one of knownTopics when it fits.',
       'Say what each memory rests on in "basis": "user" when the user said it themself; "inferred" when it is the character’s own conclusion or guess; "character" when another character (a speaker that is neither user nor the character) said it; "external" when it came from a search, a website, a plugin or a tool result the character passed on. A memory that mixes what the user said with the character’s own guess (a cause, a reason, a feeling she attributes to the user) is "inferred"; better, keep the user’s words and the guess as two memories.',
-      `Return JSON only: {"proposals":[{"content":"...","type":"experience","topic":"...","reason":"short reason","basis":"user","sourceIndexes":[0],"replaces":null,"outcome":false}]}.`,
+      ASK_WORDS_RULE,
+      `Return JSON only: {"proposals":[{"content":"...","type":"experience","topic":"...","askWords":["..."],"reason":"short reason","basis":"user","sourceIndexes":[0],"replaces":null,"outcome":false}]}.`,
       `Allowed type values: ${NEURAL_MEMORY_PROPOSAL_TYPES.join(', ')}.`,
       `Return at most ${MAX_PROPOSALS_PER_JUDGEMENT} proposals. Most turns deserve none: return {"proposals":[]}.`,
     ].join(' '),
@@ -140,7 +142,9 @@ export function parseNeuralMemoryJudgement(
       .map((index) => lines[Number(index)]).filter(Boolean);
     const sourceLines = sources.length ? sources : lines.slice(-2);
     const source = resolveMemorySource({ basis: record.basis, speakers: sourceLines.map((line) => ({ kind: line.kind, name: line.speaker })) });
+    const askWords = normalizeAskWords(record.askWords);
     proposals.push({
+      ...(askWords.length ? { askWords } : {}),
       content,
       createdAt: options.now,
       id: options.createId(),

@@ -457,6 +457,7 @@ export const DEFAULT_CONFIG: PetConfig = {
     uiGlassTransparency: 30,
     chatBubbleEnabled: true,
     chatStreamingEnabled: true,
+    chatQuickReplyEnabled: true,
     groupChatTurnDelayMs: 6000,
     expressionReply: { ...DEFAULT_EXPRESSION_REPLY_SETTINGS },
   },

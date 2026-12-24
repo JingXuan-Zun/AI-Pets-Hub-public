@@ -1,4 +1,4 @@
-const { normalizeDesktopInputAction } = require('./desktopInputRules.cjs');
+const { MAX_HOLD_MS, normalizeDesktopInputAction } = require('./desktopInputRules.cjs');
 
 async function executeDesktopInput(dependencies, request = {}) {
   const { log, process, createNativeScreenInputRequest, createDesktopInputScript, runPowerShellScript, DESKTOP_INPUT_TIMEOUT_MS } = dependencies;
@@ -7,7 +7,7 @@ async function executeDesktopInput(dependencies, request = {}) {
     return {
       ok: false,
       error: 'Unsupported desktop input action.',
-      supportedActions: ['move_mouse', 'click', 'double_click', 'right_click', 'type_text', 'send_keys', 'hotkey', 'drag', 'scroll'],
+      supportedActions: ['move_mouse', 'click', 'double_click', 'right_click', 'type_text', 'send_keys', 'hotkey', 'hold_keys', 'drag', 'scroll'],
     };
   }
 
@@ -30,7 +30,7 @@ async function executeDesktopInput(dependencies, request = {}) {
   }
 
   try {
-    const stdout = await runPowerShellScript(script, DESKTOP_INPUT_TIMEOUT_MS);
+    const stdout = await runPowerShellScript(script, DESKTOP_INPUT_TIMEOUT_MS + (action === 'hold_keys' ? MAX_HOLD_MS : 0));
     const parsed = JSON.parse(String(stdout || '{}').trim() || '{}');
     log?.('desktop input executed', {
       action,

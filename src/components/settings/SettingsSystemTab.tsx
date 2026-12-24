@@ -226,6 +226,11 @@ function ChatDisplaySettingsSection({
             onChange={(enabled) => applySettings({ chatStreamingEnabled: enabled })} />
           <p className="text-2xs text-muted-foreground">统一用于私聊、群聊和故事正文。开启后逐步显示，关闭后整段显示；从下一次回复生效，点击保存后保留。</p>
         </div>
+        <div className="space-y-2 sm:col-span-3">
+          <SettingsToggleSwitch label="闲聊快速回复" checked={localConfig.settings.chatQuickReplyEnabled !== false}
+            onChange={(enabled) => applySettings({ chatQuickReplyEnabled: enabled })} />
+          <p className="text-2xs text-muted-foreground">开启后，闲聊时她不先思考、直接回，开口快约 1 秒；让她做事、问以前的事、查东西时照样先想。觉得她闲聊变味了就关掉。</p>
+        </div>
       </div>
     </div>
   );

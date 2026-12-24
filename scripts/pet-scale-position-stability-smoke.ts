@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readConfigNormalizationSource } from './harness/configNormalizationSource';
 import { resolveActivityAreaSize } from '../src/activityArea';
 import {
   clampActivityRegionOffsetWithinArea,
@@ -231,7 +232,7 @@ assert.equal(resolvePetScaleCap('live2d'), 4, 'Live2D wheel scaling should reach
 assert.equal(resolvePetScaleCap('3d'), 6, 'the 3D scale ceiling must remain unchanged');
 
 const primaryScaleControllerSource = readProjectFile('src/pet-runtime/interactions/petScaleController.ts');
-const petConfigNormalizationSource = readProjectFile('src/petConfigNormalization.ts');
+const petConfigNormalizationSource = readConfigNormalizationSource();
 const scaleManagementSource = readProjectFile('src/components/pet/usePetContainerScaleManagement.ts');
 const petContainerSource = readProjectFile('src/components/PetContainer.tsx');
 const unityVisualBoundsFilteringSource = readProjectFile('src/components/pet/petUnityVisualBoundsFiltering.ts');

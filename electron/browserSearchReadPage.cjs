@@ -1,4 +1,4 @@
-const { extractPageText } = require('./browserSearchPageText.cjs');
+const { extractPageText, WHOLE_PAGE_LENGTH } = require('./browserSearchPageText.cjs');
 const { formatBrowserPage } = require('./browserSearchPages.cjs');
 
 async function readBrowserControlPage(action, browserLabel, page, pages) {
@@ -13,7 +13,7 @@ async function readBrowserControlPage(action, browserLabel, page, pages) {
     };
   }
 
-  const text = await extractPageText(page.webSocketDebuggerUrl);
+  const text = await extractPageText(page.webSocketDebuggerUrl, WHOLE_PAGE_LENGTH);
   return {
     action,
     browserLabel,

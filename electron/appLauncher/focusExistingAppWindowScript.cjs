@@ -5,6 +5,8 @@ const { createTopLevelWindowEnumeratorPowerShell } = require('./topLevelWindowEn
 // 2026-11-18). With no installed app, a matching page may be just what the user meant.
 const BROWSER_PROCESS_NAMES = ['chrome', 'msedge', 'firefox', 'brave', 'opera', 'vivaldi', 'iexplore', '360se', '360chrome', 'qqbrowser', 'sogouexplorer', '2345explorer', 'liebao', 'maxthon', 'ucbrowser', 'quark'];
 
+const HER_PROFILE_MARKER = 'browser-search-profile';
+
 function createFocusExistingAppWindowScript({ focusCandidates, hasPid, requestedPid, hasHwnd, requestedHwnd, skipBrowserTitleOnly = false }) {
   return [
     String.raw`
@@ -61,6 +63,14 @@ function Normalize-DesktopPetText($value) {
 $normalizedProcessNames = @($processNames | ForEach-Object { ([string]$_).Trim().ToLowerInvariant() } | Where-Object { $_ })
 $normalizedTitleQueries = @($titleQueries | ForEach-Object { Normalize-DesktopPetText $_ } | Where-Object { $_ })
 $windows = Get-DesktopPetTopLevelWindows
+# Her own browser is the same program with its own profile: opening “Chrome” brought HER window
+# forward and called it done (12-24). Its processes are left out unless asked for by handle or pid.
+$herBrowserPids = @()
+$wantedBrowsers = @($normalizedProcessNames | Where-Object { $browserProcessNames -contains $_ })
+if ($wantedBrowsers.Count -gt 0) {
+  $filter = ($wantedBrowsers | ForEach-Object { "Name='$_.exe'" }) -join ' OR '
+  $herBrowserPids = @(Get-CimInstance Win32_Process -Filter $filter -ErrorAction SilentlyContinue | Where-Object { ([string]$_.CommandLine).Contains('${HER_PROFILE_MARKER}') } | ForEach-Object { [int64]$_.ProcessId })
+}
 $matches = @()
 
 foreach ($window in $windows) {
@@ -78,6 +88,9 @@ foreach ($window in $windows) {
 
   $handleMatch = ($requestedHwnd -gt 0 -and [int64]$window.hwnd -eq $requestedHwnd)
   $pidMatch = ($requestedPid -gt 0 -and [int64]$window.pid -eq $requestedPid)
+  if (-not ($handleMatch -or $pidMatch) -and ($herBrowserPids -contains [int64]$window.pid)) {
+    continue
+  }
   if ($skipBrowserTitleOnly -and $titleMatch -and -not ($handleMatch -or $pidMatch -or $processMatch) -and ($browserProcessNames -contains $processName)) {
     continue
   }

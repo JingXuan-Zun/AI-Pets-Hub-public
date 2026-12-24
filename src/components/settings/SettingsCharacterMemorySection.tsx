@@ -18,6 +18,7 @@ import {
 } from '../../character-memory/manualMemoryTidy';
 import type { PetConfig, PetPersonality } from '../../types';
 import { inputClassName, selectClassName } from './settingsVoiceUtils';
+import { SettingsMemoryDreamPanel } from './SettingsMemoryDreamPanel';
 
 const smallButtonClassName = 'h-7 rounded-full border border-border/70 px-3 text-2xs text-muted-foreground disabled:cursor-not-allowed disabled:opacity-40';
 const textareaClassName = 'min-h-24 w-full rounded-sm border border-border bg-secondary p-3 text-xs leading-relaxed focus:outline-none focus:ring-1 focus:ring-primary';
@@ -176,10 +177,10 @@ export function SettingsCharacterMemorySection({
         actions={state.itemsBackup ? (
           <Button
             type="button" variant="ghost" size="sm" className={smallButtonClassName}
-            title={`恢复到 ${formatTime(state.itemsBackup.savedAt)} 删除或整理之前的样子`}
+            title={`把自动记忆恢复到 ${formatTime(state.itemsBackup.savedAt)} 那次删除、整理或做梦之前的样子`}
             onClick={() => updateState({ ...state, items: state.itemsBackup?.items ?? state.items, itemsBackup: null })}
           >
-            撤销上次删除
+            撤销上次改动
           </Button>
         ) : null}
       >
@@ -240,6 +241,8 @@ export function SettingsCharacterMemorySection({
           </Button>
         </div>
       </MemoryPanel>
+
+      <SettingsMemoryDreamPanel state={state} onUpdateState={updateState} noDragRegionStyle={noDragRegionStyle} />
 
       <MemoryPanel
         title="过往对话摘要"

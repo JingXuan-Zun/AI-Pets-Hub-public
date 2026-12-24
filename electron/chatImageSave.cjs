@@ -63,4 +63,4 @@ function registerChatImageSaveIpcHandlers({ BrowserWindow, app, clipboard, Clipb
   });
 }
 
-module.exports = { registerChatImageSaveIpcHandlers, suggestedName };
+module.exports = { registerChatImageSaveIpcHandlers, suggestedName, writeImageToClipboard };

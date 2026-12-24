@@ -24,10 +24,12 @@ const targets = buildVoiceWakeTargets(config('你好'));
 check(targets, [
   { phrase: '小桃子', petId: 'primary' },
   { phrase: '小苗子', petId: 'primary' },
+  { phrase: '甜心小桃', petId: 'primary' },
   { phrase: '高冷', petId: 'companion-pet-2' },
+  { phrase: '高冷小桃', petId: 'companion-pet-2' },
   { phrase: '温柔小桃', petId: 'companion-pet-3' },
   { phrase: '你好', petId: null },
-], 'own phrases, name as default, hidden slot excluded, general phrases last');
+], 'own phrases, her name always (12-22), hidden slot excluded, general phrases last');
 
 const match = (text: string, active: string | null = 'primary', list = targets) => {
   const result = matchVoiceWakeTarget(text, list, active);

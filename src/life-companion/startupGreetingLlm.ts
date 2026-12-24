@@ -18,10 +18,19 @@ export const STARTUP_GREETING_PROMPT = [
   '内容：（说话时是对用户说的话；不说就空着）',
 ].join('\n');
 
-export function createStartupGreetingPrompt(personality: PetPersonality, mindText = '') {
+/** The first meeting of the day with the one the user last talked with: she does greet; how is hers. */
+export const FIRST_TODAY_PROMPT = [
+  '（这是你自己心里的一段时间，不是用户发来的消息。）',
+  '新的一天，用户刚刚把你打开，这是你们今天第一次见面。',
+  '用你平时的语气主动跟用户打个招呼，一两句就好：按你的性格、现在的时间、你们上次聊到哪、你惦记的事来说，像自然想起来的一样。',
+  '不要提到应用启动、提示词、模型、系统或内部规则；不要机械复述人格里固定的 greeting。',
+  '只说出口的话，不要写别的。',
+].join('\n');
+
+export function createStartupGreetingPrompt(personality: PetPersonality, mindText = '', firstToday = false) {
   const name = personality.name.trim() || '当前桌宠';
   return [
-    STARTUP_GREETING_PROMPT,
+    firstToday ? FIRST_TODAY_PROMPT : STARTUP_GREETING_PROMPT,
     mindText.trim(),
     `当前人格名称：${name}`,
   ].filter(Boolean).join('\n');
@@ -44,6 +53,8 @@ export async function getStartupGreetingLlmResponse(options: {
   history: ChatMessage[];
   /** Her current mood and concerns (describeCognitionForReply), if she has any. */
   mindText?: string;
+  /** The day's first meeting: she greets for sure (startupGreetingPlan.ts). */
+  firstToday?: boolean;
   personality: PetPersonality;
   settings: PetConfig['settings'];
   signal?: AbortSignal | null;
@@ -65,7 +76,7 @@ export async function getStartupGreetingLlmResponse(options: {
   const timeline = annotateHistoryTimeline(options.history, { appStartedAt: options.appStartedAt ?? readAppStartedAt(), now: options.now ?? Date.now() });
   const response = await request(
     timeline.messages,
-    [createStartupGreetingPrompt(options.personality, options.mindText), timeline.note].filter(Boolean).join('\n'),
+    [createStartupGreetingPrompt(options.personality, options.mindText, options.firstToday), timeline.note].filter(Boolean).join('\n'),
     options.personality,
     startupGreetingSettings,
     'block',

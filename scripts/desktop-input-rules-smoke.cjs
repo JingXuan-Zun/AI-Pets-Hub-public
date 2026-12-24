@@ -35,6 +35,7 @@ function loadRoot(original) {
   const module = { exports: {} };
   new Function('require', 'module', 'exports', 'process', baseline && original ? baseline : fs.readFileSync(rootFile, 'utf8'))(id => {
     if (id === './desktopInputExecution.cjs') return require('../electron/desktopInputExecution.cjs');
+    if (id === './desktopInputHoldKeysScript.cjs') return require('../electron/desktopInputHoldKeysScript.cjs');
     if (id === './desktopInputMouseClick.cjs') return require('../electron/desktopInputMouseClick.cjs');
     if (id === './desktopInputMouseTouch.cjs') return require('../electron/desktopInputMouseTouch.cjs');
     if (id === './desktopInputMouseResult.cjs') return require('../electron/desktopInputMouseResult.cjs');

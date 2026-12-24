@@ -22,6 +22,8 @@ export function NeuralMemoryNoteList(props: {
   tagFilter: MemoryTagFilter | null;
   /** Her memory's topic ('' = none): the list is shown under topic headers. */
   topicOf?: (node: NeuralPersonaNode) => string;
+  /** Her page for a topic ('' = none yet), shown under its header (neural-memory/topicPages.ts). */
+  pageOf?: (topic: string) => string;
   /** A plan whose day is over: its date ('' = not a past plan). */
   pastOf?: (node: NeuralPersonaNode) => string;
   /** An old "lately" update not brought up since: when ('' = not one). */
@@ -139,6 +141,11 @@ export function NeuralMemoryNoteList(props: {
                 ) : null}
                 <span className="font-normal">{group.notes.length}</span>
               </button>
+            ) : null}
+            {showHeaders && !closed && !query && props.pageOf?.(group.label) ? (
+              <p data-topic-page title="她自己整理的这一主题的总结（每天做梦时更新），以下面的单条记忆为准" className="mx-1.5 mb-1 whitespace-pre-line rounded bg-muted/40 px-2 py-1 text-2xs leading-relaxed text-muted-foreground">
+                {props.pageOf(group.label)}
+              </p>
             ) : null}
             {closed ? null : group.notes.map((note) => {
           const selected = picked.size ? picked.has(note.nodeId) : note.nodeId === props.selectedNodeId;

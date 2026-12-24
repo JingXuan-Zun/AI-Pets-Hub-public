@@ -25,6 +25,8 @@ function normalizeDesktopInputAction(value) {
     case 'hotkey':
     case 'shortcut':
       return 'hotkey';
+    case 'hold_keys':
+      return 'hold_keys';
     case 'drag':
     case 'drag_mouse':
       return 'drag';
@@ -128,7 +130,11 @@ function virtualKeyFromToken(token) {
   return null;
 }
 
+/** Keys are held for at most this long. */
+const MAX_HOLD_MS = 10_000;
+
 module.exports = {
+  MAX_HOLD_MS,
   normalizeDesktopInputAction,
   normalizeButton,
   normalizeNumber,

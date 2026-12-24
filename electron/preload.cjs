@@ -33,6 +33,8 @@ contextBridge.exposeInMainWorld('desktopPetShell', {
     setAutoDownload: (enabled) => ipcRenderer.invoke('desktop-pet:app-update-set-auto', { enabled }),
   },
   exportDiagnostics: () => ipcRenderer.invoke('desktop-pet:export-diagnostics'),
+  computerControl: (request) => ipcRenderer.invoke('desktop-pet:computer-control', request ?? {}),
+  volumeControl: (request) => ipcRenderer.invoke('desktop-pet:volume-control', request ?? {}),
   powerControl: (request) => ipcRenderer.invoke('desktop-pet:power-control', request ?? {}),
   systemHelper: {
     clearPassword: () => ipcRenderer.invoke('desktop-pet:system-helper', { op: 'clear-password' }),
@@ -126,6 +128,7 @@ contextBridge.exposeInMainWorld('desktopPetShell', {
   /** Our own phone app (Android) over the home network (electron/phoneAppServer.cjs). */
   phoneApp: {
     status: () => ipcRenderer.invoke('desktop-pet:phone-app-status'),
+    chatReady: () => ipcRenderer.invoke('desktop-pet:phone-app-chat-ready'),
     start: () => ipcRenderer.invoke('desktop-pet:phone-app-start'),
     stop: () => ipcRenderer.invoke('desktop-pet:phone-app-stop'),
     createPairing: () => ipcRenderer.invoke('desktop-pet:phone-app-create-pairing'),
@@ -411,6 +414,15 @@ contextBridge.exposeInMainWorld('desktopPetShell', {
   moveWindowToDisplay: (request) => ipcRenderer.invoke('desktop-pet:move-window-to-display', request ?? {}),
   controlWindow: (request) => ipcRenderer.invoke('desktop-pet:control-window', request ?? {}),
   closeWindow: (request) => ipcRenderer.invoke('desktop-pet:close-window', request ?? {}),
+  // Her click marker and the double-Esc stop (actionMarkerService.cjs).
+  showActionMarker: (request) => ipcRenderer.invoke('desktop-pet:show-action-marker', request ?? {}),
+  setActionStopWatch: (active) => ipcRenderer.invoke('desktop-pet:set-action-stop-watch', { active: Boolean(active) }),
+  muteActionStopWatch: (ms) => ipcRenderer.invoke('desktop-pet:mute-action-stop-watch', { ms: Number(ms) || 0 }),
+  onActionStopRequested: (callback) => {
+    const listener = () => callback();
+    ipcRenderer.on('desktop-pet:action-stop-requested', listener);
+    return () => ipcRenderer.removeListener('desktop-pet:action-stop-requested', listener);
+  },
   openResource: (request) => ipcRenderer.invoke('desktop-pet:open-resource', request ?? {}),
   executeDesktopInput: (request) => ipcRenderer.invoke('desktop-pet:execute-desktop-input', request ?? {}),
   runControlledCommand: (request) => ipcRenderer.invoke('desktop-pet:run-controlled-command', request ?? {}),

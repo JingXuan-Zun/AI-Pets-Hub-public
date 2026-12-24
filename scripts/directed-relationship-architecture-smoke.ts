@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readConfigNormalizationSource } from './harness/configNormalizationSource';
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
@@ -56,7 +57,7 @@ for (const relativePath of files) {
 
 const types = fs.readFileSync(path.resolve('src/types.ts'), 'utf8');
 const constants = fs.readFileSync(path.resolve('src/constants.ts'), 'utf8');
-const normalization = fs.readFileSync(path.resolve('src/petConfigNormalization.ts'), 'utf8');
+const normalization = readConfigNormalizationSource();
 const attentionPolicy = fs.readFileSync(
   path.resolve('src/components/chat/group/attention/attentionPolicy.ts'), 'utf8',
 );

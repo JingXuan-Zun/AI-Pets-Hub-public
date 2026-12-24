@@ -45,6 +45,7 @@ function createGptSovitsService({ app, log, projectRoot }) {
     ensureServerScript: () => {
       ensureRuntimeScript('gpt_sovits_synthesis.py');
       ensureRuntimeScript('gpt_sovits_voice_style.py');
+      ensureRuntimeScript('gpt_sovits_speed.py');
       return ensureRuntimeScript(SERVER_SCRIPT_NAME);
     },
   });

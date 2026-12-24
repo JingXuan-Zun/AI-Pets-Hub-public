@@ -1,5 +1,6 @@
 import { createReplyMoodTracker, type SpeechMood } from '../../voice/speechMood';
 import { emitAppEvent } from '../../events/appEvents';
+import { isPhoneOnlyTurn, noteReplyOrigin, noteReplyText, replyTextState, type PhoneTurn } from '../../phone-channel/phoneTurn';
 import { streamConversationWithTools } from '../../agent/conversation/conversationToolStream';
 import type { ConversationToolRuntime } from '../../agent/conversation/conversationTools';
 import type { ConversationToolTurn } from '../../agent/conversation/conversationToolTypes';
@@ -20,6 +21,7 @@ import {
   extractCharacterToolInvocations,
 } from './characterToolProtocol';
 import { cleanReplyTics } from './replyTicCleanup';
+import { ReplyTiming } from './replyTiming';
 import {
   resolveCharacterAnimationToolOptionId,
   resolveDirectCharacterAnimationTriggerMatches,
@@ -292,6 +294,8 @@ export function usePetChatResponseTurn({
       groupInteractionPlan?: GroupChatInteractionPlan;
       /** When set, the model may call platform tools during this reply (conversation loop). */
       conversationTools?: ConversationToolRuntime | null;
+      /** The message came from a phone; absent = from the computer. */
+      phoneTurn?: PhoneTurn;
     },
   ) => {
     const {
@@ -299,12 +303,22 @@ export function usePetChatResponseTurn({
       historyMessages,
       participantNames,
       promptText,
-      shouldAutoSpeakReply,
       playbackToken,
       requestToken,
       groupInteractionPlan,
       outputMessageId = null,
     } = options;
+    // Written on the phone: her voice plays there, the computer stays silent (12-21).
+    const shouldAutoSpeakReply = options.shouldAutoSpeakReply && !isPhoneOnlyTurn(options.phoneTurn);
+    const timing = new ReplyTiming(playbackToken, targetSlot.id);
+    let replyLength = 0;
+    let writingMessageId: string | null = null;
+    const endReplyText = (state: 'done' | 'stopped' | 'error') => {
+      timing.finish(state, replyLength, shouldAutoSpeakReply);
+      if (!writingMessageId || replyTextState(writingMessageId) !== 'writing') return;
+      noteReplyText(writingMessageId, state);
+      emitAppEvent({ messageId: writingMessageId, state, type: 'reply.text' });
+    };
     const requestScope = createChatRequestScope(currentChatMode, targetSlot.id);
     const scopedRequestToken = scopedRequestsRef.current.begin(requestScope);
     const isCurrentRequest = () => scopedRequestsRef.current.isCurrent(requestScope, scopedRequestToken);
@@ -319,23 +333,26 @@ export function usePetChatResponseTurn({
     beginReplyTextMouthActivity(targetSlot.id, mouthTextSourceId);
 
     try {
-      const requestReplyStream = (toolTurn?: ConversationToolTurn) => requestPetResponseStream({
-        isCurrentRequest,
-        // Group and infinite-group turns must never trigger external browser
-        // search. Search is only available in a private chat when the user
-        // explicitly enables it.
-        browserSearchMode: currentChatMode === 'group'
-          ? 'block'
-          : (options.browserSearchMode ?? 'block'),
-        chatMode: currentChatMode,
-        config: configRef.current,
-        historyMessages,
-        participantNames,
-        promptText,
-        targetSlot,
-        toolTurn,
-        userAttachments: options.userAttachments ?? [],
-      });
+      const requestReplyStream = (toolTurn?: ConversationToolTurn) => {
+        timing.noteRequest();
+        return requestPetResponseStream({
+          isCurrentRequest,
+          // Group and infinite-group turns must never trigger external browser
+          // search. Search is only available in a private chat when the user
+          // explicitly enables it.
+          browserSearchMode: currentChatMode === 'group'
+            ? 'block'
+            : (options.browserSearchMode ?? 'block'),
+          chatMode: currentChatMode,
+          config: configRef.current,
+          historyMessages,
+          participantNames,
+          promptText,
+          targetSlot,
+          toolTurn,
+          userAttachments: options.userAttachments ?? [],
+        });
+      };
       const responseStream = options.conversationTools
         ? streamConversationWithTools({ requestRound: requestReplyStream, runtime: options.conversationTools })
         : await requestReplyStream();
@@ -345,6 +362,9 @@ export function usePetChatResponseTurn({
       }
 
       const modelMessageId = outputMessageId || createChatMessageId(`model-${targetSlot.id}`);
+      noteReplyOrigin(modelMessageId, options.phoneTurn);
+      noteReplyText(modelMessageId, 'writing');
+      writingMessageId = modelMessageId;
       let responseText = '';
       let pendingSpeechBuffer = '';
       let hasModelMessage = Boolean(outputMessageId);
@@ -430,6 +450,8 @@ export function usePetChatResponseTurn({
 
         clearSpeechIdleTimer();
         responseText += nextChunk;
+        replyLength = responseText.length;
+        timing.noteText();
         writeReplyTextMouthActivity(targetSlot.id, mouthTextSourceId, nextChunk);
 
         pendingSyncChunk += nextChunk;
@@ -652,6 +674,9 @@ export function usePetChatResponseTurn({
         targetSlot,
       });
 
+      // The phone gets the text now; picking a sticker and a motion asks the model twice more (2-3 s).
+      endReplyText('done');
+
       const expressionReplyCompletion = attachExpressionReplyContent({
         chatMode: currentChatMode,
         historyMessages,
@@ -733,7 +758,12 @@ export function usePetChatResponseTurn({
             }) ?? undefined
           : undefined,
       };
+    } catch (error) {
+      endReplyText('error');
+      throw error;
     } finally {
+      // Cut off by a newer message, or stopped.
+      endReplyText('stopped');
       endReplyTextMouthActivity(targetSlot.id, mouthTextSourceId);
       if (isCurrentRequest()) {
         desktopPetChatStore.setTyping(false);

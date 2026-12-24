@@ -745,6 +745,8 @@ const phoneAppServer = createPhoneAppServer({
     return buildPhoneSyncBundle(loaded.config, Date.now(), await requestPhoneOfflineContext());
   },
   safeStorage,
+  // Files sent from the phone go where the user can find them.
+  filesPath: path.join(app.getPath('downloads'), 'AI Pets Hub'),
   log: (message, details) => runtimeLogger.log('backend', 'phone-app', message, details),
   userDataPath: app.getPath('userData'),
 });

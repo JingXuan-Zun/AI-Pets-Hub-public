@@ -1,4 +1,5 @@
 import { desktopPetChatStore } from '../../chatStore';
+import { isPhoneOnlyTurn, noteReplyOrigin, type PhoneTurn } from '../../phone-channel/phoneTurn';
 import { buildScopedChatHistory } from '../../components/chat/chatScopedContextUtils';
 import { settingsForPet } from '../../settings/apiProfiles';
 import { createChatMessageId } from '../../components/chat/multiPetChat';
@@ -63,20 +64,24 @@ export async function announceBackgroundOutcome(options: {
   outcome: { ok: boolean; text: string };
   petId: string;
   petName: string;
+  /** Asked for on the phone: the result goes back there. */
+  phoneTurn?: PhoneTurn;
   title: string;
 }) {
   const { chatMode, config, outcome, petId, petName, title } = options;
   const line = (await composeLine(config, petId, chatMode, title, outcome)) || (outcome.ok ? '好了，你看看～' : `没做成：${outcome.text}`);
   await waitUntilQuiet();
+  const id = createChatMessageId(`background-${petId}`);
+  if (options.phoneTurn) noteReplyOrigin(id, options.phoneTurn);
   desktopPetChatStore.addMessage({
     chatMode,
     createdAt: Date.now(),
-    id: createChatMessageId(`background-${petId}`),
+    id,
     petId,
     petName,
     role: 'model',
     text: line,
   });
-  speakCompanionLine(line, petId);
+  if (!isPhoneOnlyTurn(options.phoneTurn)) speakCompanionLine(line, petId);
   pushFrontendRuntimeLog('后台任务', `${petName} 说了后台任务的结果`, { ok: outcome.ok, title });
 }

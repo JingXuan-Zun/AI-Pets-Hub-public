@@ -72,12 +72,21 @@ function createPowerControlService({ log, platform = process.platform, dryRun = 
     return { ok: true };
   }
 
+  /** The lock screen; nothing closes. A moment later, so her reply still arrives. */
+  async function lock() {
+    log?.('power', 'lock', { dryRun });
+    if (dryRun) return { dryRun, ok: true };
+    setTimeout(() => void exec('rundll32.exe', ['user32.dll,LockWorkStation']), 2000);
+    return { ok: true };
+  }
+
   async function control(request = {}) {
     if (platform !== 'win32') return { error: '现在只支持 Windows。', ok: false };
     const action = String(request.action || '');
     if (action === 'shutdown' || action === 'restart') return schedule(action, request.delaySeconds, request.reason, Boolean(request.ignoreUnsaved));
     if (action === 'cancel') return cancel();
     if (action === 'sleep') return sleep();
+    if (action === 'lock') return lock();
     if (action === 'status') {
       if (scheduled && scheduled.at < Date.now()) scheduled = null;
       return { ok: true, scheduled };

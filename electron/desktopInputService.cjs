@@ -8,6 +8,7 @@ const { createMouseInputPositionCheck, createMouseInputPositionRecovery } = requ
 const { prepareMouseInput } = require('./desktopInputMousePreparation.cjs');
 const { createMoveMouseScript, createDragScript, createScrollScript } = require('./desktopInputPointerScripts.cjs');
 const { createTextScript, createSendKeysScript, createHotkeyScript } = require('./desktopInputKeyboardScripts.cjs');
+const { createHoldKeysScript } = require('./desktopInputHoldKeysScript.cjs');
 const { createBaseInputPowerShell } = require('./desktopInputBaseScript.cjs');
 const { createDesktopInputPowerShellRunner } = require('./desktopInputPowerShellRunner.cjs');
 const { createDesktopInputCoordinateAdapter } = require('./desktopInputCoordinates.cjs');
@@ -66,6 +67,8 @@ function createDesktopInputScript(action, request) {
       return createSendKeysScript(request);
     case 'hotkey':
       return createHotkeyScript(request);
+    case 'hold_keys':
+      return createHoldKeysScript(request);
     default:
       return null;
   }

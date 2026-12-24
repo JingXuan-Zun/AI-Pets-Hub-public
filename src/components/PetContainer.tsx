@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { useLiveConfigRef } from '../latestPetConfig';
 import { type DesktopPetChatController } from '../chatState';
 import { PetAction, PetConfig, type PetConfigUpdateHandler, type PetVisualSize } from '../types';
 import { PRIMARY_DESKTOP_PET_SLOT_ID, getDesktopPetSlot } from '../multiPetRoster';
@@ -140,7 +141,7 @@ export default function PetContainer({
   const sceneRef = useRef<HTMLDivElement>(null);
   const activityCenterRef = useRef({ x: 0, y: 0 });
   const companionRenderedPositionByIdRef = useRef<Record<string, { x: number; y: number }>>({});
-  const configRef = useRef(config);
+  const configRef = useLiveConfigRef(config);
   const petPosRef = useRef(config.position);
   const chatPanelBasePositionResolverRef = useRef((size: { width: number; height: number }) => (
     resolveTopRightPanelPosition({

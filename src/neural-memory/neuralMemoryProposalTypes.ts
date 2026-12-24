@@ -2,6 +2,7 @@ import type { NeuralPersonaNodeType } from '../character-graph/neural-persona';
 import { isCharacterMemoryKind, type CharacterMemoryKind } from '../character-memory/characterMemoryTypes';
 import { GROWTH_KINDS, type GrowthKind } from '../character-growth/growthRules';
 import { isMemorySource, type MemorySource } from './memorySource';
+import { normalizeAskWords } from './askWords';
 
 /** Memory kinds a character may propose; all map onto neural persona node types. */
 export const NEURAL_MEMORY_PROPOSAL_TYPES = [
@@ -31,6 +32,8 @@ export const NEURAL_MEMORY_PROPOSAL_TYPE_LABELS: Record<NeuralMemoryProposalType
 
 /** A memory the character wants to keep, waiting for the user's approval. */
 export interface NeuralMemoryProposal {
+  /** Words the user would use to ask about it (askWords.ts), saved as tags so a question finds it. */
+  askWords?: string[];
   content: string;
   createdAt: number;
   id: string;
@@ -90,7 +93,9 @@ function normalizeProposal(value: unknown): NeuralMemoryProposal | null {
   const roleId = text(item.roleId, 256);
   const content = text(item.content, NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH);
   if (!id || !roleId || !content) return null;
+  const askWords = normalizeAskWords(item.askWords);
   return {
+    ...(askWords.length ? { askWords } : {}),
     content,
     createdAt: Number.isFinite(item.createdAt) ? Number(item.createdAt) : 0,
     id,

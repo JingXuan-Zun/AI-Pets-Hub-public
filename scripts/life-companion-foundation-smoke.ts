@@ -1,4 +1,5 @@
 import { strict as assert } from 'node:assert';
+import { readConfigNormalizationSource } from './harness/configNormalizationSource';
 import {
   DEFAULT_LIFE_COMPANION_SETTINGS,
   normalizeLifeCompanionSettings,
@@ -31,7 +32,6 @@ const {
   controlsSource,
   constantsSource,
   growthControllerSource,
-  normalizationSource,
   panelSource,
   statusSource,
   settingsPanelSource,
@@ -39,11 +39,11 @@ const {
   controlsSource: 'src/components/settings/SettingsDesktopActivityAwarenessTab.tsx',
   constantsSource: 'src/constants.ts',
   growthControllerSource: 'src/life-companion/lifeCompanionGrowthController.ts',
-  normalizationSource: 'src/petConfigNormalization.ts',
   panelSource: 'src/components/settings/SettingsLifeCompanionPanel.tsx',
   statusSource: 'src/components/settings/SettingsProactiveSpeechStatus.tsx',
   settingsPanelSource: 'src/components/SettingsPanel.tsx',
 });
+const normalizationSource = readConfigNormalizationSource();
 
 assert.match(constantsSource, /lifeCompanion: \{ \.\.\.DEFAULT_LIFE_COMPANION_SETTINGS \}/u);
 assert.match(growthControllerSource, /applyLifeCompanionPassiveGrowthTick/u);

@@ -17,12 +17,12 @@ function cleanLine(text: string) {
   return line.length > MAX_LINE_LENGTH ? `${line.slice(0, MAX_LINE_LENGTH - 1)}…` : line;
 }
 
-async function askCharacter(config: PetConfig, instruction: string) {
+async function askCharacter(config: PetConfig, instruction: string, signal?: AbortSignal) {
   const target = resolveLifeCompanionPromptTarget(config);
   const personality = getDesktopPetSlot(config, target.petId)?.personality ?? config.personality;
   // Strict: a failed request throws instead of returning "聊天请求失败…" as if the character said it.
   const { getPetResponseStrict } = await import('../../services/geminiService');
-  const reply = await getPetResponseStrict(desktopPetChatStore.getState().messages.slice(-RECENT_HISTORY_MESSAGES), instruction, personality, settingsForPet(config.settings, target.petId), 'block');
+  const reply = await getPetResponseStrict(desktopPetChatStore.getState().messages.slice(-RECENT_HISTORY_MESSAGES), instruction, personality, settingsForPet(config.settings, target.petId), 'block', [], signal);
   return cleanLine(reply);
 }
 
@@ -56,13 +56,13 @@ export async function requestActivityLine(config: PetConfig, activity: LifeCompa
 }
 
 /** A remark about what the character saw, or null when nothing is worth saying. */
-export async function requestWatchComment(config: PetConfig, summary: string, activity: LifeCompanionActivity | null) {
-  const reply = await askCharacter(config, buildWatchCommentInstruction(summary, activity));
+export async function requestWatchComment(config: PetConfig, summary: string, activity: LifeCompanionActivity | null, signal?: AbortSignal) {
+  const reply = await askCharacter(config, buildWatchCommentInstruction(summary, activity), signal);
   return !reply || reply.toUpperCase().includes(SKIP_TOKEN) ? null : reply;
 }
 
-/** Posts a line as the active character, unless it is mid-reply or speaking. */
-export function postCompanionLine(config: PetConfig, text: string) {
+/** Posts a line as the active character, unless it is mid-reply or speaking. `signal`: aborted = stop saying it. */
+export function postCompanionLine(config: PetConfig, text: string, signal?: AbortSignal) {
   const chat = desktopPetChatStore.getState();
   if (chat.isTyping || chat.isSpeaking || chat.chatMode !== 'single') return false;
   const target = resolveLifeCompanionPromptTarget(config);
@@ -70,6 +70,6 @@ export function postCompanionLine(config: PetConfig, text: string) {
     chatMode: 'single', id: createChatMessageId(`life-companion-${target.petId}`),
     petId: target.petId, petName: target.petName, role: 'model', text,
   });
-  speakCompanionLine(text, target.petId);
+  speakCompanionLine(text, target.petId, { live: true, signal });
   return true;
 }

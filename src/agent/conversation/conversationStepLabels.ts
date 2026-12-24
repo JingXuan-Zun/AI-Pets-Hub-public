@@ -1,5 +1,7 @@
 import { listPlatformCapabilities } from '../../platform-capabilities/platformCapabilityRegistry';
-import { capabilityToolName } from './conversationTools';
+import { EXTRA_FILE_ACTIONS } from './conversationFileExtras';
+import { windowArrangeLabel } from './conversationWindowArrangeTool';
+import { capabilityToolName } from './tools/capabilityTools';
 
 // One plain-language line per tool call for the task card in the chat: what the step does,
 // never its raw arguments, element lists or results (those stay internal).
@@ -30,6 +32,7 @@ export function describeConversationStep(name: string, args: Record<string, unkn
     case 'close_tab': return '关掉当前网页';
     case 'close_window': return `关闭${quoted(text(args, 'window'))}`;
     case 'move_window': return `把${quoted(text(args, 'window')) || '窗口'}移到${text(args, 'screen') || '另一块屏幕'}`;
+    case 'arrange_window': return `${quoted(text(args, 'window'))}${windowArrangeLabel(text(args, 'action')) || '摆放窗口'}`;
     case 'click': {
       const target = text(args, 'target');
       return /^[\d\s,]+$/u.test(target) ? '点击界面上的按钮' : `点击${quoted(target)}`;
@@ -40,7 +43,7 @@ export function describeConversationStep(name: string, args: Record<string, unkn
     case 'drag': return '拖动';
     case 'wait': return '等待界面加载';
     case 'verify_goal': return '核对结果';
-    case 'files': return FILE_ACTIONS[text(args, 'action')] ?? '处理文件';
+    case 'files': return FILE_ACTIONS[text(args, 'action')] ?? EXTRA_FILE_ACTIONS[text(args, 'action')] ?? '处理文件';
     case 'move_desktop_icon': return `把桌面图标${quoted(text(args, 'name'))}挪到${text(args, 'screen') || '副屏'}`;
     case 'memory': return text(args, 'action') === 'forget' ? '删除记忆' : '查看记忆';
     case 'update_todos': return '整理任务清单';

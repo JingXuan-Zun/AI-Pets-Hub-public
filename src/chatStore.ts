@@ -1,3 +1,4 @@
+import { noteFreshLine, noteRestoredLines } from './components/pet/petBubbleFreshness';
 import { useSyncExternalStore } from 'react';
 import { currentChatSessionId } from './chat-sessions/chatSessionRuntime';
 import { MAIN_CHAT_SESSION_ID, messageSessionId } from './chat-sessions/chatSessions';
@@ -641,6 +642,7 @@ function createDesktopPetChatStore() {
       queueAnimationToolControlTrigger(petId, 'resume');
     },
     addMessage(message: ChatMessage) {
+      if (message.role === 'model') noteFreshLine(message.text ?? '');
       setState((currentState) => {
         const now = Date.now();
         const normalizedMessage = tagChatSession(normalizeChatMessage(message, now));
@@ -813,6 +815,7 @@ function createDesktopPetChatStore() {
         ? normalizeChatMessages(messages)
         : [];
       const nextLatestPetMessages = deriveLatestPetMessages(nextMessages);
+      noteRestoredLines([...Object.values(nextLatestPetMessages), deriveLatestPetMessage(nextMessages, '', nextLatestPetMessages)]);
 
       setState((currentState) => ({
         ...currentState,

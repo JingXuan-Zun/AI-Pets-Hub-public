@@ -1,12 +1,15 @@
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import type { DesktopPetChatSendOptions } from '../chatState';
+import { desktopPetChatStore } from '../chatStore';
 import { pushFrontendRuntimeError, pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
 import { getDesktopPetSlots } from '../multiPetRoster';
+import { phonePicturesToAttachments } from '../phone-channel/phoneIncoming';
 import { createPhoneOwnerChannel } from '../phone-channel/phoneOwnerChannel';
 import { setPhoneChatTarget } from '../phoneChatTarget';
 import type { PetConfig } from '../types';
 import { registerPhoneSender } from '../web-learning/phoneShare';
 import type { PhoneAppInboundMessage, PhoneAppStatus } from './phoneAppTypes';
+import { phoneFilesNote } from './phoneFilesNote';
 import { buildPhoneOfflineContext } from './phoneOfflineContext';
 
 // Our own phone app ⇄ the characters (step 2 of docs/idea-inbox/phone-app-v1-plan-20261208.md).
@@ -47,19 +50,32 @@ export function usePhoneAppBridge({ config, configRef, sendMessage }: {
     if (!app) return undefined;
     // Replies go to the phone the owner last wrote from (or every connected phone).
     let replyDevice = '';
+    // Not connected right now: the server keeps replies, notices and pictures and sends them when
+    // the phone is back (phoneAppServer.cjs).
     const push = (event: string, data: unknown) => app.push(replyDevice, event, data).then((result) => {
-      if (!result.ok && replyDevice) return app.push('', event, data);
+      if (!result.ok && !result.queued && replyDevice) return app.push('', event, data);
       return result;
     });
+    let lineCount = 0;
+    /** A single finished line (not one of her chat messages) with an id of its own. */
+    const pushLine = (event: 'reply' | 'notice', text: string, extra: Record<string, unknown> = {}) => {
+      lineCount += 1;
+      const id = `line-${Date.now().toString(36)}-${lineCount}`;
+      const { activePetId, chatMode } = desktopPetChatStore.getState();
+      return event === 'notice'
+        ? app.push('', 'notice', { at: Date.now(), id, text, v: 1 })
+        : push('reply', { at: Date.now(), messageId: id, mode: chatMode === 'group' ? 'group' : 'single', petId: activePetId, text, v: 1, ...extra });
+    };
 
     const phone = createPhoneOwnerChannel({
       configRef,
       io: {
         channel: 'app',
+        live: { push: (event, data) => { void push(event, data); } },
         logTag: 'phone-app',
         maxVoiceChars: MAX_VOICE_CHARS,
         sendImage: async (base64) => Boolean((await push('image', { base64, at: Date.now() })).ok),
-        sendText: (text) => { void push('reply', { at: Date.now(), text }); },
+        sendText: (text) => { void pushLine('reply', text); },
         sendVoice: async (wavBase64, petId) => Boolean((await push('voice', { at: Date.now(), petId, wavBase64 })).ok),
         // The phone says per message whether it wants her voice (its own switch).
         voiceMode: () => 'mirror',
@@ -74,19 +90,21 @@ export function usePhoneAppBridge({ config, configRef, sendMessage }: {
       const petId = roster.some((c) => c.id === message.targetPetId) ? message.targetPetId : undefined;
       setPhoneChatTarget({ mode: message.mode === 'group' ? 'group' : 'single', ...(petId ? { petId } : {}) });
       void phone.handleOwnerMessage({
-        attachments: () => Promise.resolve([]),
+        attachments: () => (message.images?.length ? phonePicturesToAttachments(message.images, 'phone') : Promise.resolve([])),
         fromOwnerKey: message.fromOwnerKey === true,
-        text: message.text,
+        turn: { alsoOnPc: message.alsoOnPc === true, clientId: message.clientId, live: typeof message.alsoOnPc === 'boolean' },
+        text: [message.text.trim(), phoneFilesNote(message.files ?? [])].filter(Boolean).join('\n'),
         voice: message.wantsVoice === true,
       }).catch((error) => {
         pushFrontendRuntimeError('phone-app', 'handling a phone message failed', error);
-        void push('reply', { at: Date.now(), error: true, text: '刚才没处理好这条消息，再发一次试试？' });
+        void pushLine('reply', '刚才没处理好这条消息，再发一次试试？', { error: true });
       });
     };
 
     const unsubscribeMessages = app.onMessage((message) => { if (message) handle(message); });
     const stopRelay = phone.start();
-    const unregisterPhone = registerPhoneSender('app', async (text) => Boolean((await app.push('', 'notice', { at: Date.now(), text })).ok));
+    void app.chatReady?.();
+    const unregisterPhone = registerPhoneSender('app', async (text) => Boolean((await pushLine('notice', text)).ok));
 
     // A phone that (re)connects gets the character list.
     let connected = new Set<string>();

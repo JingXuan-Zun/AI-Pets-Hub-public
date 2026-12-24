@@ -1,8 +1,19 @@
 const { resolveDirectAppPath } = require('./appFileEntries.cjs');
 const { searchDiskFallbackApps } = require('./diskFallbackIndex.cjs');
 const { createLaunchResult } = require('./launchResult.cjs');
+const { isBrowserCategoryQuery } = require('./appSearchMatching.cjs');
+const path = require('path');
+const fs = require('fs');
 
-function createLocalAppLauncher({ searchRememberedApps, searchLocalApps, focusExistingAppWindow, shellApi, launchPackagedApp, createLaunchVerification, logMessage }) {
+function createLocalAppLauncher({ getDefaultAppForUri, searchRememberedApps, searchLocalApps, focusExistingAppWindow, shellApi, launchPackagedApp, createLaunchVerification, logMessage }) {
+  /** “浏览器” with no name: the one Windows opens links with, not whichever sorts first (12-24). */
+  async function defaultBrowserApp(query) {
+    if (!getDefaultAppForUri || !isBrowserCategoryQuery(query)) return null;
+    const found = await getDefaultAppForUri({ uriScheme: 'https' });
+    if (!found?.ok || !found.executablePath || !fs.existsSync(found.executablePath)) return null;
+    return { category: 'browser', name: found.appName, path: found.executablePath, sourceRoot: path.dirname(found.executablePath), type: 'exe' };
+  }
+
   async function launchLocalApp(request = {}) {
     const query = String(request?.query || request?.name || '').trim();
     const forceNew = Boolean(request?.forceNew || request?.openMode === 'new');
@@ -10,10 +21,13 @@ function createLocalAppLauncher({ searchRememberedApps, searchLocalApps, focusEx
     const directApp = resolveDirectAppPath(query);
     const rememberedMatches = directApp ? [] : searchRememberedApps(query, { limit: 6 });
     const rememberedApp = rememberedMatches[0] ?? null;
+    const defaultBrowser = directApp || rememberedApp ? null : await defaultBrowserApp(query);
     const matches = directApp
       ? [directApp]
       : rememberedApp
         ? rememberedMatches
+      : defaultBrowser
+        ? [defaultBrowser]
       : await searchLocalApps(query, { forceRefresh: Boolean(request?.forceRefresh), limit: 6 });
     let effectiveMatches = matches;
     let selectedApp = directApp ?? rememberedApp ?? effectiveMatches[0] ?? null;

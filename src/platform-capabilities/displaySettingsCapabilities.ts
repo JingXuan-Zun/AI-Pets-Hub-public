@@ -42,6 +42,7 @@ function chatDisplayText(settings: Settings) {
     `界面玻璃透明度 ${settings.uiGlassTransparency}%`,
     `头像 ${onOff(settings.chatAvatarsEnabled)}，大小 ${settings.chatAvatarSize}`,
     `逐字显示回复 ${onOff(settings.chatStreamingEnabled)}`,
+    `闲聊快速回复（不先思考）${onOff(settings.chatQuickReplyEnabled !== false)}`,
     `你的显示名“${settings.chatUserDisplayName || '（未设置）'}”`,
   ].join('\n');
 }
@@ -65,6 +66,7 @@ const DISPLAY_FIELDS: Array<{ key: string; apply: (args: PlatformCapabilityArgs,
   { key: 'avatars', apply: (args) => (booleanArg(args, 'avatars') === null ? null : { chatAvatarsEnabled: booleanArg(args, 'avatars')! }) },
   { key: 'avatarSize', apply: (args, settings) => (numberArg(args, 'avatarSize') === null ? null : { chatAvatarSize: clampChatAvatarDisplaySize(numberArg(args, 'avatarSize'), settings.chatAvatarSize) }) },
   { key: 'streaming', apply: (args) => (booleanArg(args, 'streaming') === null ? null : { chatStreamingEnabled: booleanArg(args, 'streaming')! }) },
+  { key: 'quickReply', apply: (args) => (booleanArg(args, 'quickReply') === null ? null : { chatQuickReplyEnabled: booleanArg(args, 'quickReply')! }) },
   { key: 'userName', apply: (args) => (typeof args.userName === 'string' ? { chatUserDisplayName: stringArg(args, 'userName').slice(0, 24) } : null) },
 ];
 
@@ -77,6 +79,7 @@ const setChatDisplay: PlatformCapability = {
     { description: 'Show avatars beside messages.', key: 'avatars', type: 'boolean' },
     { description: 'Avatar size, 24-72.', key: 'avatarSize', type: 'number' },
     { description: 'Show replies word by word as they arrive.', key: 'streaming', type: 'boolean' },
+    { description: 'Answer small talk at once, without thinking first (about 1 s faster; off = always think first).', key: 'quickReply', type: 'boolean' },
     { description: 'The name shown for the user’s own messages.', key: 'userName', type: 'string' },
   ],
   description: 'Change how the chat window looks (“字大一点”“气泡透明一点”“不要头像”“回复一次性显示”). Only pass what changes; for relative changes read chat.read_display first.',

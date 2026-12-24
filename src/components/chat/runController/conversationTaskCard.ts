@@ -1,11 +1,12 @@
 import { delegatedScopeFields } from './chatDelegation';
+import { pushFrontendRuntimeLog } from '../../../frontendRuntimeLogger';
 import { grantDailyApproval, revokeDailyApproval } from '../../../agent/approval/dailyApproval';
 import { describeConversationStep } from '../../../agent/conversation/conversationStepLabels';
 import { capabilityToolName, type ConversationTaskProgress } from '../../../agent/conversation/conversationTools';
 import { desktopPetChatStore } from '../../../chatStore';
 import { createChatMessageId } from '../multiPetChat';
 import { type ChatAgentLoopRun, type ChatMessage } from '../../../types';
-import { resolveAgentLoopApproval, waitForAgentLoopDecision } from './agentLoopApprovalRegistry';
+import { isYes, resolveAgentLoopApproval, waitForAgentLoopDecision } from './agentLoopApprovalRegistry';
 
 // One card per task in the chat, like the old agent card: which steps the task took, which
 // one runs now and whether each finished — in plain words, without the internal trace.
@@ -17,6 +18,23 @@ type TaskStatus = ChatAgentLoopRun['status'];
 
 /** Stop handlers of the task cards still running, by card message id. */
 const runningTasks = new Map<string, () => void>();
+
+// Double Esc stops her (actionMarkerService.cjs, 12-17): the key is watched only while a task
+// runs, and a double press stops every running task, exactly like 终止 on each card.
+let stopWatchSubscribed = false;
+function syncStopWatch() {
+  const shell = typeof window === 'undefined' ? undefined : window.desktopPetShell;
+  if (!shell?.setActionStopWatch) return;
+  if (!stopWatchSubscribed && shell.onActionStopRequested) {
+    stopWatchSubscribed = true;
+    shell.onActionStopRequested(() => {
+      if (!runningTasks.size) return;
+      pushFrontendRuntimeLog('对话循环', '连按两次 Esc：停下正在做的事', { tasks: runningTasks.size });
+      [...runningTasks.values()].forEach((stop) => stop());
+    });
+  }
+  void shell.setActionStopWatch(runningTasks.size > 0).catch(() => undefined);
+}
 
 const ACTIVE_STATUSES: ReadonlyArray<ChatAgentLoopRun['status']> = ['running', 'needs-user'];
 
@@ -69,6 +87,8 @@ const STATUS_TEXT: Record<TaskStatus, string> = {
 export function createConversationTaskCard(options: {
   chatMode: ChatMessage['chatMode'];
   goal: string;
+  /** The card's chat message exists from now on (its origin is noted by the caller). */
+  onCreated?: (messageId: string) => void;
   targetSlot: { id: string; personality: { name: string } };
 }) {
   const controller = new AbortController();
@@ -90,13 +110,18 @@ export function createConversationTaskCard(options: {
     run = next;
     if (!messageId) {
       messageId = createChatMessageId('agent-task');
-      runningTasks.set(messageId, () => {
+      const id = messageId;
+      options.onCreated?.(id);
+      runningTasks.set(id, () => {
         controller.abort();
         if (run.pendingApproval) resolveAgentLoopApproval(run.pendingApproval.id, 'deny');
         // Shown as stopped at once; a long step (a look at the screen takes up to half a
         // minute) still finishes in the background, but nothing runs after it.
         write({ ...run, pendingApproval: null, status: 'cancelled' });
+        runningTasks.delete(id);
+        syncStopWatch();
       });
+      syncStopWatch();
       desktopPetChatStore.addMessage({
         agentLoopRun: run,
         chatMode: options.chatMode,
@@ -122,6 +147,7 @@ export function createConversationTaskCard(options: {
     finish: (status, note) => {
       if (!messageId) return;
       runningTasks.delete(messageId);
+      syncStopWatch();
       statusNote = note ?? '';
       // The first job a new user got done: the starter guide may offer 小玲's real voice once.
       if (status === 'done') void import('../../../onboarding/onboardingVoiceHint').then((hint) => hint.offerRealVoiceOnce()).catch(() => undefined);
@@ -147,16 +173,20 @@ export function createConversationTaskCard(options: {
   let allowedForTask = false;
 
   /** Asks on this card; the step that is running shows "等你确认" until answered. */
-  const requestApproval = async ({ detail, irreversible = false, title }: { detail: string; irreversible?: boolean; title: string }) => {
+  const requestApproval = async ({ detail, irreversible = false, timeoutMs, title }: { detail: string; irreversible?: boolean; timeoutMs?: number; title: string }) => {
     const approvalId = createChatMessageId('agent-loop-approval');
     const running = [...run.steps].reverse().find((step) => step.status === 'running');
     // Registered before the card shows the question, so anything that reacts to the card
     // (the microphone, a spoken or typed answer) already finds it waiting.
-    const answer = waitForAgentLoopDecision(approvalId, null).then((decision) => {
+    // Nobody answered in time: a no for this step, but not the "不要" that ends "今天都允许".
+    let expired = false;
+    const limit = timeoutMs ? AbortSignal.timeout(timeoutMs) : null;
+    limit?.addEventListener('abort', () => { expired = true; }, { once: true });
+    const answer = waitForAgentLoopDecision(approvalId, limit).then((decision) => {
       if (decision === 'approve-day') allowedForTask = true;
       if (decision === 'approve-day') grantDailyApproval();
-      if (decision === 'deny') revokeDailyApproval();
-      return decision !== 'deny';
+      if (decision === 'deny' && !expired) revokeDailyApproval();
+      return isYes(decision);
     });
     write({
       ...run,
@@ -171,7 +201,7 @@ export function createConversationTaskCard(options: {
       ...run,
       pendingApproval: null,
       status: controller.signal.aborted ? 'cancelled' : 'running',
-      steps: run.steps.map((step) => (step.status === 'waiting' ? { ...step, approvalMs: (step.approvalMs ?? 0) + approvalMs, result: approved ? null : '你没有同意', status: approved ? 'running' : 'failed' } : step)),
+      steps: run.steps.map((step) => (step.status === 'waiting' ? { ...step, approvalMs: (step.approvalMs ?? 0) + approvalMs, result: approved ? null : expired ? '没有等到回答' : '你没有同意', status: approved ? 'running' : 'failed' } : step)),
     });
     return approved;
   };

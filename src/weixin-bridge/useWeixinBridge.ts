@@ -2,15 +2,15 @@ import { registerPhoneSender } from '../web-learning/phoneShare';
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { desktopPetChatStore } from '../chatStore';
 import type { DesktopPetChatSendOptions } from '../chatState';
-import { createChatImageAttachmentsFromFiles, MAX_CHAT_IMAGE_ATTACHMENTS } from '../components/chat/chatImageAttachmentUtils';
 import { pushFrontendRuntimeError, pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
-import { formatQqReplyText } from '../qq-bridge/qqBridgeRelay';
-import { wantsVoiceReply } from '../qq-bridge/qqBridgeSettings';
 import { getDesktopPetSlot } from '../multiPetRoster';
 import type { PetConfig } from '../types';
 import { replyToFamilyMember } from './weixinFamilyChat';
 import { normalizeWeixinBridgeSettings, type WeixinInboundMessage } from './weixinBridgeSettings';
 import { blobToBase64, createPhoneOwnerChannel, createPhoneVoiceQueue } from '../phone-channel/phoneOwnerChannel';
+import { PHONE_MESSAGE_FAILED, phonePicturesToAttachments } from '../phone-channel/phoneIncoming';
+import { formatQqReplyText } from '../phone-channel/phoneReplyRelay';
+import { wantsVoiceReply } from '../phone-channel/phoneVoiceWish';
 
 /**
  * Pictures from the phone that the PC could not download (12-02): a note goes with the text, so
@@ -32,15 +32,6 @@ type SendMessage = (textOverride?: string, options?: DesktopPetChatSendOptions) 
 
 // Voice goes as a video, which may be longer than a QQ voice message: about two minutes.
 const MAX_VOICE_CHARS = 600;
-
-async function dataUrlsToAttachments(dataUrls: string[]) {
-  const files: File[] = [];
-  for (const dataUrl of dataUrls.slice(0, MAX_CHAT_IMAGE_ATTACHMENTS)) {
-    const blob = await (await fetch(dataUrl)).blob();
-    files.push(new File([blob], `weixin-${files.length + 1}.${blob.type.split('/')[1] ?? 'jpg'}`, { type: blob.type }));
-  }
-  return createChatImageAttachmentsFromFiles(files);
-}
 
 export function useWeixinBridge({ config, configRef, sendMessage }: {
   config: PetConfig;
@@ -112,7 +103,7 @@ export function useWeixinBridge({ config, configRef, sendMessage }: {
       const petId = desktopPetChatStore.getState().activePetId;
       const slot = getDesktopPetSlot(current, petId);
       if (!slot) return;
-      const attachments = message.images.length ? await dataUrlsToAttachments(message.images) : [];
+      const attachments = message.images.length ? await phonePicturesToAttachments(message.images, 'weixin') : [];
       const text = await replyToFamilyMember({
         accountId: message.accountId, attachments, config: current, label: message.label, petId: slot.id, personality: slot.personality, text: message.text,
       });
@@ -127,19 +118,19 @@ export function useWeixinBridge({ config, configRef, sendMessage }: {
         const message = withMissedImagesNote(incoming);
         ownerAccountId = message.accountId;
         void phone.handleOwnerMessage({
-          attachments: () => (message.images.length ? dataUrlsToAttachments(message.images) : Promise.resolve([])),
+          attachments: () => (message.images.length ? phonePicturesToAttachments(message.images, 'weixin') : Promise.resolve([])),
           text: message.text,
           voice: message.voice,
         }).catch((error) => {
           pushFrontendRuntimeError('weixin-bridge', 'handling a phone message failed', error);
-          reply(message.accountId, '刚才没处理好这条消息，再发一次试试？');
+          reply(message.accountId, PHONE_MESSAGE_FAILED);
         });
         return;
       }
       const previous = familyQueues.get(incoming.accountId) ?? Promise.resolve();
       familyQueues.set(incoming.accountId, previous.then(() => handleFamilyMessage(incoming)).catch((error) => {
         pushFrontendRuntimeError('weixin-bridge', 'family message failed', error);
-        reply(incoming.accountId, '刚才没处理好这条消息，再发一次试试？');
+        reply(incoming.accountId, PHONE_MESSAGE_FAILED);
       }));
     };
 

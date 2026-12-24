@@ -1,7 +1,9 @@
 import { useEffect, useRef, type MutableRefObject } from 'react';
+import { readProactiveSpeechLog } from '../character-cognition/proactiveSpeechStore';
 import { desktopPetChatStore } from '../chatStore';
 import { desktopPetShellRuntime } from '../desktopShellRuntime';
 import { isLifeCompanionQuietHour } from '../life-companion/lifeCompanionScheduler';
+import { smallTalkMustWait } from '../life-companion/selfStartedSpeech';
 import {
   classifyLifeCompanionActivity,
   isDesktopPetForeground,
@@ -45,7 +47,9 @@ export function useDesktopActivityAwareness(configRef: MutableRefObject<PetConfi
       if (lastKindRef.current === activity.kind) stableCountRef.current += 1;
       else { lastKindRef.current = activity.kind; stableCountRef.current = 1; }
       const cooldownMs = settings.desktopActivityAwarenessIntervalMinutes * 60 * 1000;
-      if (stableCountRef.current < STABLE_POLLS || Date.now() - lastLineAtRef.current < cooldownMs) return;
+      // A concern she brought up counts as well: both are her starting to chat.
+      const lastChatAt = readProactiveSpeechLog().reduce((max, entry) => Math.max(max, entry.at), lastLineAtRef.current);
+      if (stableCountRef.current < STABLE_POLLS || Date.now() - lastChatAt < cooldownMs || smallTalkMustWait()) return;
       const chat = desktopPetChatStore.getState();
       if (chat.isTyping || chat.isSpeaking || chat.chatMode !== 'single') return;
       const watch = screenWatchStore.getState();
@@ -54,7 +58,10 @@ export function useDesktopActivityAwareness(configRef: MutableRefObject<PetConfi
       lastLineAtRef.current = Date.now();
       try {
         const line = await requestActivityLine(configRef.current, activity, askToWatch);
-        if (!disposed && postCompanionLine(configRef.current, line) && askToWatch) screenWatchStore.setState({ asking: true });
+        // Turned off, or watching started, while she was thinking of it: not said any more.
+        const { desktopActivityAwarenessEnabled, screenWatchConsented } = configRef.current.settings.lifeCompanion;
+        if (disposed || !desktopActivityAwarenessEnabled || screenWatchConsented || smallTalkMustWait()) return;
+        if (postCompanionLine(configRef.current, line) && askToWatch) screenWatchStore.setState({ asking: true });
       } finally {
         busy = false;
       }

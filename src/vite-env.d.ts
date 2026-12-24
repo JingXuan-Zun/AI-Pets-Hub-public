@@ -1054,13 +1054,15 @@ interface Window {
     /** Our own phone app (Android) over the home network (electron/phoneAppServer.cjs). */
     phoneApp?: {
       status: () => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppStatus>;
+      /** The chat takes phone messages from now on; earlier ones come at once. */
+      chatReady?: () => Promise<{ ok: boolean }>;
       start: () => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppStatus>;
       stop: () => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppStatus>;
       createPairing: () => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppPairing | { ok: false; error?: string }>;
       cancelPairing: () => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppStatus>;
       revokeDevice: (deviceId: string) => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppResult>;
       removeDevice: (deviceId: string) => Promise<import('./phone-app-bridge/phoneAppTypes').PhoneAppResult>;
-      push: (deviceId: string, event: string, data: unknown) => Promise<{ ok: boolean; delivered?: number; error?: string }>;
+      push: (deviceId: string, event: string, data: unknown) => Promise<{ ok: boolean; delivered?: number; error?: string; queued?: boolean }>;
       onStatus: (callback: (status: import('./phone-app-bridge/phoneAppTypes').PhoneAppStatus | null) => void) => () => void;
       onMessage: (callback: (message: import('./phone-app-bridge/phoneAppTypes').PhoneAppInboundMessage | null) => void) => () => void;
       onContextRequest: (callback: (request: { requestId: string } | null) => void) => () => void;
@@ -1100,8 +1102,14 @@ interface Window {
     /** Saves a diagnostics text file (no chat text, no keys) where the user picks. */
     exportDiagnostics?: () => Promise<{ cancelled?: boolean; error?: string; ok: boolean; path?: string }>;
     incidents?: import('./incidents/incidentTypes').IncidentBridge;
+    /** Playback, screen brightness, sound output, ending a stuck program (electron/computerControl/). */
+    computerControl?: (request: import('./platform-capabilities/computerControlTypes').ComputerControlRequest) => Promise<import('./platform-capabilities/computerControlTypes').ComputerControlResult>;
+    /** The computer's volume and mute (electron/volumeControlService.cjs). */
+    volumeControl?: (request: { action: 'mute' | 'unmute' | 'set' | 'up' | 'down' | 'status'; percent?: number }) => Promise<{
+      dryRun?: boolean; error?: string; level?: number; muted?: boolean; ok: boolean;
+    }>;
     /** Shutdown / restart (with a countdown), sleep, cancel, status (electron/powerControlService.cjs). */
-    powerControl?: (request: { action: 'shutdown' | 'restart' | 'sleep' | 'cancel' | 'status'; delaySeconds?: number; ignoreUnsaved?: boolean; reason?: string }) => Promise<{
+    powerControl?: (request: { action: 'shutdown' | 'restart' | 'sleep' | 'lock' | 'cancel' | 'status'; delaySeconds?: number; ignoreUnsaved?: boolean; reason?: string }) => Promise<{
       at?: number; cancelled?: boolean; command?: string[]; dryRun?: boolean; error?: string; kind?: string; ok: boolean; reason?: string;
       scheduled?: { at: number; kind: string } | null; seconds?: number; unsaved?: string[]; was?: { at: number; kind: string } | null;
     }>;
@@ -1353,6 +1361,11 @@ interface Window {
       x?: number;
       y?: number;
     }) => Promise<unknown>;
+    /** Her click marker and the double-Esc stop (electron/actionMarkerService.cjs). */
+    showActionMarker?: (request: { x: number; y: number; label?: string; color?: string; ttlMs?: number }) => Promise<{ ok: boolean; error?: string }>;
+    setActionStopWatch?: (active: boolean) => Promise<{ ok: boolean; watching: boolean }>;
+    muteActionStopWatch?: (ms: number) => Promise<unknown>;
+    onActionStopRequested?: (callback: () => void) => () => void;
     closeWindow?: (request?: {
       hwnd?: number;
       name?: string;

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readConfigNormalizationSource } from './harness/configNormalizationSource';
 import { MAX_DESKTOP_PET_COUNT } from '../src/desktopPetSlotLimits';
 import {
   addDesktopPetSlot,
@@ -112,7 +113,7 @@ assert.equal(
 );
 
 const settingsPanelSource = readProjectFile('src/components/SettingsPanel.tsx');
-const normalizationSource = readProjectFile('src/petConfigNormalization.ts');
+const normalizationSource = readConfigNormalizationSource();
 
 assert.match(settingsPanelSource, /handleAddPetSlot[\s\S]*onAddPetSlot:\s*handleAddPetSlot/);
 assert.match(settingsPanelSource, /handleRemovePetSlot[\s\S]*onRemovePetSlot:\s*handleRemovePetSlot/);

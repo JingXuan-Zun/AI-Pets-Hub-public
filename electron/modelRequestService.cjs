@@ -212,7 +212,9 @@ function createModelRequestService({ persistedConfigStore, fetchImpl = fetch, cr
         const endpoint = normalizeGeminiEndpoint(request.endpoint);
         const options = { apiKey: key, ...(endpoint ? { httpOptions: endpoint } : {}) };
         const client = createGeminiClient ? await createGeminiClient(key, options.httpOptions)
-          : new (await import('@google/genai')).GoogleGenAI(options);
+          // require, not import(): in a copy that was updated online import() does not find the npm
+          // modules of the exe, and Gemini could not be used there at all (found 12-25).
+          : new (require('@google/genai').GoogleGenAI)(options);
         // “读取模型”: the models this key can chat with (names without the “models/” prefix).
         if (listing) {
           const names = [];

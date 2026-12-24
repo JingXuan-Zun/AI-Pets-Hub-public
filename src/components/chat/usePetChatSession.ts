@@ -25,6 +25,7 @@ import {
   type NeuralMemoryReplyCompletedEvent,
 } from '../../neural-memory/useNeuralMemoryProposalCapture';
 import { useCharacterMemoryMaintenance } from '../../character-memory/useCharacterMemoryMaintenance';
+import { useMemoryDreaming } from '../../character-memory/useMemoryDreaming';
 import { useCharacterCognition } from '../../character-cognition/useCharacterCognition';
 import { useProactiveSpeech } from '../../character-cognition/useProactiveSpeech';
 import { useRelationshipSelfReview } from '../../character-cognition/useRelationshipSelfReview';
@@ -37,6 +38,7 @@ import { getDesktopPetSlot } from '../../multiPetRoster';
 
 // Read before anything at startup can change the chat partner.
 const initialChatTarget = loadChatTargetSnapshot();
+import { waitForQuietTurn } from './quietTurn';
 import { registerCompanionLineSpeaker } from '../../life-companion/companionLineSpeech';
 import { useWeixinBridge } from '../../weixin-bridge/useWeixinBridge';
 import { usePhoneAppBridge } from '../../phone-app-bridge/usePhoneAppBridge';
@@ -125,6 +127,8 @@ export function usePetChatSession({
   });
   const captureNeuralMemoryProposals = useNeuralMemoryProposalCapture({ configRef, onUpdateConfig });
   const maintainCharacterMemory = useCharacterMemoryMaintenance({ configRef, onUpdateConfig });
+  // 做梦: once a day she reads back the chat and checks her automatic memory against it.
+  useMemoryDreaming({ configRef, onUpdateConfig });
   const captureSharedUserMemory = useSharedUserMemoryCapture({ configRef, onUpdateConfig });
   const updateCharacterCognition = useCharacterCognition({ configRef });
   // 知识记忆人格: she sometimes looks back and proposes what she has grown into.
@@ -226,12 +230,24 @@ export function usePetChatSession({
     if (slot?.enabled) setActivePetId(slot.id);
     if (savedMode) setChatMode(savedMode);
   }, [config, setActivePetId, setChatMode]);
-  // Lines the character posts on her own are spoken too; skipped while a reply has the floor.
-  useEffect(() => registerCompanionLineSpeaker((text, petId) => {
-    const { isTyping, isSpeaking } = desktopPetChatStore.getState();
-    if (!isTyping && !isSpeaking) void playVoiceText(text, { petId });
-  }), [playVoiceText]);
-  useApprovalVoiceListener({ config, conversationActive: voiceInputController.conversation.active });
+  // Lines the character posts on her own are spoken too. While a reply has the floor they wait for
+  // its end (they used to stay silent: shown, never said); remarks on a game or the screen are still
+  // skipped, a minute later they would be about something else.
+  useEffect(() => {
+    let turn: Promise<unknown> = Promise.resolve();
+    return registerCompanionLineSpeaker((text, petId, options) => {
+      if (options?.live) {
+        const { isSpeaking, isTyping } = desktopPetChatStore.getState();
+        if (!isTyping && !isSpeaking) void playVoiceText(text, { petId, signal: options.signal });
+        return;
+      }
+      turn = turn.then(async () => {
+        if (await waitForQuietTurn()) await playVoiceText(text, { petId });
+      }).catch(() => undefined);
+    });
+  }, [playVoiceText]);
+  const askAboutWaitingStep = useCallback((text: string) => void sendMessage(text, { notAnApprovalAnswer: true }), [sendMessage]);
+  useApprovalVoiceListener({ config, conversationActive: voiceInputController.conversation.active, onQuestion: askAboutWaitingStep });
   useQqBridge({ config, configRef, sendMessage });
   useWeixinBridge({ config, configRef, sendMessage });
   usePhoneAppBridge({ config, configRef, sendMessage });
@@ -240,6 +256,7 @@ export function usePetChatSession({
     conversationActive: voiceInputController.conversation.active,
     onOpenChat,
     onWakeCharacter,
+    onQuestion: askAboutWaitingStep,
     publishStatusMessage,
     startConversation: voiceInputController.conversation.startConversation,
   });

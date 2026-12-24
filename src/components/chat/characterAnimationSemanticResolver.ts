@@ -208,14 +208,21 @@ export function createCharacterAnimationSemanticResolverInput(options: {
     options.maxOptions,
   );
 
+  // The library first, the message last: the provider bills a repeated beginning at a fiftieth, and
+  // this is asked with every message (12-24).
   return [
-    `User message: ${options.userInput.trim()}`,
-    `Local animation intent hint: ${resolverContext.diagnostics.localIntentHint}`,
-    '',
     'Action semantic index fields:',
     '- quality=strong means the action has a meaningful label, ID, clip name, or metadata.',
     '- quality=context means the strongest meaning comes from folder/path context.',
     '- quality=generic means names are mostly generic; use only with clear evidence.',
+    '',
+    'Full action semantic index:',
+    resolverContext.semanticIndex.entries.length
+      ? resolverContext.semanticIndex.entries.map(formatCharacterAnimationSemanticIndexEntry).join('\n')
+      : 'none',
+    '',
+    `User message: ${options.userInput.trim()}`,
+    `Local animation intent hint: ${resolverContext.diagnostics.localIntentHint}`,
     '',
     'Candidate focus from local semantic index:',
     resolverContext.focusedEntries.length
@@ -225,11 +232,6 @@ export function createCharacterAnimationSemanticResolverInput(options: {
             return `${formatCharacterAnimationSemanticIndexEntry(entry, index)} | localScore=${score}`;
           })
           .join('\n')
-      : 'none',
-    '',
-    'Full action semantic index:',
-    resolverContext.semanticIndex.entries.length
-      ? resolverContext.semanticIndex.entries.map(formatCharacterAnimationSemanticIndexEntry).join('\n')
       : 'none',
     '',
     'Choose the animation IDs now.',
@@ -253,6 +255,8 @@ async function defaultCharacterAnimationSemanticResolverModelCaller(
     request.userInput,
     request.systemInstruction,
     request.settings,
+    null,
+    true,
   );
 }
 

@@ -11,7 +11,9 @@ export type AppEvent =
   | { type: 'task.progress'; taskId: string; note: string }
   | { type: 'task.ended'; taskId: string; kind: string; title: string; petId: string | null; status: BackgroundTaskEnd; text: string }
   /** Her reply in the chat is complete (text, voice queued, expressions resolved). */
-  | { type: 'reply.finished'; messageId: string; petId: string | null };
+  | { type: 'reply.finished'; messageId: string; petId: string | null }
+  /** Its text is complete (or ended early); stickers and motions may still follow. */
+  | { type: 'reply.text'; messageId: string; state: 'done' | 'stopped' | 'error' };
 
 type Listener = (event: AppEvent) => void;
 

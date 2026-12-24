@@ -8,6 +8,7 @@ import {
   resolveVideoEmotionFolderNames,
 } from '../src/pet-runtime/video2d/videoLibraryEmotionFolders.ts';
 import {
+  describeVideoMediaError,
   resolveVideo2DNextStep,
   shouldLoopVideo2DBase,
   shouldQueueVideo2DEmotion,
@@ -16,6 +17,17 @@ import { readProjectSources } from './smokeTestHarness.ts';
 
 const require = createRequire(import.meta.url);
 const { createSequenceAssetStore } = require('../electron/sequenceAssetStore.cjs');
+
+// Media errors keep the browser's code and message, without file paths (12-18 soak).
+assert.equal(describeVideoMediaError(null), 'media error');
+assert.equal(describeVideoMediaError({ code: 3, message: 'PIPELINE_ERROR_DECODE: bad frame' }), 'media error 3: PIPELINE_ERROR_DECODE: bad frame');
+assert.ok(!describeVideoMediaError({ code: 4, message: 'cannot open desktop-pet-file://local/D:/x/y.webm now' }).includes('D:/x'));
+{
+  const queueSource = fs.readFileSync(new URL('../src/pet-runtime/video2d/useVideo2DPlaybackQueue.ts', import.meta.url), 'utf8');
+  assert.match(queueSource, /VIDEO_2D_FAILURE_PAUSE_MS/, 'failed-clip pause must end by itself');
+  const rendererSource = fs.readFileSync(new URL('../src/components/pet/PetVideo2DRenderer.tsx', import.meta.url), 'utf8');
+  assert.match(rendererSource, /describeVideoMediaError\(event\.currentTarget\.error\)/, 'renderer logs the media error code');
+}
 
 // Emotion folder names: defaults, user override replaces defaults, normalization.
 assert.ok(resolveVideoEmotionFolderNames('HAPPY').includes('开心'));

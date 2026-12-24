@@ -99,11 +99,45 @@ check(liveWatchStore.start('video') && liveWatchStore.getState().active && !live
 check(liveWatchStore.stop() && !liveWatchStore.getState().active && !liveWatchStore.stop(), 'stops once');
 const capability = BUILTIN_PLATFORM_CAPABILITIES.find((item) => item.id === 'life_companion.watch_along');
 check(Boolean(capability) && capability?.risk === 'change', 'watch_along capability is registered');
-check(capability?.confirmWhen?.({ on: true }) === true && capability?.confirmWhen?.({ on: false }) === false, 'starting is asked first, stopping is not');
-const context = {} as Parameters<NonNullable<typeof capability>['run']>[0];
+type Context = Parameters<NonNullable<typeof capability>['run']>[0];
+const agreed = new Map<string, string>();
+Object.assign(globalThis, { window: Object.assign(globalThis, { localStorage: { getItem: (key: string) => agreed.get(key) ?? null, setItem: (key: string, value: string) => { agreed.set(key, value); } } }) });
+const asked: Array<{ detail: string; irreversible?: boolean; title: string }> = [];
+let answer = false;
+let visionUrl = 'https://vision.example.com/v1';
+const context = {
+  configRef: { get current() { return { settings: { customApiUrl: visionUrl, customModelName: 'm', llmProvider: 'openai', visionMode: 'inherit-brain' } }; } },
+  requestApproval: async (request: (typeof asked)[number]) => { asked.push(request); return answer; },
+} as unknown as Context;
+check(!(await capability!.run({ ...context, requestApproval: undefined }, { on: true })).ok && !liveWatchStore.getState().active, 'nobody to ask: not started');
+check(!(await capability!.run(context, { on: true })).ok && !liveWatchStore.getState().active, 'a no: not started');
+check(asked[0].title.includes('整个屏幕') && asked[0].title.includes('vision.example.com') && asked[0].detail.includes('别的窗口'), 'the card says what she sees and where it goes');
+check(asked[0].irreversible === true, 'the first time is asked even after 今天都允许');
+answer = true;
 const started = await capability!.run(context, { on: true });
 check(started.ok && liveWatchStore.getState().active, 'the capability starts a session');
 const stopped = await capability!.run(context, { on: false });
 check(stopped.ok && !liveWatchStore.getState().active, 'the capability stops it');
+check(asked[1].irreversible === true && asked.length === 2, 'a no is not remembered as a yes; stopping is not asked');
+await capability!.run(context, { on: true });
+await capability!.run(context, { on: true });
+check(asked.length === 3 && asked[2].irreversible === false, 'the same service again: an everyday step, and nothing is asked while already watching');
+await capability!.run(context, { on: false });
+visionUrl = 'https://other.example.com/v1';
+await capability!.run(context, { on: true });
+check(asked[3].irreversible === true && asked[3].title.includes('other.example.com'), 'another service is a first time again');
+await capability!.run(context, { on: false });
+visionUrl = 'http://192.168.1.5:1234/v1';
+await capability!.run(context, { on: true });
+check(asked[4].irreversible === false && asked[4].title.includes('你自己的视觉模型'), 'a model at home keeps the pictures home');
+await capability!.run(context, { on: false });
+
+// An answer nobody knows is not a yes (12-24: a test sent 'reject' and the step went through).
+const approvals = await import('../src/components/chat/runController/agentLoopApprovalRegistry');
+for (const [decision, yes] of [['approve', true], ['approve-day', true], ['deny', false], ['reject', false], ['', false]] as const) {
+  const waiting = approvals.waitForAgentLoopApproval('card');
+  approvals.resolveAgentLoopApproval('card', decision as 'deny');
+  check(await waiting === yes, `answer "${decision}" → ${yes}`);
+}
 
 console.log(`live-watch smoke: ${checks} checks passed`);

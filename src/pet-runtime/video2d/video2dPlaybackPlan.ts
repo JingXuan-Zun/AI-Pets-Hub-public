@@ -9,6 +9,15 @@ export type Video2DNextStep =
 
 /** Consecutive playback failures tolerated before idle rotation pauses. */
 export const VIDEO_2D_MAX_CONSECUTIVE_FAILURES = 3;
+/** How long rotation rests after that many failures before it tries again. */
+export const VIDEO_2D_FAILURE_PAUSE_MS = 60_000;
+
+/** Media error code + browser message, without file paths (they are in modelUrl already). */
+export function describeVideoMediaError(error: { code?: number; message?: string } | null | undefined): string {
+  if (!error) return 'media error';
+  const message = String(error.message || '').replace(/(desktop-pet-file|file|https?):\/\/\S*/gi, '<url>').slice(0, 160);
+  return `media error ${error.code ?? '?'}${message ? `: ${message}` : ''}`;
+}
 
 /**
  * What to play after the current clip ends: a queued emotion first, then the

@@ -41,6 +41,8 @@ for (const route of ['single', 'story']) for (const fail of [false, true]) {
     exports: {},
     resolveSendInput: () => ({ outgoingText: 'message' }),
     desktopPetChatStore: { getState: () => ({ chatMode: 'single', isTyping: false }) },
+    // Notes that the user is at the computer (phone-channel/phoneTurn.ts).
+    notePcMessage: () => undefined,
     prepareSendRequest: async () => ({ requestToken: 7, currentChatState: { chatMode: route } }),
     createConversationToolActorGate: () => () => true,
     createConversationChatRuntime: () => null,

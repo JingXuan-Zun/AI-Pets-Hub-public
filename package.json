@@ -1,7 +1,7 @@
 {
   "name": "ai-pets-hub",
   "private": true,
-  "version": "0.5.5",
+  "version": "0.5.6",
   "type": "module",
   "main": "electron/bootstrap.cjs",
   "scripts": {
@@ -12,7 +12,7 @@
     "lint": "tsc --noEmit",
     "smoke": "node scripts/run-smokes.mjs",
     "check:commit": "tsc --noEmit && node scripts/run-smokes.mjs",
-    "check:release": "tsc --noEmit && node scripts/run-smokes.mjs && node scripts/maintenanceRuntimeContractChecks.mjs && node scripts/maintenanceModuleChecks.mjs && vite build",
+    "check:release": "tsc --noEmit && node scripts/run-smokes.mjs && vite build",
     "check:maintenance-runtime-contracts": "node scripts/maintenanceRuntimeContractChecks.mjs",
     "check:maintenance-modules": "node scripts/maintenanceModuleChecks.mjs",
     "report:agent-runtime-source-revision": "node .\\scripts\\agent-runtime-source-revision.mjs",

@@ -21,15 +21,33 @@ const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
+const { createPhoneAppFiles, uploadIdsOf } = require('./phoneAppFiles.cjs');
 
 const STATE_FILE = 'phone-app-state.json';
 const DEFAULT_PORT = 38720;
 const PAIRING_TTL_MS = 5 * 60 * 1000;
 const MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 const MAX_BODY_BYTES = 256 * 1024;
+/** A piece of a file (/file): about 1 MB, a third more as base64. */
+const MAX_PIECE_BODY_BYTES = 2 * 1024 * 1024;
+/** What this PC can do that older ones cannot; the app asks nothing else of an older PC. */
+const FEATURES = ['files'];
 const PING_MS = 25 * 1000;
 const FAIL_WINDOW_MS = 10 * 60 * 1000;
 const FAIL_LIMIT = 20;
+// The same message posted again (the phone got no answer in time and tried another address).
+const SEEN_MESSAGES_MS = 10 * 60 * 1000;
+const MAX_SEEN_MESSAGES = 200;
+// What the phone should still get after a gap in the connection. Voice and half-written text are
+// only worth something at the moment, so they are not kept.
+const KEPT_EVENTS = new Set(['reply', 'notice', 'image']);
+const MAX_WAITING = 60;
+const MAX_WAITING_CHARS = 20 * 1024 * 1024;
+const WAITING_MS = 24 * 60 * 60 * 1000;
+// A phone that left without closing the connection still looks connected for a while: replies of
+// the last minutes are sent once more when it is back (the app drops ids it already has).
+const RECENT_MS = 10 * 60 * 1000;
+const MAX_RECENT = 40;
 
 function base64url(buffer) {
   return Buffer.from(buffer).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -86,9 +104,10 @@ function listHostAddresses(interfaces = os.networkInterfaces()) {
 
 function createPhoneAppServer({
   userDataPath, log = () => undefined, emit = () => undefined, now = () => Date.now(), hostAddresses = listHostAddresses,
-  safeStorage = null, getSyncBundle = null,
+  safeStorage = null, getSyncBundle = null, filesPath = path.join(userDataPath, 'phone-files'),
 }) {
   const statePath = path.join(userDataPath, STATE_FILE);
+  const phoneFiles = createPhoneAppFiles({ log, now, saveDir: filesPath, tempDir: path.join(userDataPath, 'phone-uploads') });
   let state = null;
   let server = null;
   let listeningPort = 0;
@@ -97,6 +116,11 @@ function createPhoneAppServer({
   let saveTimer = null;
   const streams = new Map(); // deviceId -> Set<http.ServerResponse>
   const failures = new Map(); // remote address -> number[]
+  const seenMessages = new Map(); // deviceId + clientId -> time
+  const waiting = new Map(); // deviceId -> [{ at, event, json }]
+  const recent = new Map(); // deviceId -> [{ at, event, json }] (apps that know message ids)
+  const liveDevices = new Set(); // devices whose app knows message ids
+  const activities = new Map(); // deviceId -> what she is doing now, as last sent
 
   function loadState() {
     if (state) return state;
@@ -218,13 +242,13 @@ function createPhoneAppServer({
     res.end(JSON.stringify(body));
   }
 
-  function readBody(req) {
+  function readBody(req, maxBytes = MAX_BODY_BYTES) {
     return new Promise((resolve, reject) => {
       const chunks = [];
       let size = 0;
       req.on('data', (chunk) => {
         size += chunk.length;
-        if (size > MAX_BODY_BYTES) {
+        if (size > maxBytes) {
           reject(new Error('body too large'));
           req.destroy();
           return;
@@ -323,7 +347,46 @@ function createPhoneAppServer({
     return send(res, 200, { ...parts, ok: true, signature });
   }
 
+  /** True when this phone already sent this message (it then only gets an ok). */
+  function isRepeatedMessage(deviceId, clientId) {
+    if (!clientId) return false;
+    for (const [key, at] of seenMessages) if (now() - at > SEEN_MESSAGES_MS || seenMessages.size > MAX_SEEN_MESSAGES) seenMessages.delete(key);
+    const key = `${deviceId}\n${clientId}`;
+    if (seenMessages.has(key)) return true;
+    seenMessages.set(key, now());
+    return false;
+  }
+
+  function keep(store, deviceId, item, maxAge, maxCount) {
+    const list = [...(store.get(deviceId) ?? []), item].filter((entry) => now() - entry.at < maxAge).slice(-maxCount);
+    while (list.length > 1 && list.reduce((sum, entry) => sum + entry.json.length, 0) > MAX_WAITING_CHARS) list.shift();
+    store.set(deviceId, list);
+  }
+
+  // The server listens before the chat window has loaded; a message in those seconds was lost.
+  let chatReady = false;
+  const early = [];
+  function deliverMessage(payload) {
+    if (chatReady) return emit('desktop-pet:phone-app-message', payload);
+    early.push(payload);
+    if (early.length > 50) early.shift();
+    return undefined;
+  }
+  /** The chat window listens now. */
+  function markChatReady() {
+    chatReady = true;
+    if (early.length) log('messages from before the chat was ready', { count: early.length });
+    early.splice(0).forEach((payload) => emit('desktop-pet:phone-app-message', payload));
+    return { ok: true };
+  }
+
   function openEventStream(req, res, device) {
+    // One connection per phone. The app could open two when it came back to the front while still
+    // connecting, and then every reply arrived twice (12-21).
+    for (const old of [...(streams.get(device.id) ?? [])]) {
+      streams.get(device.id).delete(old);
+      old.end();
+    }
     res.writeHead(200, {
       'Access-Control-Allow-Origin': '*',
       'Cache-Control': 'no-store',
@@ -336,6 +399,16 @@ function createPhoneAppServer({
     set.add(res);
     streams.set(device.id, set);
     const ping = setInterval(() => res.write(`event: ping\ndata: ${now()}\n\n`), PING_MS);
+    const missed = [
+      ...(recent.get(device.id) ?? []).filter((entry) => now() - entry.at < RECENT_MS),
+      ...(waiting.get(device.id) ?? []).filter((entry) => now() - entry.at < WAITING_MS),
+    ].sort((a, b) => a.at - b.at);
+    // Now on their way, but not yet known to have arrived: kept a while like any other.
+    if (liveDevices.has(device.id)) for (const entry of waiting.get(device.id) ?? []) keep(recent, device.id, { ...entry, at: now() }, RECENT_MS, MAX_RECENT);
+    waiting.delete(device.id);
+    if (missed.length) log('sent again after a gap', { count: missed.length, device: device.id });
+    missed.forEach((entry) => res.write(`event: ${entry.event}\ndata: ${entry.json}\n\n`));
+    if (activities.has(device.id)) res.write(`event: activity\ndata: ${activities.get(device.id)}\n\n`);
     const close = () => {
       clearInterval(ping);
       set.delete(res);
@@ -378,7 +451,7 @@ function createPhoneAppServer({
       rest.delete('sig');
       pathAndQuery = `${url.pathname}?${rest.toString()}`;
     }
-    const body = req.method === 'POST' ? await readBody(req) : '';
+    const body = req.method === 'POST' ? await readBody(req, url.pathname === '/file' ? MAX_PIECE_BODY_BYTES : MAX_BODY_BYTES) : '';
     const result = authenticate({ ...auth, body, method: req.method ?? 'GET', pathAndQuery });
     if (!result.device) {
       noteFailure(remote);
@@ -387,20 +460,45 @@ function createPhoneAppServer({
     const device = result.device;
 
     if (req.method === 'GET' && url.pathname === '/hello') {
-      return send(res, 200, { deviceName: device.name, ok: true, pcId: loadState().pcId, pcName: os.hostname(), pcPublicKey: getPcKey().publicKeySpki });
+      return send(res, 200, { deviceName: device.name, features: FEATURES, ok: true, pcId: loadState().pcId, pcName: os.hostname(), pcPublicKey: getPcKey().publicKeySpki });
     }
     if (req.method === 'POST' && url.pathname === '/sync') return handleSync(res, device, body);
     if (req.method === 'GET' && url.pathname === '/events') return openEventStream(req, res, device);
+    if (req.method === 'POST' && url.pathname === '/file') return send(res, 200, phoneFiles.addPiece(device.id, JSON.parse(body || '{}')));
     if (req.method === 'POST' && url.pathname === '/message') {
       const payload = JSON.parse(body || '{}');
       const text = String(payload.text ?? '').slice(0, 8000);
-      if (!text.trim()) return send(res, 400, { error: 'empty', ok: false });
-      emit('desktop-pet:phone-app-message', {
+      const uploadIds = uploadIdsOf(payload.uploads);
+      if (!text.trim() && !uploadIds.length) return send(res, 400, { error: 'empty', ok: false });
+      if (typeof payload.alsoOnPc === 'boolean') liveDevices.add(device.id);
+      if (isRepeatedMessage(device.id, String(payload.clientId ?? ''))) {
+        log('repeated message ignored', { device: device.id });
+        return send(res, 200, { duplicate: true, ok: true });
+      }
+      let received = { files: [], images: [] };
+      if (uploadIds.length) {
+        let error = 'files-missing';
+        try {
+          if (phoneFiles.hasAll(device.id, uploadIds)) { received = phoneFiles.take(device.id, uploadIds); error = ''; }
+        } catch (failure) {
+          log('files not kept', failure instanceof Error ? failure.message : String(failure));
+          error = 'files-not-saved';
+        }
+        if (error) {
+          // Not taken: the phone may send the files again and then the same message.
+          seenMessages.delete(`${device.id}\n${String(payload.clientId ?? '')}`);
+          return send(res, 200, { error, ok: false });
+        }
+      }
+      deliverMessage({
+        ...(typeof payload.alsoOnPc === 'boolean' ? { alsoOnPc: payload.alsoOnPc } : {}),
         at: now(),
         clientId: String(payload.clientId ?? ''),
         deviceId: device.id,
         deviceName: device.name,
+        files: received.files,
         fromOwnerKey: true,
+        images: received.images,
         mode: payload.mode === 'group' ? 'group' : 'single',
         targetPetId: typeof payload.targetPetId === 'string' ? payload.targetPetId : '',
         text,
@@ -488,7 +586,7 @@ function createPhoneAppServer({
     device.revoked = true;
     saveState(true);
     for (const res of streams.get(deviceId) ?? []) res.end();
-    streams.delete(deviceId);
+    streams.delete(deviceId); waiting.delete(deviceId); recent.delete(deviceId); activities.delete(deviceId);
     log('phone revoked', { device: deviceId });
     emitStatus();
     return { ok: true };
@@ -501,20 +599,28 @@ function createPhoneAppServer({
     if (s.devices.length === before) return { error: '没有这台手机。', ok: false };
     saveState(true);
     for (const res of streams.get(deviceId) ?? []) res.end();
-    streams.delete(deviceId);
+    streams.delete(deviceId); waiting.delete(deviceId); recent.delete(deviceId); activities.delete(deviceId);
     emitStatus();
     return { ok: true };
   }
 
   /** Pushes an event to one phone, or to every connected phone when deviceId is empty. */
   function push(deviceId, event, data) {
-    const targets = deviceId ? [streams.get(deviceId) ?? new Set()] : [...streams.values()];
+    const targets = deviceId ? [[deviceId, streams.get(deviceId) ?? new Set()]] : [...streams.entries()];
+    const item = { at: now(), event, json: JSON.stringify(data ?? null) };
+    if (event === 'activity' && deviceId) activities.set(deviceId, item.json);
     let delivered = 0;
-    for (const set of targets) {
+    for (const [id, set] of targets) {
       for (const res of set) {
-        res.write(`event: ${event}\ndata: ${JSON.stringify(data ?? null)}\n\n`);
+        res.write(`event: ${event}\ndata: ${item.json}\n\n`);
         delivered += 1;
       }
+      if (set.size && KEPT_EVENTS.has(event) && liveDevices.has(id)) keep(recent, id, item, RECENT_MS, MAX_RECENT);
+    }
+    const known = deviceId && loadState().devices.some((d) => d.id === deviceId && !d.revoked);
+    if (!delivered && known && KEPT_EVENTS.has(event)) {
+      keep(waiting, deviceId, item, WAITING_MS, MAX_WAITING);
+      return { delivered, ok: false, queued: true };
     }
     return { delivered, ok: delivered > 0 };
   }
@@ -525,7 +631,7 @@ function createPhoneAppServer({
   }
 
   return {
-    autoStart, cancelPairing, createPairing, getStatus: snapshot, push, removeDevice, revokeDevice, start,
+    autoStart, cancelPairing, createPairing, getStatus: snapshot, markChatReady, push, removeDevice, revokeDevice, start,
     stop: () => stop(), stopForQuit: () => stop({ keepEnabled: true }),
   };
 }
@@ -542,6 +648,7 @@ function registerPhoneAppIpcHandlers({ ipcMain, service, log = () => undefined }
     });
   };
   handle('desktop-pet:phone-app-status', async () => service.getStatus());
+  handle('desktop-pet:phone-app-chat-ready', async () => service.markChatReady());
   handle('desktop-pet:phone-app-start', async () => service.start());
   handle('desktop-pet:phone-app-stop', async () => service.stop());
   handle('desktop-pet:phone-app-create-pairing', async () => service.createPairing());

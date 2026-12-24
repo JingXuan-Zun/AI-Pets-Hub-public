@@ -56,10 +56,8 @@ export function usePetContainerExternalSyncEffects({
   toggleVoiceEnabled,
   toggleVoiceInput,
 }: UsePetContainerExternalSyncEffectsOptions) {
-  useLayoutEffect(() => {
-    // Sync the shared runtime ref before passive movement effects can reuse stale config.
-    configRef.current = config;
-  }, [config, configRef]);
+  // configRef is a live ref (latestPetConfig.ts): it already reads the newest config, also right
+  // after a render, so movement ticks never see a stale one; no syncing assignment here (12-15).
 
   useEffect(() => {
     companionStatsTickAtRef.current = Date.now();

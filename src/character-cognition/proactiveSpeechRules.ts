@@ -5,6 +5,7 @@
 // back only the most eager one says hello), at most 8 a day.
 
 import { describeCognitionToday, describeConcernWithDay, effectiveCharge, isConcernResting } from './characterCognitionRules';
+import { SMALL_TALK_GAP_MS } from '../life-companion/selfStartedSpeech';
 import type { CharacterCognition, CognitionConcern } from './characterCognitionTypes';
 
 const MINUTE_MS = 60_000;
@@ -50,6 +51,8 @@ export interface ProactiveSpeechInput {
   lastUserMessageAt: number | null;
   /** Milliseconds since the last keyboard / mouse input, null when unknown. */
   idleMs: number | null;
+  /** When anyone last said something unasked, of any kind (selfStartedSpeech.ts). */
+  lastSelfStartedAt?: number;
   /** The user just came back after being away a while (one chance for a hello). */
   justCameBack: boolean;
   log: ProactiveSpeechEntry[];
@@ -87,12 +90,14 @@ export function wakeBlockedBy(input: Pick<ProactiveSpeechInput, 'enabled' | 'qui
 }
 
 /** The user's limits on speaking first (2026-11-06), or null when she may. With roleId, also her own 1/h. */
-export function talkBlockedBy(input: Pick<ProactiveSpeechInput, 'now' | 'log' | 'lastUserMessageAt' | 'justCameBack'> & { roleId?: string }) {
+export function talkBlockedBy(input: Pick<ProactiveSpeechInput, 'now' | 'log' | 'lastUserMessageAt' | 'lastSelfStartedAt' | 'justCameBack'> & { roleId?: string }) {
   const { now, log } = input;
   const limits = PROACTIVE_LIMITS;
   if (!input.justCameBack && input.lastUserMessageAt !== null && now - input.lastUserMessageAt < limits.afterUserMessageMs) {
     return '你刚说过话（10 分钟内不主动打扰）';
   }
+  const sinceAny = now - (input.lastSelfStartedAt ?? 0);
+  if (sinceAny >= 0 && sinceAny < SMALL_TALK_GAP_MS) return '刚说过别的（提醒、结果或看到的事），等一会儿';
   const today = log.filter((entry) => entry.at >= startOfLocalDay(now));
   if (today.length >= limits.perDay) return `今天已经主动说了 ${limits.perDay} 次`;
   const lastHour = log.filter((entry) => now - entry.at < HOUR_MS);

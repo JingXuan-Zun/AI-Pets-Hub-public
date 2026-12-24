@@ -1,4 +1,4 @@
-import type { ConversationTool, ConversationToolRuntime } from './conversationTools';
+import type { ConversationTool, ConversationToolRuntime } from './conversationToolContract';
 
 // The one way tools reach her: every source of tools (platform capabilities, memory, files,
 // desktop actions, web/skills/MCP, and later plugins) registers a provider here, and each

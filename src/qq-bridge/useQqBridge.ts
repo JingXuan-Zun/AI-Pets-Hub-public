@@ -4,10 +4,10 @@ import { pushFrontendRuntimeError, pushFrontendRuntimeLog } from '../frontendRun
 import type { PetConfig } from '../types';
 import { createOneBotClient, type OneBotImage, type OneBotPrivateMessage } from './oneBotClient';
 import type { DesktopPetChatSendOptions } from '../chatState';
-import { createChatImageAttachmentsFromFiles, MAX_CHAT_IMAGE_ATTACHMENTS } from '../components/chat/chatImageAttachmentUtils';
 import { normalizeQqBridgeSettings, resolveQqBridgeBlocker, usesSnowLumaHelpers } from './qqBridgeSettings';
 import { resolveConversationSttSettings } from '../voice/conversationSttModel';
 import { transcribeLocalVoice } from '../voice/runtime';
+import { MAX_PHONE_PICTURES, PHONE_MESSAGE_FAILED, phonePicturesToAttachments } from '../phone-channel/phoneIncoming';
 import { createPhoneOwnerChannel, limitVoiceText } from '../phone-channel/phoneOwnerChannel';
 
 // Phone QQ ⇄ the character: a private message from the owner's QQ goes into the phone's own
@@ -123,26 +123,25 @@ export function useQqBridge({ config, configRef, sendMessage }: {
         await phone.handleOwnerMessage({ attachments: () => receivePhoneImages(message.images), text, voice: Boolean(message.voiceFile) });
       } catch (error) {
         pushFrontendRuntimeError('qq-bridge', 'handling a phone message failed', error);
-        reply('刚才没处理好这条消息，再发一次试试？');
+        reply(PHONE_MESSAGE_FAILED);
       }
     };
 
-    // Pictures from the phone become image attachments, as if dropped into the chat window.
+    // QQ only gives an address; the shell downloads the picture.
     const receivePhoneImages = async (images: OneBotImage[]) => {
       const bridge = window.desktopPetShell?.snowLuma;
       if (!images.length || !bridge?.fetchImage) return [];
-      const files: File[] = [];
-      for (const image of images.slice(0, MAX_CHAT_IMAGE_ATTACHMENTS)) {
+      const pictures: string[] = [];
+      for (const image of images.slice(0, MAX_PHONE_PICTURES)) {
         const url = image.url || await client.getImageUrl(image.file).catch(() => '');
         const result = url ? await bridge.fetchImage(url) : { error: '没有下载地址', ok: false };
         if (!result.ok || !result.dataUrl) {
           pushFrontendRuntimeLog('qq-bridge', 'phone image not received', { error: result.error });
           continue;
         }
-        const blob = await (await fetch(result.dataUrl)).blob();
-        files.push(new File([blob], `qq-${files.length + 1}.${(result.mimeType ?? 'image/jpeg').split('/')[1] ?? 'jpg'}`, { type: blob.type }));
+        pictures.push(result.dataUrl);
       }
-      return createChatImageAttachmentsFromFiles(files);
+      return phonePicturesToAttachments(pictures, 'qq');
     };
     const transcribePhoneVoice = async (voiceFile: string) => {
       const wav = await client.getRecordWavBase64(voiceFile);

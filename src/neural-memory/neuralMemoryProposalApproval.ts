@@ -35,7 +35,12 @@ export type ProposalApprovalOutcome =
   | { config: null; message: string; ok: false };
 
 /** by: 'auto' when 自动记住 let it in; otherwise the user clicked or said 记住 (their word lifts the source cap). */
-export async function approveNeuralMemoryProposal(config: PetConfig, original: NeuralMemoryProposal, content: string, options: { by?: 'auto' | 'user' } = {}): Promise<ProposalApprovalOutcome> {
+/**
+ * `latest`: where the newest config is read once the memory is written (12-15, switching check: the
+ * config given at the start was returned with only the proposal removed, so a change made while the
+ * graph was being written — a speech speed set in the settings window — was undone).
+ */
+export async function approveNeuralMemoryProposal(config: PetConfig, original: NeuralMemoryProposal, content: string, options: { by?: 'auto' | 'user'; latest?: () => PetConfig } = {}): Promise<ProposalApprovalOutcome> {
   const proposal = keepMainMemoriesUntouched(config, original);
   if (proposal.scope === 'shared') {
     const withoutProposal = removeNeuralMemoryProposal(config, proposal.id);
@@ -67,7 +72,7 @@ export async function approveNeuralMemoryProposal(config: PetConfig, original: N
   }
   if (result.status === 'ok' || alreadyThere) {
     return {
-      config: removeNeuralMemoryProposal(config, proposal.id),
+      config: removeNeuralMemoryProposal(options.latest?.() ?? config, proposal.id),
       message: proposal.growth
         ? '已经是她的一部分了。在设置 → 知识记忆人格 → 人格节点的“成长日记”里能看到、改或删。'
         : proposal.replacesNodeId

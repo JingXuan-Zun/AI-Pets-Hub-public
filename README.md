@@ -60,7 +60,19 @@
 
 <a id="whats-new"></a>
 
-### 🆕 What's new (v0.5.5)
+### 🆕 What's new (v0.5.6)
+
+- **Much more of the computer** — Volume (also of a single program), playback, brightness, do not disturb, locking, window snapping and always-on-top, screen recording, clipboard; battery, disk space and what is using memory; startup programs. One sentence each, from QQ or WeChat too.
+- **Finds and reads files** — What was just downloaded, files by the words inside them, archives, getting things back from the Recycle Bin; reads PDF, Word, Excel and PowerPoint, writes real Word and Excel files, and reads up to sixty thousand characters in one go.
+- **Asks less, explains better** — Just looking no longer asks. Changes still do, and installing, uninstalling or emptying the bin asks every time. If a card is unclear, ask her about it out loud.
+- **She "dreams"** — Once a day, when idle, she reads the chat back and tidies her memories: adds what was missed, corrects what was wrong, each with the original words. If you never told her something, she says so.
+- **Faster** — The first word of small talk comes after about 0.8 s instead of 2; a character's own voice (GPT-SoVITS) is ready about three times faster.
+- **Stricter screen watching** — She only sees the window in front, and stops the moment you disconnect.
+- **Fixes** — Gemini did not work after updating inside the app, two windows changing settings at once could lose one change, a failed step could be shown as done, among others.
+
+The previous version (v0.5.5) brought several conversations per character, her own model, voice and speed, and 13 tones of voice. Full notes on [Releases](https://github.com/JingXuan-Zun/AI-Pets-Hub-public/releases).
+
+<details><summary>v0.5.5</summary>
 
 - **One character, several conversations** — A session column next to the character list: start blank or branch from a message; names become a summary of what was said. Each session keeps its own memories, and you can switch sessions from the phone too.
 - **Every character her own** — Her own model (she tells you when it is down and the global one stands in), her own voice and her own speech speed.
@@ -69,7 +81,7 @@
 - **Uses the computer without taking your mouse** — Buttons are pressed directly where possible; she can also unlock the locked screen for you (save the password and install the system helper in Settings).
 - **Fixes** — Stories leaking into each other, unfinished tasks shown as done, "next Monday" dates, and an activity area that stayed two screens wide after unplugging a monitor, among others.
 
-The previous version (v0.5.4) brought memories remembered by default, shutting down the computer, and online learning on her own decision. Full notes on [Releases](https://github.com/JingXuan-Zun/AI-Pets-Hub-public/releases).
+</details>
 
 <details><summary>v0.5.4</summary>
 

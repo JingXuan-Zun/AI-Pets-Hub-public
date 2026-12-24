@@ -35,6 +35,8 @@ export interface PreparedChatSendRequest {
   groupTaskCandidate?: GroupTaskCandidate;
   groupTaskResultReceipt?: GroupTaskResultReceipt;
   groupTaskConversationEvent?: GroupTaskConversationEvent;
+  /** The message came from a phone channel; absent = from the computer. */
+  phoneTurn?: import('../../phone-channel/phoneTurn').PhoneTurn;
   currentConfig: PetConfig;
   currentChatState: DesktopPetChatState;
   isGroupMode: boolean;
@@ -68,6 +70,7 @@ export interface RunPreparedChatSendRequestOptions {
       userAnimationIntentText?: string;
       browserSearchMode?: 'allow' | 'block' | 'force';
       groupInteractionPlan?: GroupChatInteractionPlan;
+      phoneTurn?: import('../../phone-channel/phoneTurn').PhoneTurn;
     },
   ) => Promise<{
     cancelled: boolean;

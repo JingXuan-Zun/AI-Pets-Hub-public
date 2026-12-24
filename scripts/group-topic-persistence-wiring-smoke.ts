@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readConfigNormalizationSource } from './harness/configNormalizationSource';
 import { readFileSync } from 'node:fs';
 
 const execution = [
@@ -7,7 +8,7 @@ const execution = [
 ].join('\n');
 const persistence = readFileSync('src/components/chat/group/topic/groupTopicPersistence.ts', 'utf8');
 const persistentConfig = readFileSync('src/persistentPetConfig.ts', 'utf8');
-const normalization = readFileSync('src/petConfigNormalization.ts', 'utf8');
+const normalization = readConfigNormalizationSource();
 const configTypes = readFileSync('src/types.ts', 'utf8');
 const defaults = readFileSync('src/constants.ts', 'utf8');
 

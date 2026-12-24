@@ -1,4 +1,4 @@
-import type { ConversationTool } from './conversationTools';
+import type { ConversationTool } from './conversationToolContract';
 import { resolveIconMovePosition } from './conversationDesktopIconTool';
 
 // "把记事本放到副屏右下角" moves an open window in one step. Without a tool for it the character

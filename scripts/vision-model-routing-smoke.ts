@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readConfigNormalizationSource } from './harness/configNormalizationSource';
 import { summarizeAgentVisualSnapshot } from '../src/services/geminiService.ts';
 import {
   normalizeVisionMode,
@@ -106,18 +107,17 @@ await assert.rejects(
 const {
   typesSource,
   constantsSource,
-  normalizationSource,
   serviceSource,
   visualSnapshotServiceSource,
   visionTabSource,
 } = readProjectSources({
   typesSource: 'src/types.ts',
   constantsSource: 'src/constants.ts',
-  normalizationSource: 'src/petConfigNormalization.ts',
-  serviceSource: 'src/services/geminiService.ts',
+  serviceSource: 'src/services/model-request/chatImageVision.ts',
   visualSnapshotServiceSource: 'src/services/agentVisualSnapshotService.ts',
   visionTabSource: 'src/components/settings/SettingsVisionTab.tsx',
 });
+const normalizationSource = readConfigNormalizationSource();
 
 assert.match(typesSource, /VisionMode/u);
 assert.match(constantsSource, /visionMode: 'auto'/u);

@@ -37,6 +37,9 @@ function runSession(configRef: MutableRefObject<PetConfig>) {
   const said: string[] = [];
   let fresh = false; let asking = false; let lastAskAt = -Infinity; let lastSpokeAt = -Infinity;
   let stopped = false;
+  // Stopping also cuts off the remark she is saying (the effect cleanup comes too late for that).
+  const session = new AbortController();
+  const unsubscribe = liveWatchStore.subscribe(() => { if (!liveWatchStore.getState().active) session.abort(); });
   let eyes: LiveWatchEyes | null = null;
   let ears: LiveWatchEars | null = null;
 
@@ -50,10 +53,10 @@ function runSession(configRef: MutableRefObject<PetConfig>) {
     liveWatchStore.setState({ busy: true });
     void askForLine(configRef.current, buildLiveLineInstruction({ heard, now, said, seen }))
       .then((reply) => {
-        if (stopped) return;
+        if (stopped || session.signal.aborted) return;
         if (isLivePass(reply)) { liveWatchStore.count({ passes: 1 }); return; }
         const line = cleanLiveLine(reply);
-        if (line && postCompanionLine(configRef.current, line)) {
+        if (line && postCompanionLine(configRef.current, line, session.signal)) {
           said.push(line); lastSpokeAt = clock();
           liveWatchStore.count({ spoken: 1 });
           liveWatchStore.setState({ lastLine: line });
@@ -86,6 +89,7 @@ function runSession(configRef: MutableRefObject<PetConfig>) {
   }, MAX_SESSION_MS);
   return () => {
     stopped = true;
+    session.abort(); unsubscribe();
     window.clearTimeout(limitTimer);
     eyes?.stop(); ears?.stop();
   };

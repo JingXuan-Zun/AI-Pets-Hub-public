@@ -1,4 +1,5 @@
 import { readChatMessageSource } from './chatMessageSource.mjs';
+import { readConfigNormalizationSource } from './harness/configNormalizationSource';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -85,10 +86,10 @@ assert.doesNotMatch(saveSource, /getDesktopPetSlots\(config\)[\s\S]*groupMemory/
 const repositorySource = fs.readFileSync('src/group-memory/groupMemoryRepository.ts', 'utf8');
 assert.match(repositorySource, /existing\.groupId !== record\.groupId/u);
 
-const normalizationSource = fs.readFileSync('src/petConfigNormalization.ts', 'utf8');
+const normalizationSource = readConfigNormalizationSource();
 assert.match(normalizationSource, /normalizeGroupMemoryRepository/u);
 assert.match(normalizationSource, /stripLegacyGroupMemory/u);
-const promptSource = fs.readFileSync('src/services/geminiPromptService.ts', 'utf8');
+const promptSource = fs.readFileSync('src/services/prompt/memoryContext.ts', 'utf8');
 assert.match(promptSource, /stripLegacyGroupMemory\(personality\.chatHistoryMemory\)/u);
 const graphAdapterSource = fs.readFileSync(
   'src/components/chat/group/memory/groupMemoryGraphAdapter.ts', 'utf8',

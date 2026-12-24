@@ -1,12 +1,14 @@
 const { createDevToolsClient } = require('./browserSearchDevToolsClient.cjs');
 
 const MAX_RESULT_TEXT_LENGTH = 6000;
+/** A page she was asked to read: a long article in one go (12-25). */
+const WHOLE_PAGE_LENGTH = 40_000;
 
-function normalizeExtractedText(text) {
+function normalizeExtractedText(text, limit = MAX_RESULT_TEXT_LENGTH) {
   return String(text || '')
     .replace(/\s+/g, ' ')
     .trim()
-    .slice(0, MAX_RESULT_TEXT_LENGTH);
+    .slice(0, limit);
 }
 
 function extractTextFromDocumentLike(documentLike) {
@@ -31,7 +33,7 @@ function extractTextFromDocumentLike(documentLike) {
   return [title, text].filter(Boolean).join('\n');
 }
 
-async function extractPageText(webSocketDebuggerUrl) {
+async function extractPageText(webSocketDebuggerUrl, limit) {
   const client = await createDevToolsClient(webSocketDebuggerUrl);
 
   try {
@@ -42,10 +44,10 @@ async function extractPageText(webSocketDebuggerUrl) {
       returnByValue: true,
     });
 
-    return normalizeExtractedText(result?.result?.value ?? '');
+    return normalizeExtractedText(result?.result?.value ?? '', limit);
   } finally {
     client.close();
   }
 }
 
-module.exports = { normalizeExtractedText, extractTextFromDocumentLike, extractPageText };
+module.exports = { WHOLE_PAGE_LENGTH, normalizeExtractedText, extractTextFromDocumentLike, extractPageText };

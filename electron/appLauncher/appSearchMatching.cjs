@@ -1,5 +1,7 @@
 const { BROWSER_CATEGORY_QUERIES } = require('./appLauncherConstants.cjs');
 
+const USUAL_BROWSER_WORDS = /^(?:用户|我|电脑|系统|自己|平时|平常|日常|经常|最|常|惯|一直|在|上|里|用|默认|那个|的)+(?=(?:网页)?浏览器$)/u;
+
 function normalizeSearchText(value) {
   return String(value || '')
     .trim()
@@ -37,7 +39,8 @@ function scoreAppNameMatch(appName, query) {
 }
 
 function isBrowserCategoryQuery(query) {
-  const normalizedQuery = normalizeSearchText(query);
+  // “我常用的浏览器”“电脑上的默认浏览器”: still just "the browser" (12-24).
+  const normalizedQuery = normalizeSearchText(query).replace(USUAL_BROWSER_WORDS, '');
   return BROWSER_CATEGORY_QUERIES
     .map(normalizeSearchText)
     .includes(normalizedQuery);

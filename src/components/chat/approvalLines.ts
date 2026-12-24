@@ -1,5 +1,5 @@
 import { getDesktopPetSlot } from '../../multiPetRoster';
-import { formatQqApprovalQuestion } from '../../qq-bridge/qqBridgeRelay';
+import { formatQqApprovalQuestion } from '../../phone-channel/phoneReplyRelay';
 import { settingsForPet } from '../../settings/apiProfiles';
 import type { ChatAgentApprovalDecision, PetConfig } from '../../types';
 import { HOW_TO_ANSWER } from './approvalExplain';

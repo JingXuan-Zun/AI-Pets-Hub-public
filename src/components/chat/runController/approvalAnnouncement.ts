@@ -131,6 +131,9 @@ export async function announceApprovalRequest(options: {
   // Spoken exactly when her replies are: the voice layer itself stays silent while 语音播报
   // (settings.voiceEnabled) is off, and group replies are not read out automatically.
   if (options.chatMode === 'group') return;
+  // 语音播报 off: nothing will be said, so there is nothing to wait for (it used to hold every
+  // confirmation for the 0.8 s silence check; fast rounds, 12-16).
+  if (config.settings.voiceEnabled === false) return;
   if (!await waitForSilence() || !options.isStillWaiting()) return;
   try {
     const { speakText } = await import('../../../services/voiceService');

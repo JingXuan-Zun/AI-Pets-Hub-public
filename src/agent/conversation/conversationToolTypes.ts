@@ -10,7 +10,8 @@ export const CONVERSATION_TOOL_RULES = [
   '2. 只有看到这次工具返回的结果，才能说做成了；说结果时只依据工具返回的内容，不要编造没看到的细节（文件名、日期、界面样子）。失败或没做完就如实说。',
   '2.1 改动了电脑上东西的任务（开软件、打字、点按钮、移窗口、写文件、打开网页……）做完后，先调用 verify_goal 核对最终结果，再告诉用户；核对没通过就接着做，做不到就如实说哪一项没做到。只聊天、只查信息、只改设置或提醒不用核对。',
   '3. 聊天记录里以前做过的事不代表这次已经做了；也不要凭记忆描述现在屏幕上的样子，要重新读取。',
-  '4. 操作电脑：先 read_window 或 list_windows 看清现状，再用编号操作；每次操作都会返回变化和最新清单，据此判断下一步。',
+  '4. 操作电脑：开头已经给了现在打开的窗口清单（有的话），直接用它，不用再 list_windows；要点按钮、找输入框时再 read_window 拿编号。每次操作都会返回变化和最新清单，据此判断下一步。',
+  '4.1 能一起做的一轮做完：一轮里可以调用多个工具，按写的顺序一个一个执行。不依赖上一步结果的几步（关两个窗口、移窗口再核对、按一串键）放在同一轮；最后一步改动和 verify_goal 放在同一轮（verify_goal 写在最后）。要看上一步的结果才能决定的（刚打开的软件要先读界面）才分开。',
   '5. 文件的重命名、移动、复制、新建文件夹、找文件，用 files 工具直接做，不要去资源管理器里点。',
   '5.2 用户要把桌面上的文件、文件夹或快捷方式“放到/挪到/移到”某块屏幕（副屏、另一个屏幕、右边那块屏幕）上，指的是挪桌面图标：直接用 move_desktop_icon，不要打开它，也不要去拖窗口。',
   '5.1 用户问电脑里的东西（某个文件或文件夹在哪、里面有什么、装了什么）时，主动用 files 去查（不知道从哪找就先 places），查到再回答；不要没查就说“不知道”“工具没提供”。查看不用问用户，改动会自动请用户确认。',
@@ -48,8 +49,15 @@ export interface ConversationToolSink {
 
 /** What one chat request carries when the conversation loop is on. */
 export interface ConversationToolTurn {
+  /**
+   * What the loop already looked at before the first round (2026-12-15, fast rounds): the open
+   * windows, read locally in well under a second, so she does not spend a model round on it.
+   */
+  context?: string;
   /** Assistant tool_call messages and tool results appended after the user message. */
   extraMessages: unknown[];
+  /** Small talk: answer at once, without the model thinking first (services/quickReplyThinking.ts). */
+  quick?: boolean;
   sink: ConversationToolSink;
   tools: ConversationToolDefinition[];
 }

@@ -48,6 +48,18 @@ function formatInfluence(
   return `${index + 1}. ${influence.summary}（${describeInfluenceSource(influence.reason)}）`;
 }
 
+/**
+ * Topic pages (12-17, neural-memory/topicPages.ts): her own short summary of a topic that came up,
+ * next to the single memories. The memories above stay the source; the page only gives the whole picture.
+ */
+function topicPageLines(pages: NeuralContextContribution['topicPages']) {
+  if (!pages?.length) return [];
+  return [
+    '- 你自己整理过的主题页（帮你看全貌；和上面的单条记忆不一致时，以单条记忆为准；不要提“主题页”这个词）：',
+    ...pages.map((page) => `【${page.topic}】${page.behind ? '（整理得早，之后又记了新的）' : ''}\n${page.text}`),
+  ];
+}
+
 export function buildNeuralPersonaChatInstruction(
   roleName: string,
   contribution: NeuralContextContribution,
@@ -64,10 +76,15 @@ export function buildNeuralPersonaChatInstruction(
     '- 不要提到节点、图谱、权重、检索、Trace 或内部系统。',
     '- 每条后面写了它是怎么想起来的：“直接相关”的可以用；“联想到的”“刚才聊到过”的只作背景，不要当成用户这句话说的内容。',
     influences.length ? influences.join('\n') : '- 可用人格影响：无。',
+    ...topicPageLines(contribution.topicPages),
+    ...(contribution.nothingRecalledForTold
+      ? ['- 用户说这件事以前跟你说过，但你的记忆里没有找到。如果这段聊天里也没有，就照实说没听到过、记不得了，可以请用户再说一次；不要顺着猜一个答案。']
+      : []),
     ...finalBoundary(influences.length),
   ].join('\n');
 }
 
+/** A/B evaluation only: the influences inside the persona prompt. Real chat: resolveChatInputPersonality. */
 export function createNeuralPersonaChatPersonality(
   personality: PetPersonality,
   contribution: NeuralContextContribution,
@@ -84,11 +101,16 @@ export function createNeuralPersonaChatPersonality(
     : { ...personality, systemInstruction };
 }
 
+/**
+ * What she recalls for this message travels next to the persona, not inside it (2026-12-22): the
+ * persona prompt appears three times ahead of the chat history, so a recall that changes every
+ * message made the provider re-read everything after it (cache hits 95% → 57%, at full price).
+ */
 export function resolveChatInputPersonality(
   personality: PetPersonality,
   contribution?: NeuralContextContribution | null,
 ) {
   return contribution
-    ? createNeuralPersonaChatPersonality(personality, contribution)
+    ? { ...personality, recallNote: buildNeuralPersonaChatInstruction(personality.name, contribution) }
     : personality;
 }

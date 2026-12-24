@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readConfigNormalizationSource } from './harness/configNormalizationSource';
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
@@ -213,9 +214,9 @@ assert.match(defaultsSource, /neuralPersonaProviderDataEgressConsent: false/u);
 assert.match(defaultsSource, /neuralPersonaPrivateProviderDataConsent: false/u);
 assert.match(defaultsSource, /neuralPersonaSemanticRetrievalEnabled: false/u);
 assert.match(defaultsSource, /neuralPersonaModelTagSuggestionsEnabled: false/u);
-const normalizationSource = fs.readFileSync(path.resolve('src/petConfigNormalization.ts'), 'utf8');
+const normalizationSource = readConfigNormalizationSource();
 assert.match(normalizationSource, /Math\.min\(30_000, Math\.max\(1_000/u);
-const cognitionSource = fs.readFileSync(path.resolve('src/services/geminiService.ts'), 'utf8');
+const cognitionSource = fs.readFileSync(path.resolve('src/services/model-request/geminiRequest.ts'), 'utf8');
 assert.match(cognitionSource, /config\.abortSignal = signal/u);
 assert.match(cognitionSource, /maxTokensOverride/u);
 const relationshipSource = fs.readFileSync(path.resolve(

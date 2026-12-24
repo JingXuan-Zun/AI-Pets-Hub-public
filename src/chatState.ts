@@ -21,6 +21,8 @@ export type GroupUserAttention = {
 export type DesktopPetChatBrowserSearchMode = 'allow' | 'block' | 'force';
 export type DesktopPetSpeechExpressionAction = 'EATING' | 'HAPPY' | 'SAD' | 'SLEEPING';
 export type DesktopPetChatSendOptions = {
+  /** Speech heard while a card waits, already found to be neither a yes nor a no: never answers the card. */
+  notAnApprovalAnswer?: boolean;
   agentFollowUpAction?: ChatAgentFollowUpAction;
   agentMode?: boolean;
   attachments?: ChatMessageImageAttachment[];
@@ -28,6 +30,8 @@ export type DesktopPetChatSendOptions = {
   storyDefinition?: StoryDefinition;
   /** The message came signed with the owner's own key (our phone app): it is the owner's own. */
   fromOwnerKey?: boolean;
+  /** Sent from a phone channel: her answer goes back there (phone-channel/phoneTurn.ts). */
+  phoneTurn?: import('./phone-channel/phoneTurn').PhoneTurn;
 };
 
 export type DesktopPetAnimationToolTriggerScheduleItem = {

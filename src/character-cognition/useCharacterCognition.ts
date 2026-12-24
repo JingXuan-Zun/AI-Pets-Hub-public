@@ -32,7 +32,8 @@ const MESSAGES_BEFORE_UPDATE = 6;
 const MODEL_TIMEOUT_MS = 60_000;
 // Thinking models count their thinking in this budget: at 1600 a DeepSeek update used all 1600
 // on thinking (finishReason: length) and returned no answer, so mood / concerns silently stayed
-// as they were (found 11-19). The JSON answer itself is small.
+// as they were (found 11-19). The JSON answer itself is small. 12-24: 4000 went the same way, the
+// dearest request of all and lost, so these are asked without thinking.
 const MODEL_MAX_TOKENS = 4000;
 const TASK_RECORD = /^【任务记录】/u;
 
@@ -66,6 +67,7 @@ export async function askModel(config: PetConfig, prompt: { payload: string; sys
   const { getConfiguredCognitionResponse } = await import('../services/geminiService');
   return getConfiguredCognitionResponse(prompt.payload, prompt.systemInstruction, config.settings, {
     maxTokensOverride: MODEL_MAX_TOKENS,
+    quick: true,
     task: 'understanding',
     timeoutMs: MODEL_TIMEOUT_MS,
   });

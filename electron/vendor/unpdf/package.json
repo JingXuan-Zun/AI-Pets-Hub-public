@@ -1,0 +1,90 @@
+{
+  "name": "unpdf",
+  "type": "module",
+  "version": "3.1.0",
+  "description": "PDF extraction and rendering across all JavaScript runtimes",
+  "author": "Johann Schopplich <hello@johannschopplich.com>",
+  "license": "MIT",
+  "homepage": "https://github.com/unjs/unpdf#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/unjs/unpdf.git"
+  },
+  "bugs": {
+    "url": "https://github.com/unjs/unpdf/issues"
+  },
+  "keywords": [
+    "cloudflare",
+    "edge",
+    "extract",
+    "parse",
+    "pdf",
+    "pdf.js",
+    "pdfjs-dist",
+    "rendering",
+    "serverless",
+    "text-extraction",
+    "workers"
+  ],
+  "sideEffects": false,
+  "imports": {
+    "#pdfjs-decoders": {
+      "workerd": "./lib/pdfjs-decoders-workerd.mjs",
+      "default": "./lib/pdfjs-decoders.mjs"
+    }
+  },
+  "exports": {
+    ".": {
+      "types": "./lib/index.d.mts",
+      "default": "./lib/index.mjs"
+    },
+    "./pdfjs": {
+      "types": "./lib/pdfjs.d.mts",
+      "default": "./lib/pdfjs.mjs"
+    }
+  },
+  "files": [
+    "lib"
+  ],
+  "peerDependencies": {
+    "@napi-rs/canvas": "^0.1.69 || ^1.0.0",
+    "pdfjs-dist": "*"
+  },
+  "peerDependenciesMeta": {
+    "@napi-rs/canvas": {
+      "optional": true
+    },
+    "pdfjs-dist": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@antfu/eslint-config": "^10.0.0",
+    "@arethetypeswrong/cli": "^0.18.5",
+    "@cloudflare/vitest-plugin": "^1.8.1",
+    "@napi-rs/canvas": "^1.1.1",
+    "@types/node": "^26.6.6",
+    "bumpp": "^12.3.0",
+    "eslint": "^10.14.0",
+    "oxfmt": "^0.80.0",
+    "pdfjs-dist": "~6.5.438",
+    "rolldown": "^1.3.2",
+    "tsdown": "^0.23.7",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.0"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "build:pdfjs": "node scripts/fetch-pdfjs-source.ts && rolldown --config pdfjs.rolldown.config.ts && mkdir -p dist/licenses && cp vendor/pdf.js/LICENSE dist/licenses/LICENSE_PDFJS && cp vendor/pdf.js/external/*/LICENSE_* dist/licenses",
+    "dev": "tsdown --watch",
+    "lint": "eslint .",
+    "lint:fix": "eslint . --fix",
+    "format": "oxfmt",
+    "format:check": "oxfmt --check",
+    "release": "bumpp",
+    "test": "vitest",
+    "test:attw": "attw --pack --profile esm-only",
+    "test:types": "tsc --noEmit",
+    "test:types:dist": "tsc -p test/types/tsconfig.json"
+  }
+}

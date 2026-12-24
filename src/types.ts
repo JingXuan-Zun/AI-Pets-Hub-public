@@ -58,6 +58,8 @@ export interface PetPersonality {
    * src/character-cognition). Added to the per-turn context after the chat history.
    */
   cognitionNote?: string;
+  /** This request only, never saved: the memories recalled for this message (neuralPersonaChatContextAssembly.ts). */
+  recallNote?: string;
   name: string;
   traits: string[];
   greeting: string;
@@ -526,6 +528,8 @@ export interface PetConfig {
     uiGlassTransparency: number;
     chatBubbleEnabled: boolean;
     chatStreamingEnabled: boolean;
+    /** Small talk is answered without the model thinking first; requests still think (default on). */
+    chatQuickReplyEnabled?: boolean;
     groupChatTurnDelayMs: number;
     /** Memories she proposes are remembered at once (default on; false = each one waits for 记住). */
     memoryAutoRemember?: boolean;

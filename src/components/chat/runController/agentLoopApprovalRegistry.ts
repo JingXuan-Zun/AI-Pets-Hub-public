@@ -40,8 +40,11 @@ export function waitForAgentLoopDecision(messageId: string, signal?: AbortSignal
   });
 }
 
+/** Only a clear yes is a yes: an answer nobody knows must not let a step through. */
+export const isYes = (decision: ChatAgentApprovalDecision) => decision === 'approve' || decision === 'approve-day';
+
 export function waitForAgentLoopApproval(messageId: string, signal?: AbortSignal | null) {
-  return waitForAgentLoopDecision(messageId, signal).then((decision) => decision !== 'deny');
+  return waitForAgentLoopDecision(messageId, signal).then(isYes);
 }
 
 /** True when the message belonged to the loop (and is now answered). */

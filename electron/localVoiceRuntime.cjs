@@ -17,7 +17,13 @@ const { createLocalVoiceBackendAssembly } = require('./localVoiceRuntimeBackendA
 const { createLocalVoiceServiceAssembly } = require('./localVoiceRuntimeServiceAssembly.cjs');
 const { createLocalVoiceResourceAssembly } = require('./localVoiceRuntimeResourceAssembly.cjs');
 const { createLocalVoiceCommandRunner } = require('./localVoiceRuntimeCommandRunner.cjs');
+const { removeLeftoverTranscriptionInputs } = require('./localVoiceRuntimeTranscription.cjs');
 const { spawnCommand, runInlinePythonScript } = createLocalVoiceCommandRunner();
+
+function cleanUpOnStartup({ cleanupGeneratedAudioCache, runtimeRoot, writeRuntimeLog }) {
+  cleanupGeneratedAudioCache('startup');
+  removeLeftoverTranscriptionInputs({ runtimeRoot, writeRuntimeLog });
+}
 
 function createLocalVoiceRuntime({ app, localVoiceLibrary, log, projectRoot }) {
   const { runtimeRoot, embeddedRunnerPath, generatedAudioCacheRoot,
@@ -75,7 +81,7 @@ function createLocalVoiceRuntime({ app, localVoiceLibrary, log, projectRoot }) {
     nextTranscriptionRequestId,
   });
 
-  cleanupGeneratedAudioCache('startup');
+  cleanUpOnStartup({ cleanupGeneratedAudioCache, runtimeRoot, writeRuntimeLog });
 
   return {
     cancelSynthesis,

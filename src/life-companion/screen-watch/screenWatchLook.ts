@@ -22,39 +22,68 @@ export type ScreenWatchLookResult =
   | { status: 'commented' | 'quiet'; summary: string; thumb: Uint8Array | null }
   /** Same picture as the last look: no vision call. */
   | { status: 'unchanged' }
+  /** The window in front could not be captured by itself. */
   | { status: 'no-frame' }
+  /** The user disconnected while this look was running: nothing of it is used. */
+  | { status: 'stopped' }
   | { status: 'vision-off'; message: string };
+
+const LOOK_STEPS = {
+  capture: captureScreenWatchFrame,
+  comment: requestWatchComment,
+  post: postCompanionLine,
+  recognize: summarizeAgentVisualSnapshot,
+  thumb: greyThumbFromDataUrl,
+};
 
 /** One look: capture the window in front, recognize it, and maybe say something about it. */
 export async function runScreenWatchLook(options: {
   activity: LifeCompanionActivity | null;
   activeWindow: ScreenWatchActiveWindow;
-  allowComment: boolean;
+  /** Asked again right before she thinks of a remark and before she says it: a look takes seconds. */
+  mayComment: () => boolean;
   config: PetConfig;
+  /** Aborted when the user disconnects; checked before every step that sends or says something. */
+  signal: AbortSignal;
   /** The last look's thumbnail: when given and the picture barely changed, nothing is called. */
   skipIfSameAs?: Uint8Array | null;
+  /** Replaced in tests. */
+  steps?: typeof LOOK_STEPS;
 }): Promise<ScreenWatchLookResult> {
-  const frame = await captureScreenWatchFrame(options.activeWindow);
+  const { signal, steps = LOOK_STEPS } = options;
+  const frame = await steps.capture(options.activeWindow);
+  if (signal.aborted) return { status: 'stopped' };
   if (!frame) return { status: 'no-frame' };
-  const thumb = await greyThumbFromDataUrl(frame.imageDataUrl);
+  const thumb = await steps.thumb(frame.imageDataUrl);
   if (options.skipIfSameAs && isFrameUnchanged(thumb, options.skipIfSameAs)) return { status: 'unchanged' };
+  if (signal.aborted) return { status: 'stopped' };
   let summary: string;
   try {
-    summary = readableScreenWatchSummary(await summarizeAgentVisualSnapshot({
+    summary = readableScreenWatchSummary(await steps.recognize({
       imageDataUrl: frame.imageDataUrl,
       promptMode: 'desktop',
       question: LOOK_QUESTION,
       settings: options.config.settings,
+      signal,
       sourceLabel: frame.sourceLabel,
     }));
   } catch (error) {
+    if (signal.aborted) return { status: 'stopped' };
     const message = error instanceof Error ? error.message : String(error);
     if (/vision model is disabled/iu.test(message)) return { status: 'vision-off', message };
     throw error;
   }
-  if (!options.allowComment) return { status: 'quiet', summary, thumb };
-  const comment = await requestWatchComment(options.config, summary, options.activity);
-  return comment && postCompanionLine(options.config, comment)
+  if (signal.aborted) return { status: 'stopped' };
+  if (!options.mayComment()) return { status: 'quiet', summary, thumb };
+  let comment: string | null;
+  try {
+    comment = await steps.comment(options.config, summary, options.activity, signal);
+  } catch (error) {
+    if (signal.aborted) return { status: 'stopped' };
+    throw error;
+  }
+  if (signal.aborted) return { status: 'stopped' };
+  return comment && options.mayComment() && steps.post(options.config, comment, signal)
     ? { status: 'commented', summary, thumb }
     : { status: 'quiet', summary, thumb };
 }

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readConfigNormalizationSource } from './harness/configNormalizationSource';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { readModuleProjectFile } from './projectModuleSource.mjs';
@@ -8,7 +9,7 @@ function readSource(relativeUrl: string) {
 }
 
 const typesSource = readSource('../src/types.ts');
-const normalizationSource = readSource('../src/petConfigNormalization.ts');
+const normalizationSource = readConfigNormalizationSource();
 const primaryLayerSource = readSource('../src/components/pet/PetAvatarLayer.tsx');
 const companionLayerSource = readSource('../src/components/pet/PetCompanionLayer.tsx');
 const visualRendererSource = readSource('../src/components/pet/PetVisualRenderer.tsx');

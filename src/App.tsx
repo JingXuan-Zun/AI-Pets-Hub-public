@@ -135,6 +135,7 @@ export default function App() {
   const {
     addLog,
     config,
+    getLatestConfig,
     handleUpdateConfig,
     isFatigueSleeping,
     logs,
@@ -219,6 +220,7 @@ export default function App() {
   } = useDesktopShellBridge({
     chatControllerRef,
     config,
+    getLatestConfig,
     interactiveDialogueActive,
     logs,
     screenCaptureOptions: activeScreenCaptureOptions,

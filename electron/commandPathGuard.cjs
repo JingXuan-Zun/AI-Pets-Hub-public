@@ -9,6 +9,17 @@ const { createSensitivePathPolicy } = require('./sensitivePathPolicy.cjs');
 // Names of the app's own files, wherever they are and however the path is spelled ($env:APPDATA…).
 const OWN_FILE_NAMES = ['.desktop-pet-mcp', 'desktop-pet-config', 'desktop-pet-chat-history', 'browser-search-profile'];
 
+/** Folder variables written out ($env:LOCALAPPDATA, %APPDATA%, $HOME, ~\\): the same place, so the same rule. */
+function expandFolders(command, env = process.env) {
+  const value = (name) => Object.entries(env).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1];
+  const home = value('USERPROFILE') ?? '';
+  return command
+    .replace(/\$(?:env:(\w+)|\{env:([^}]+)\})/giu, (match, name, braced) => value(name ?? braced) ?? match)
+    .replace(/%([^%\s]+)%/gu, (match, name) => value(name) ?? match)
+    .replace(/\$HOME\b/giu, () => home || '$HOME')
+    .replace(/(^|[\s"'])~(?=[\\/])/gu, (_match, before) => `${before}${home || '~'}`);
+}
+
 /** Path-looking parts of a command line: quoted strings and anything with a drive or share. */
 function pathCandidates(command) {
   const quoted = [...command.matchAll(/(["'])(.*?)\1/gu)].map((match) => match[2]);
@@ -29,7 +40,7 @@ function createCommandPathGuard({ protectedRoots = [] } = {}) {
         return '不能用：这条命令碰到了桌宠自己的数据或设置文件。要改设置请用 settings / plugins 工具（会先问用户）。';
       }
       if (cwd && policy.isSensitivePath(cwd)) return '不能在桌宠自己的数据文件夹里运行命令。';
-      if (pathCandidates(text).some((candidate) => policy.isSensitivePath(candidate))) {
+      if ([...pathCandidates(text), ...pathCandidates(expandFolders(text))].some((candidate) => policy.isSensitivePath(candidate))) {
         return '不能用：这条命令碰到了密钥、浏览器登录数据或桌宠自己的数据。';
       }
       return null;
@@ -37,4 +48,4 @@ function createCommandPathGuard({ protectedRoots = [] } = {}) {
   };
 }
 
-module.exports = { createCommandPathGuard, pathCandidates };
+module.exports = { createCommandPathGuard, expandFolders, pathCandidates };

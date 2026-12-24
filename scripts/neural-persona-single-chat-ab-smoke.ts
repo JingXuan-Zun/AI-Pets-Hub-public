@@ -12,7 +12,7 @@ import {
   createNeuralPersonaChatPersonality,
   resolveChatInputPersonality,
 } from '../src/services/neuralPersonaChatContextAssembly';
-import { buildCharacterReplySystemInstruction, resolveRoleKnowledgeAttachment } from '../src/services/geminiPromptService';
+import { buildCharacterReplyStableInstruction, buildCharacterReplySystemInstruction, buildCharacterReplyTurnContext, resolveRoleKnowledgeAttachment } from '../src/services/geminiPromptService';
 import type { PetConfig, PetPersonality } from '../src/types';
 import { NEURAL_PERSONA_PERSONALITY_SCENARIOS } from './fixtures/neural-persona-personality-scenario-fixture';
 import { NEURAL_PERSONA_RELATIONSHIP_SCENARIOS } from './fixtures/neural-persona-relationship-scenario-fixture';
@@ -85,7 +85,15 @@ function verifyNeuralBranch(index: number) {
     personality, result.contribution, { isolateClassicMemory: true },
   );
   const realChatPersonality = resolveChatInputPersonality(personality, result.contribution);
-  assert.ok(realChatPersonality.systemInstruction.includes('神经人格局部影响（低于 Persona Anchor）'));
+  assert.equal(realChatPersonality.systemInstruction, personality.systemInstruction, 'recall stays out of the persona (prompt cache)');
+  assert.ok(realChatPersonality.recallNote?.includes('神经人格局部影响（低于 Persona Anchor）'));
+  assert.equal(buildCharacterReplyStableInstruction(realChatPersonality, settings), buildCharacterReplyStableInstruction(personality, settings),
+    'the cacheable part is the same whatever is recalled');
+  for (const prompt of [buildCharacterReplyTurnContext(realChatPersonality, settings, [], scenario.input.query),
+    buildCharacterReplySystemInstruction(realChatPersonality, settings, [], scenario.input.query)]) {
+    assert.equal(prompt.split('神经人格局部影响（低于 Persona Anchor）').length, 2, 'recall sent exactly once');
+    result.contribution.influences.forEach((influence) => assert.ok(prompt.includes(influence.summary)));
+  }
   assert.equal(realChatPersonality.userMemory, CLASSIC_MEMORY, 'real neural chat must keep role memory');
   assert.equal(realChatPersonality.chatHistoryMemory, CLASSIC_MEMORY, 'real neural chat must keep chat memory');
   assert.equal(resolveRoleKnowledgeAttachment(realChatPersonality, scenario.input.query)?.content, CLASSIC_KNOWLEDGE,

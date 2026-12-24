@@ -7,7 +7,9 @@ import {
   isDesktopPetForeground,
   lifeCompanionActivityKey,
 } from '../life-companion/screen-watch/lifeCompanionActivity';
+import { SMALL_TALK_GAP_MS, smallTalkMustWait } from '../life-companion/selfStartedSpeech';
 import { postCompanionLine } from '../life-companion/screen-watch/screenWatchComment';
+import type { ScreenWatchActiveWindow } from '../life-companion/screen-watch/screenWatchCapture';
 import { runScreenWatchLook } from '../life-companion/screen-watch/screenWatchLook';
 import { isScreenWatchRefusal } from '../life-companion/screen-watch/screenWatchRefusal';
 import { understandYesNo } from '../components/chat/yesNoAnswer';
@@ -86,17 +88,19 @@ export function useLifeCompanionScreenWatch(options: {
   useEffect(() => { screenWatchStore.setState({ watching: consented }); }, [consented]);
   useEffect(() => {
     if (!consented) return undefined;
-    let disposed = false;
+    // Ends the running look at once when the user disconnects: what it was going to say is not said.
+    const session = new AbortController();
+    const unsubscribe = screenWatchStore.subscribe(() => { if (!screenWatchStore.getState().watching) session.abort(); });
     const poll = async () => {
       const settings = configRef.current.settings.lifeCompanion;
       if (screenWatchStore.getState().looking || isLifeCompanionQuietHour(settings)) return;
       const result = await desktopPetShellRuntime.listRunningApps({ includeWindows: true }) as {
         ok?: boolean;
-        activeWindow?: { displayId?: string | null; hwnd?: number | null; processName?: string; title?: string } | null;
+        activeWindow?: (ScreenWatchActiveWindow & { processName?: string }) | null;
       };
       const processName = result.activeWindow?.processName ?? '';
       const title = result.activeWindow?.title ?? '';
-      if (disposed || !result.ok || isDesktopPetForeground(processName, title)) return;
+      if (session.signal.aborted || !result.ok || isDesktopPetForeground(processName, title)) return;
       const key = lifeCompanionActivityKey({ processName, title });
       const now = Date.now();
       const sinceLook = now - lastLookRef.current.at;
@@ -109,14 +113,20 @@ export function useLifeCompanionScreenWatch(options: {
       screenWatchStore.setState({ looking: true });
       try {
         const look = await runScreenWatchLook({
-          activeWindow: { displayId: result.activeWindow?.displayId, hwnd: result.activeWindow?.hwnd, title },
+          activeWindow: result.activeWindow ?? {},
           activity: classifyLifeCompanionActivity(processName, title),
-          allowComment: now - lastLookRef.current.commentAt >= gaps.comment,
+          // A shorter gap than usual when the user chose one: they asked her to watch and talk.
+          mayComment: () => Date.now() - lastLookRef.current.commentAt >= gaps.comment && !smallTalkMustWait(Date.now(), Math.min(gaps.comment, SMALL_TALK_GAP_MS)),
           config: configRef.current,
+          signal: session.signal,
           // Same window: only look again when the picture changed (wake-on-change).
           skipIfSameAs: switched ? null : lastLookRef.current.thumb,
         });
-        if (disposed) return;
+        if (session.signal.aborted || look.status === 'stopped') return;
+        if (look.status === 'no-frame') {
+          screenWatchStore.setState({ lastSummary: '现在这个窗口没法单独看，这次先不看' });
+          return;
+        }
         if (look.status === 'unchanged') {
           screenWatchStore.setState({ skippedUnchanged: screenWatchStore.getState().skippedUnchanged + 1 });
           return;
@@ -130,6 +140,7 @@ export function useLifeCompanionScreenWatch(options: {
           setConsent(applyConfig, false);
         }
       } catch (error) {
+        if (session.signal.aborted) return;
         screenWatchStore.setState({ lastSummary: `这次没看清：${error instanceof Error ? error.message : String(error)}` });
       } finally {
         screenWatchStore.setState({ looking: false });
@@ -137,6 +148,6 @@ export function useLifeCompanionScreenWatch(options: {
     };
     const timer = window.setInterval(() => { void poll(); }, POLL_INTERVAL_MS);
     void poll();
-    return () => { disposed = true; window.clearInterval(timer); };
+    return () => { session.abort(); unsubscribe(); window.clearInterval(timer); };
   }, [applyConfig, configRef, consented]);
 }

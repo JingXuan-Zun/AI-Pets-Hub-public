@@ -98,6 +98,8 @@ function signedHeaders(key, deviceId, counter, method, pathAndQuery, body = '', 
   assert.equal(r.status, 401, 'tampered body');
   r = await request(port, 'POST', '/message', { body, headers: signedHeaders(key, deviceId, 8, 'POST', '/message', body) });
   assert.equal(r.status, 200);
+  assert.equal(emitted.some((e) => e.channel === 'desktop-pet:phone-app-message'), false, 'kept until the chat window listens');
+  server.markChatReady();
   const message = emitted.find((e) => e.channel === 'desktop-pet:phone-app-message')?.payload;
   assert.equal(message.text, '你好');
   assert.equal(message.fromOwnerKey, true);
@@ -144,9 +146,91 @@ function signedHeaders(key, deviceId, counter, method, pathAndQuery, body = '', 
   assert.equal(bundle.globalModel.endpoint, 'https://global.example.com/v1/chat/completions');
   assert.equal(JSON.stringify(r.body).includes('sk-'), false, 'keys never in the clear');
 
+  // 12-21: one connection per phone, a repeated post counts once, replies survive a gap.
+  let counter = 100;
+  const post = async (payload) => {
+    const text = JSON.stringify(payload);
+    counter += 1;
+    return request(port, 'POST', '/message', { body: text, headers: signedHeaders(key, deviceId, counter, 'POST', '/message', text) });
+  };
+  const openEvents = () => new Promise((resolve, reject) => {
+    counter += 1;
+    const at = Date.now();
+    const q = new URLSearchParams({ counter: String(counter), device: deviceId, time: String(at) });
+    q.set('sig', sign(key.privateKey, signedRequestText({ body: '', counter, method: 'GET', pathAndQuery: `/events?${q}`, time: at })));
+    const stream = { closed: false, text: '' };
+    stream.req = http.get({ host: '127.0.0.1', path: `/events?${q}`, port }, (res) => {
+      res.on('data', (chunk) => { stream.text += chunk; if (stream.text.includes('event: hello')) resolve(stream); });
+      res.on('end', () => { stream.closed = true; });
+      res.on('error', () => undefined);
+    });
+    stream.req.on('error', (error) => { if (!stream.text) reject(error); });
+  });
+  const pause = () => new Promise((resolve) => { setTimeout(resolve, 80); });
+  const count = (stream, word) => stream.text.split(word).length - 1;
+  await pause();
+  assert.deepEqual(server.push(deviceId, 'reply', { messageId: 'gap', text: '断线时说的' }), { delivered: 0, ok: false, queued: true });
+  assert.equal(server.push(deviceId, 'voice', { index: 1 }).queued, undefined, 'voice is not kept');
+  assert.equal(server.push('nobody', 'reply', {}).queued, undefined, 'only for paired phones');
+  const first = await openEvents();
+  await pause();
+  assert.equal(count(first, '"gap"'), 1, 'sent when the phone is back');
+  const second = await openEvents();
+  await pause();
+  assert.equal(first.closed, true, 'the older connection is closed');
+  assert.equal(server.push(deviceId, 'reply', { messageId: 'once', text: '一次' }).delivered, 1);
+  await pause();
+  assert.equal(count(first, '"once"') + count(second, '"once"'), 1);
+  const before = emitted.filter((e) => e.channel === 'desktop-pet:phone-app-message').length;
+  assert.equal((await post({ alsoOnPc: false, clientId: 'same', text: '在吗' })).body.duplicate, undefined);
+  assert.equal((await post({ alsoOnPc: false, clientId: 'same', text: '在吗' })).body.duplicate, true);
+  const inbound = emitted.filter((e) => e.channel === 'desktop-pet:phone-app-message').slice(before);
+  assert.equal(inbound.length, 1, 'answered once');
+  assert.equal(inbound[0].payload.alsoOnPc, false);
+  // An app that knows ids gets the last replies again, in case the connection had silently died.
+  server.push(deviceId, 'reply', { messageId: 'recent', text: '刚说的' });
+  server.push(deviceId, 'activity', { kind: 'tool', label: '启动记事本' });
+  const third = await openEvents();
+  await pause();
+  assert.equal(count(third, '"recent"'), 1);
+  assert.ok(third.text.indexOf('"once"') < third.text.indexOf('"recent"'), 'in the old order');
+  assert.equal(count(third, '启动记事本'), 1, 'what she is doing now');
+  third.req.destroy();
+
+  // Files and pictures: signed pieces, then the message that carries them.
+  const postTo = (where, body) => {
+    counter += 1;
+    const json = JSON.stringify(body);
+    return request(port, 'POST', where, { body: json, headers: signedHeaders(key, deviceId, counter, 'POST', where, json) });
+  };
+  const messages = () => emitted.filter((e) => e.channel === 'desktop-pet:phone-app-message');
+  const bytes = crypto.randomBytes(1_500_000);
+  const piece = (index) => bytes.subarray(index * 1_000_000, (index + 1) * 1_000_000).toString('base64');
+  const file = { kind: 'file', mimeType: 'application/pdf', name: '..\\..\\报告?.pdf', size: bytes.length, uploadId: 'upload-1' };
+  assert.deepEqual((await postTo('/file', { ...file, data: piece(1), index: 1 })).body, { next: 0, ok: true }, 'unknown upload starts at 0');
+  assert.deepEqual((await postTo('/file', { ...file, data: piece(0), index: 0 })).body, { done: false, next: 1, ok: true });
+  assert.equal((await postTo('/file', { ...file, data: piece(0), index: 0 })).body.next, 1, 'the same piece twice counts once');
+  const total = messages().length;
+  assert.equal((await postTo('/message', { clientId: 'f1', text: '看', uploads: ['upload-1'] })).body.error, 'files-missing', 'not before it is complete');
+  assert.equal((await postTo('/file', { ...file, data: piece(1), index: 1 })).body.done, true);
+  assert.equal((await postTo('/file', { data: 'iVBORw0KGgo=', index: 0, kind: 'image', mimeType: 'image/png', name: 'a.png', size: 8, uploadId: 'upload-2' })).body.done, true);
+  assert.equal((await postTo('/message', { clientId: 'f1', text: '', uploads: ['upload-1', 'upload-2'] })).body.ok, true, 'files without words');
+  assert.equal(messages().length, total + 1);
+  const carried = messages().at(-1).payload;
+  assert.deepEqual(carried.images, ['data:image/png;base64,iVBORw0KGgo=']);
+  assert.equal(path.dirname(carried.files[0].path), path.join(dir, 'phone-files'), 'stays in its folder');
+  assert.ok(fs.readFileSync(carried.files[0].path).equals(bytes));
+  assert.equal((await postTo('/message', { clientId: 'f1', text: '', uploads: ['upload-1', 'upload-2'] })).body.duplicate, true);
+  await postTo('/file', { ...file, data: 'AAAA', index: 0, size: 3, uploadId: 'upload-3' });
+  await postTo('/message', { clientId: 'f2', text: 'x', uploads: ['upload-3'] });
+  assert.notEqual(messages().at(-1).payload.files[0].path, carried.files[0].path, 'never over an earlier file');
+  assert.equal((await postTo('/file', { ...file, data: 'AAAA', index: 0, size: 200 * 1024 * 1024, uploadId: 'upload-4' })).body.error, 'too-large');
+  assert.equal(fs.readdirSync(path.join(dir, 'phone-uploads')).length, 0, 'nothing left behind');
+  assert.equal((await request(port, 'POST', '/file', { body: JSON.stringify({ ...file, data: 'AAAA', index: 0 }) })).status, 401, 'unsigned is refused');
+
   // Revoked: refused from then on.
   assert.equal(server.revokeDevice(deviceId).ok, true);
-  r = await request(port, 'GET', '/hello', { headers: signedHeaders(key, deviceId, 20, 'GET', '/hello') });
+  r = await request(port, 'GET', '/hello', { headers: signedHeaders(key, deviceId, 900, 'GET', '/hello') });
   assert.equal(r.status, 401);
 
   const saved = JSON.parse(fs.readFileSync(path.join(dir, 'phone-app-state.json'), 'utf8'));

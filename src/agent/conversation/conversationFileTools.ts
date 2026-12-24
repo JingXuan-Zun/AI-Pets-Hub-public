@@ -1,5 +1,7 @@
 import { desktopPetShellRuntime } from '../../desktopShellRuntime';
-import type { ConversationTool } from './conversationTools';
+import { computerControl } from '../../platform-capabilities/computerControlTypes';
+import { changeMany, CHANGING_EXTRA_ACTIONS, DOCUMENT, EXTRA_FILE_ACTIONS, expandWildcards, pathList, readDocumentText, runExtraFileAction, sizeText, sliceText, timeText, WRITABLE_DOCUMENT } from './conversationFileExtras';
+import type { ConversationTool } from './conversationToolContract';
 
 // File operations through the local file service instead of clicking through Explorer:
 // renaming in Explorer by mouse took 28 rounds in a live run, the service does it in one.
@@ -33,7 +35,7 @@ const CHANGE_ACTIONS: Record<string, { label: string; service: string }> = {
   write: { label: '写入文件', service: 'write_text_file' },
 };
 const LIST_LIMIT = 80;
-const READ_MAX_BYTES = 12_000;
+const READ_MAX_BYTES = 512 * 1024;
 
 function str(args: Record<string, unknown>, key: string) {
   const value = args[key];
@@ -42,8 +44,8 @@ function str(args: Record<string, unknown>, key: string) {
 
 function formatEntry(entry: FileEntry) {
   const kind = entry.kind === 'directory' ? '📁' : '📄';
-  const size = entry.kind === 'directory' || typeof entry.sizeBytes !== 'number' ? '' : ` ${entry.sizeBytes < 1024 ? `${entry.sizeBytes}B` : `${Math.round(entry.sizeBytes / 1024)}KB`}`;
-  return `${kind} ${entry.path ?? entry.name ?? ''}${size}`;
+  const size = entry.kind === 'directory' || typeof entry.sizeBytes !== 'number' ? '' : ` ${sizeText(entry.sizeBytes)}`;
+  return `${kind} ${entry.path ?? entry.name ?? ''}${size}${entry.modifiedAt ? ` ${timeText(entry.modifiedAt)}` : ''}`;
 }
 
 async function call<T>(promise: Promise<unknown> | undefined): Promise<T> {
@@ -51,7 +53,20 @@ async function call<T>(promise: Promise<unknown> | undefined): Promise<T> {
 }
 
 // Actions that change files (or open one in a program); the task then ends with verify_goal.
-const CHANGING_FILE_ACTIONS = new Set(['write', 'rename', 'move', 'copy', 'create_folder', 'trash', 'open_file']);
+const CHANGING_FILE_ACTIONS = new Set(['write', 'rename', 'move', 'copy', 'create_folder', 'trash', 'open_file', ...CHANGING_EXTRA_ACTIONS]);
+
+/** A real Word or Excel file instead of text with that ending (which Word refuses to open). */
+async function writeDocument(runtime: { requestApproval: (request: { detail: string; irreversible?: boolean; title: string }) => Promise<boolean> }, path: string, args: Record<string, unknown>) {
+  const content = typeof args.text === 'string' ? args.text : '';
+  if (!content.trim()) return 'write 需要 text（要写的内容）。';
+  if (str(args, 'mode') === 'append') return '失败：Word 和 Excel 不能追加。先 read 出来，连同新内容用 overwrite 重写，或另存一个新文件。';
+  const overwrite = str(args, 'mode') === 'overwrite';
+  const title = `${overwrite ? '覆盖' : '新建'}${/\.docx$/iu.test(path) ? ' Word 文档' : ' Excel 表格'}：${path}`;
+  const detail = [title, overwrite ? '注意：原来的内容和排版都会被换掉。' : '', `内容：${content.length > 200 ? `${content.slice(0, 200)}…` : content}`].filter(Boolean).join('\n');
+  if (!await runtime.requestApproval({ detail, irreversible: overwrite, title })) return '用户没有同意，这一步没有执行。不要再重复请求，直接告诉用户。';
+  const result = await computerControl({ action: 'write_document', kind: 'files', overwrite, path, text: content });
+  return result.ok ? `已写好：${result.path ?? path}` : `失败：${result.error ?? '没有写成'}`;
+}
 
 export const conversationFileTool: ConversationTool = {
   changesState: (args) => CHANGING_FILE_ACTIONS.has(str(args, 'action')),
@@ -62,21 +77,27 @@ export const conversationFileTool: ConversationTool = {
         '直接操作电脑上的文件和文件夹（比在资源管理器里点鼠标快且准）：',
         'places 列出常用位置（桌面、下载、文档、各个盘、桌宠程序文件夹、语音包和语音识别模型的文件夹），不需要 path；',
         'open 在资源管理器里打开文件夹（文件则打开所在文件夹并选中它），只在用户想看里面的内容或位置时用；open_file 用默认程序打开一个文件（app 写程序名就用那个程序打开：记事本、WPS、VS Code、Photoshop……电脑上装了的都行），要打开文档、表格、图片时用它，不要用 run_command；把桌面上的东西挪到别的屏幕要用 move_desktop_icon，不要用 open；',
-        'list 列出文件夹内容；search 在文件夹里按名字找（会找子文件夹）；read 读文本文件；',
-        'rename 重命名（new_name 只写新名字）；move / copy 到 to 文件夹；create_folder 新建文件夹（path 是新文件夹的完整路径）；trash 移到回收站；',
-        'write 写文本文件（path 是文件完整路径，text 是内容；mode 默认 create 只新建，已有文件时用 append 追加到末尾，或 overwrite 覆盖）。新建、写文本文件用 write，不要用 run_command。',
+        'list 列出文件夹内容；search 在文件夹里按名字找（会找子文件夹）；recent 列出文件夹里最新的文件（“刚下载的那个”就看下载文件夹，那里没有就问用户存在哪，不要挨个盘翻；days 只看最近几天）；search_content 找里面写了某些字的文件（文本、Word、Excel、PPT、PDF）；size 看占多大、里面什么最占地方（“C 盘什么最占地方”就用 C:\\）；',
+        'read 读文件里的文字：文本、Word（docx）、Excel（xlsx）、PPT（pptx）、PDF 都能读，六万字以内一次读完，更长的才分段（offset）；',
+        'rename 重命名（new_name 只写新名字）；move / copy 到 to 文件夹；create_folder 新建文件夹（path 是新文件夹的完整路径）；trash 移到回收站；move / copy / trash 一次处理很多文件就写 paths（可以用通配符，例如 D:\\下载\\*.png），只问用户一次，不要一个一个来；rename_many 批量改名（paths 和 new_names 一一对应）；',
+        'zip 压缩（path 或 paths，to 可选）；unzip 解压（zip、7z、rar、tar，会解到一个新文件夹）；bin_list 看回收站、bin_restore 找回删掉的文件（query 写名字，不写就是最近删的那个）、bin_empty 清空回收站；print 打印；',
+        'write 写文本文件（path 是文件完整路径，text 是内容；mode 默认 create 只新建，已有文件时用 append 追加到末尾，或 overwrite 覆盖）。新建、写文本文件用 write，不要用 run_command。path 以 .docx 或 .xlsx 结尾就会写成真正的 Word / Excel：Word 里 # 是标题、- 是要点、|a|b| 是表格；Excel 一行是一行，格子之间用 Tab 分开。',
         '路径用完整的绝对路径。不知道路径时：先 places，再用 search / list 在相关位置里找；资源管理器窗口的地址栏也能用 read_window 读到。',
         '查看类操作（places、list、search、read、open、open_file）直接做；会改动文件的操作每次都会请用户确认。',
       ].join(''),
       name: 'files',
       parameters: {
         properties: {
-          action: { enum: ['places', 'list', 'search', 'read', 'open', 'open_file', 'rename', 'move', 'copy', 'create_folder', 'trash', 'write'], type: 'string' },
+          action: { enum: ['places', 'list', 'search', 'read', 'open', 'open_file', 'rename', 'move', 'copy', 'create_folder', 'trash', 'write', ...Object.keys(EXTRA_FILE_ACTIONS)], type: 'string' },
           app: { description: 'open_file 用什么程序打开（可选）：不写用默认程序；写程序名（中文或英文都行，例如 记事本、WPS、VS Code）', type: 'string' },
           mode: { description: 'write 的方式：create 新建（默认，已有同名文件会失败）、append 追加、overwrite 覆盖', enum: ['create', 'append', 'overwrite'], type: 'string' },
+          days: { description: 'recent：只看最近几天的（可选）', type: 'number' },
+          new_names: { description: 'rename_many 的新名字（含扩展名），和 paths 一一对应', items: { type: 'string' }, type: 'array' },
+          offset: { description: 'read：从第几个字开始读（接着上次读到的地方）', type: 'number' },
+          paths: { description: '一次处理多个文件时写在这里（完整路径，可以有通配符）', items: { type: 'string' }, type: 'array' },
           new_name: { description: 'rename 的新名字（含扩展名），例如 “报告.docx”', type: 'string' },
           path: { description: '文件或文件夹的完整路径；search 时是在哪个文件夹里找；places 不需要', type: 'string' },
-          query: { description: 'search 的关键词（文件名的一部分）', type: 'string' },
+          query: { description: 'search 的关键词（文件名的一部分）；search_content 要找的字；bin_restore 要找回的文件名', type: 'string' },
           text: { description: 'write 要写进去的文字', type: 'string' },
           to: { description: 'move / copy 的目标文件夹完整路径', type: 'string' },
         },
@@ -98,6 +119,15 @@ export const conversationFileTool: ConversationTool = {
         ...(result.folders ?? []).map((folder) => `📁 ${folder.label}：${folder.path}`),
         `💽 盘：${(result.drives ?? []).join('  ')}`,
       ].join('\n');
+    }
+    const extra = await runExtraFileAction(runtime, action, args);
+    if (extra !== null) return extra;
+    if (['copy', 'move', 'trash'].includes(action) && (pathList(args).length > 1 || /[*?]/u.test(pathList(args)[0] ?? ''))) {
+      const paths = await expandWildcards(pathList(args));
+      if (typeof paths === 'string') return paths;
+      const folder = str(args, 'to');
+      if (action !== 'trash' && !folder) return `${action} 需要 to（目标文件夹）。`;
+      return changeMany(runtime, CHANGE_ACTIONS[action].label, paths.map((sourcePath) => ({ action: CHANGE_ACTIONS[action].service, ...(folder ? { destinationDirectory: folder } : {}), sourcePath })), { irreversible: action === 'trash', to: folder });
     }
     if (!path) return '需要 path（完整路径）；不知道路径时先用 places。';
     if (action === 'open') {
@@ -127,10 +157,21 @@ export const conversationFileTool: ConversationTool = {
       return matches.length ? [`找到 ${matches.length} 个${result.truncated ? '（还有更多）' : ''}：`, ...matches.map(formatEntry)].join('\n') : `在 ${path} 里没有找到名字包含“${query}”的文件。`;
     }
     if (action === 'read') {
+      const offset = Math.max(0, Math.round(Number(args.offset) || 0));
+      if (DOCUMENT.test(path)) return readDocumentText(path, offset);
       const result = await call<FileResult>(desktopPetShellRuntime.readTextFile({ maxBytes: READ_MAX_BYTES, path }));
       if (!result.ok) return `失败：${result.error ?? '读不了这个文件'}`;
-      return result.text ?? result.content ?? '（文件是空的）';
+      const content = result.text ?? result.content ?? '';
+      // Older Chinese programs wrote GBK, which comes out as question marks when read as UTF-8.
+      // A file over half a megabyte came only in part: the other way reads all of it.
+      if (content.includes('\uFFFD') || result.truncated) {
+        const whole = await readDocumentText(path, offset);
+        if (!whole.startsWith('失败')) return whole;
+        if (result.truncated) return `${sliceText(content, offset)}\n（这个文件太大，只读到前面一部分，后面的没有读到。照实告诉用户。）`;
+      }
+      return sliceText(content || '（文件是空的）', offset);
     }
+    if (action === 'write' && WRITABLE_DOCUMENT.test(path)) return writeDocument(runtime, path, args);
     const change = CHANGE_ACTIONS[action];
     if (!change) return `不支持的 action “${action}”。`;
     const newName = str(args, 'new_name');

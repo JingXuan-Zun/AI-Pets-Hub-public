@@ -2,22 +2,26 @@ import type { MutableRefObject } from 'react';
 import { listBackgroundTasks } from '../agent/background/backgroundTasks';
 import { desktopPetChatStore } from '../chatStore';
 import type { DesktopPetChatSendOptions } from '../chatState';
-import type { ChatMessageImageAttachment } from '../types';
+import type { ChatMessage, ChatMessageImageAttachment } from '../types';
 import { findPendingApproval, replyWhileApprovalWaits } from '../components/chat/approvalExplain';
 import { composeApprovalAck, composeApprovalQuestion } from '../components/chat/approvalLines';
 import { latestPendingAgentLoopApprovalId } from '../components/chat/runController/agentLoopApprovalRegistry';
 import { judgeApprovalAnswerWithModel, resolvePendingApprovalBySpeech } from '../components/chat/voiceApproval';
 import { expressionLibraryBridge } from '../expression/expressionLibraryBridge';
 import { pushFrontendRuntimeError, pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
-import { sendInPhoneConversation } from '../phoneChatTarget';
+import { subscribeAppEvents } from '../events/appEvents';
+import { phoneChatTarget, sendInPhoneConversation } from '../phoneChatTarget';
 import { notePhoneMessage, phoneVoiceRequestedSince } from '../phoneVoiceReply';
-import { collectQqRelayOutgoing, createQqRelaySent, createQqRelayState, formatQqReplyText, type QqRelayState } from '../qq-bridge/qqBridgeRelay';
-import { synthesizeBridgeVoice } from '../qq-bridge/bridgeVoiceAudio';
-import { wantsVoiceReply } from '../qq-bridge/qqBridgeSettings';
+import { collectQqRelayOutgoing, createQqRelaySent, createQqRelayState, formatQqReplyText, type QqRelayState } from './phoneReplyRelay';
+import { synthesizeBridgeVoice } from './bridgeVoiceAudio';
+import { wantsVoiceReply } from './phoneVoiceWish';
 import type { PetConfig } from '../types';
 import { resolvePetVoiceSettings } from '../voice/petVoiceSettings';
 import { prepareSpeechText } from '../voice/speechText';
-import { notePhoneChannelUsed, phoneRelayReason, readAway } from '../web-learning/phoneShare';
+import { AWAY_AFTER_MS, notePhoneChannelUsed, phoneRelayReason, readAway, type RelayReason } from '../web-learning/phoneShare';
+import { createPhoneLiveRelay, type PhonePush } from './phoneLiveRelay';
+import { createPhoneLiveVoice } from './phoneLiveVoice';
+import { lastPcMessage, replyOrigin, replyTextState, type PhoneTurn } from './phoneTurn';
 
 // The owner's phone conversation, shared by every phone channel (audit 12-01 item 8, 2026-12-03).
 //
@@ -65,6 +69,8 @@ export interface PhoneChannelIO {
   /** How long a voice reply may be (a WeChat video may be longer than a QQ voice message). */
   maxVoiceChars: number;
   voiceMode: () => 'mirror' | 'always' | 'off';
+  /** Our own app: messages carry ids and are sent while they are written (phoneLiveRelay.ts). */
+  live?: { push: PhonePush };
 }
 
 export interface OwnerPhoneMessage {
@@ -75,6 +81,69 @@ export interface OwnerPhoneMessage {
   attachments: () => Promise<ChatMessageImageAttachment[]>;
   /** Signed with the owner's own key (our phone app), not guessed from the channel. */
   fromOwnerKey?: boolean;
+  /** Our own app: what this message asked for (电脑也一起播) and whether it takes live events. */
+  turn?: Omit<PhoneTurn, 'channel'>;
+}
+
+const FIRST_PIECE_MAX = 24;
+
+/** A long first piece is cut at its first comma-like pause (after a few characters). */
+export function withShortFirstPiece(pieces: string[]) {
+  const [first, ...rest] = pieces;
+  if (!first || first.length <= FIRST_PIECE_MAX) return pieces;
+  const match = /^(.{6,}?[，,、；;：:])(.+)$/su.exec(first);
+  return match ? [match[1], match[2].trim(), ...rest].filter(Boolean) : pieces;
+}
+
+const SECOND_PIECE_MAX = 40;
+const LATER_PIECE_MAX = 80;
+const TINY_PIECE = 4;
+
+function sentencesOf(pieces: string[]) {
+  return pieces.flatMap((piece) => piece.match(/[^。！？!?…～~\n]+[。！？!?…～~]*[」』”"）)]*/gu) ?? [piece])
+    .map((sentence) => sentence.trim()).filter(Boolean);
+}
+
+/** A sentence longer than max, cut at its pauses (commas) into pieces of at most about max. */
+function cutAtPauses(sentence: string, max: number) {
+  if (sentence.length <= max) return [sentence];
+  const out: string[] = [];
+  let current = '';
+  for (const part of sentence.match(/[^，,、；;：:]+[，,、；;：:]*/gu) ?? [sentence]) {
+    if (current && current.length + part.length > max) { out.push(current); current = ''; }
+    current += part;
+  }
+  if (current) out.push(current);
+  return out;
+}
+
+/**
+ * Our app plays clip by clip. Short clips start her voice sooner but cost more to make (each
+ * synthesis has a fixed overhead), so the first clip is small (fastStart) and the later ones are
+ * whole sentences joined up to about LATER_PIECE_MAX characters: while she says a long clip the
+ * next one is ready, so there are no long silences between clips.
+ */
+export function splitGrowingVoicePieces(pieces: string[], fastStart: boolean) {
+  const sentences = sentencesOf(pieces);
+  const out: string[] = [];
+  if (fastStart && sentences.length) {
+    out.push(...withShortFirstPiece([sentences.shift()!]));
+  }
+  // The clip after a small one is medium-sized, so it is ready soon too; then full size.
+  let current = '';
+  const maxNow = () => (out.length <= 1 ? SECOND_PIECE_MAX : LATER_PIECE_MAX);
+  for (const sentence of sentences.flatMap((item) => cutAtPauses(item, SECOND_PIECE_MAX))) {
+    if (current && current.length + sentence.length > maxNow()) { out.push(current); current = ''; }
+    current += sentence;
+  }
+  if (current) out.push(current);
+  // Tiny bits ("嗯。") ride with a neighbour instead of a clip of their own.
+  return out.reduce<string[]>((acc, piece) => {
+    const last = acc.length - 1;
+    if (last >= 0 && (piece.length < TINY_PIECE || acc[last].length < TINY_PIECE)) acc[last] += piece;
+    else acc.push(piece);
+    return acc;
+  }, []);
 }
 
 /** Her own voice (the character's voice pack) in the channel's form, one after another. */
@@ -112,6 +181,7 @@ export function createPhoneOwnerChannel({ configRef, io, sendMessage }: {
   let awayState = { away: false, since: 0 };
   const log = (message: string, details?: Record<string, unknown>) => pushFrontendRuntimeLog(io.logTag, message, details);
   const queueVoice = createPhoneVoiceQueue(configRef, io);
+  const live = io.live ? createLiveChannel({ awayState: () => awayState, configRef, io, lastPhoneMessageAt: () => lastPhoneMessageAt, push: io.live.push, wantsVoice: () => wantsVoiceNow() }) : null;
 
   // Image stickers go as pictures, after the text they belong to.
   const sendSticker = async (assetId: string) => {
@@ -146,14 +216,26 @@ export function createPhoneOwnerChannel({ configRef, io, sendMessage }: {
     const options: DesktopPetChatSendOptions = {
       ...(attachments.length ? { attachments } : {}),
       ...(message.fromOwnerKey ? { fromOwnerKey: true } : {}),
+      phoneTurn: { channel: io.channel, ...message.turn },
     };
-    await sendInPhoneConversation(configRef.current, () => sendMessage()(message.text, Object.keys(options).length ? options : undefined));
+    const endTurn = live?.beginTurn(message.turn);
+    try {
+      await sendInPhoneConversation(configRef.current, () => sendMessage()(message.text, options));
+    } finally {
+      endTurn?.();
+    }
   };
+
+  const wantsVoiceNow = () => (voiceReplies || phoneVoiceRequestedSince(lastPhoneMessageAt)) && io.voiceMode() !== 'off';
 
   // Her chat goes to the phone after a phone message, while something started there is still
   // going, or while the user is away from the computer (phoneShare.ts phoneRelayReason).
   const flush = () => {
     const reason = phoneRelayReason({ away: awayState.away, channel: io.channel, lastPhoneMessageAt, now: Date.now(), workOngoing: workOngoing() });
+    if (live) {
+      live.flush(reason);
+      return;
+    }
     if (!reason) {
       relay = null;
       return;
@@ -181,7 +263,7 @@ export function createPhoneOwnerChannel({ configRef, io, sendMessage }: {
       item.stickerAssetIds.forEach((assetId) => { void sendSticker(assetId); });
       // Voice follows the text it says, in order. Checked again here: when she turns voice off in
       // this very reply, that reply is already text only.
-      if ((voiceReplies || phoneVoiceRequestedSince(lastPhoneMessageAt)) && voiceOn() && item.petId && item.speechText) queueVoice(item.petId, item.speechText);
+      if (wantsVoiceNow() && item.petId && item.speechText) queueVoice(item.petId, item.speechText);
       // A question waiting for a yes/no is read out too, in the voice of the character doing the task.
       if (!item.petId && item.speechText && voiceOn()) queueVoice(desktopPetChatStore.getState().activePetId, item.speechText);
     });
@@ -194,12 +276,124 @@ export function createPhoneOwnerChannel({ configRef, io, sendMessage }: {
     checkAway();
     const awayTimer = setInterval(checkAway, AWAY_CHECK_MS);
     const unsubscribe = desktopPetChatStore.subscribe(flush);
+    const unsubscribeEvents = live?.start(flush);
     return () => {
       clearInterval(timer);
       clearInterval(awayTimer);
       unsubscribe();
+      unsubscribeEvents?.();
     };
   };
 
   return { handleOwnerMessage, start };
+}
+
+// A quick answer to something asked at the computer was heard there; a longer job may finish after
+// the user has left, and then its result goes to the phone.
+const HEARD_AT_PC_MS = 60_000;
+
+/** Our own app's side of the channel: live text, activity, and her voice clip by clip. */
+function createLiveChannel({ awayState, configRef, io, lastPhoneMessageAt, push, wantsVoice }: {
+  awayState: () => { away: boolean; since: number };
+  configRef: MutableRefObject<PetConfig>;
+  io: PhoneChannelIO;
+  lastPhoneMessageAt: () => number;
+  push: PhonePush;
+  wantsVoice: () => boolean;
+}) {
+  const startedAt = Date.now();
+  const finishedIds = new Set<string>();
+  /** Lines that stayed on the computer: never sent later. */
+  const stayedOnPc = new Set<string>();
+  let since = 0;
+  let working = 0;
+  let appIsLive = false;
+  /** The computer speaks this answer too, and the phone gets the computer's clips. */
+  let pcSpeaks = false;
+  const voice = createPhoneLiveVoice({ configRef, logTag: io.logTag, maxVoiceChars: io.maxVoiceChars, push });
+  const relay = createPhoneLiveRelay({
+    isFinished: (id) => finishedIds.has(id),
+    onFinalText: (message, speechText) => { if (wantsVoice() && !pcSpeaks) voice.sayRest(message, speechText); },
+    onQuestion: (id, text, petId) => {
+      const saidOnPc = pcSpeaks && configRef.current.settings.lifeCompanion?.approvalVoicePromptEnabled !== false;
+      if (wantsVoice() && petId && !saidOnPc) voice.say(petId, text, { messageId: id });
+    },
+    push,
+    sendSticker: (assetId, messageId) => {
+      void expressionLibraryBridge.getPreview(assetId).catch(() => null).then((preview) => {
+        const base64 = preview?.ok && preview.dataUrl ? preview.dataUrl.replace(/^data:[^,]*,/u, '') : '';
+        if (base64) push('image', { at: Date.now(), base64, id: `${messageId}:sticker:${assetId}`, messageId, v: 1 });
+        else pushFrontendRuntimeLog(io.logTag, 'sticker not sent', { assetId });
+      });
+    },
+  });
+
+  const belongsOnPhone = (message: ChatMessage, reason: RelayReason) => {
+    if (!message.id) return false;
+    if (stayedOnPc.has(message.id)) return false;
+    const origin = replyOrigin(message.id);
+    if (origin && origin !== 'pc') return origin.channel === 'app';
+    const now = Date.now();
+    if (origin === 'pc') {
+      // Asked at the computer: answered there, unless the user has left it since.
+      const heard = replyTextState(message.id) !== 'writing' && (message.createdAt ?? now) - lastPcMessage() < HEARD_AT_PC_MS;
+      if (now - lastPcMessage() < AWAY_AFTER_MS || reason !== 'away') {
+        if (heard && replyTextState(message.id)) stayedOnPc.add(message.id);
+        return false;
+      }
+      return true;
+    }
+    // Something she brings up herself goes to where the user was last: phone or computer.
+    if (reason === 'away' || lastPhoneMessageAt() >= Math.max(awayState().since, lastPcMessage())) return true;
+    stayedOnPc.add(message.id);
+    return false;
+  };
+
+  const flush = (reason: RelayReason | null) => {
+    const { messages } = desktopPetChatStore.getState();
+    relay.flushActivity(messages, working > 0);
+    if (!reason) {
+      since = 0;
+      return;
+    }
+    since ||= reason === 'away' ? Math.max(awayState().since, startedAt) : Date.now();
+    const allow = (message: ChatMessage) => belongsOnPhone(message, reason);
+    relay.flush(messages, { allow, live: appIsLive, now: Date.now(), since });
+    if (!wantsVoice() || pcSpeaks) return;
+    for (const message of messages) {
+      if (message.role === 'model' && !message.agentLoopRun && (message.createdAt ?? 0) >= since && replyTextState(message.id) === 'writing' && allow(message)) voice.sayStreaming(message);
+    }
+  };
+
+  /** A message from the phone starts being answered; returns its end. */
+  const beginTurn = (turn: OwnerPhoneMessage['turn']) => {
+    appIsLive = turn?.live === true;
+    since ||= Date.now();
+    voice.restart();
+    const target = phoneChatTarget(configRef.current);
+    const { settings } = configRef.current;
+    const petId = target.petId ?? desktopPetChatStore.getState().activePetId;
+    // Group replies are not read aloud on the computer, so the phone makes its own clips.
+    pcSpeaks = appIsLive && turn?.alsoOnPc === true && wantsVoice() && target.mode !== 'group'
+      && settings.voiceEnabled !== false && settings.autoSpeakResponses !== false && resolvePetVoiceSettings(configRef.current, petId).ttsProvider === 'gpt-sovits';
+    const endFollow = pcSpeaks ? voice.followPc(petId) : null;
+    working += 1;
+    relay.flushActivity(desktopPetChatStore.getState().messages, true);
+    return () => {
+      working -= 1;
+      endFollow?.();
+      relay.flushActivity(desktopPetChatStore.getState().messages, working > 0);
+    };
+  };
+
+  /** Sends at once when a reply's text or stickers are ready. */
+  const start = (flushNow: () => void) => subscribeAppEvents((event) => {
+    if (event.type === 'reply.finished') {
+      finishedIds.add(event.messageId);
+      if (finishedIds.size > 500) finishedIds.delete(finishedIds.values().next().value!);
+    }
+    if (event.type === 'reply.finished' || event.type === 'reply.text') flushNow();
+  });
+
+  return { beginTurn, flush, start };
 }

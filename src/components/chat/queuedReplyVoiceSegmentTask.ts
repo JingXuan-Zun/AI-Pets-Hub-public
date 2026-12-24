@@ -5,6 +5,8 @@ import { prepareIndependentVoicePlayback } from '../../services/voiceService';
 import { type PetConfig } from '../../types';
 import { type PreparedVoicePlayback } from '../../voice/types';
 import { finalizeQueuedReplySegmentCount } from './queuedReplyVoicePlaybackState';
+import { noteReplyVoiceStarted } from './replyTiming';
+import { isVoiceCancellationError } from '../../voice/errorMessages';
 import { handleQueuedReplyVoiceSegmentFailure } from './queuedReplyVoiceSegmentQueueState';
 import { resolveClockedPlaybackOverlapMs } from './streamingSpeechSegmentationUtils';
 import { type EnqueueQueuedReplyVoiceSegmentOptions } from './queuedReplyVoiceSegmentQueueTypes';
@@ -19,6 +21,7 @@ type PreparedQueuedReplyVoiceSegment = {
 };
 
 let queuedMouthPlaybackSourceSerial = 0;
+const QUICK_FAILURE_MS = 2_500;
 const SEGMENT_END_MARGIN_MS = 15_000;
 const SEGMENT_END_FALLBACK_MS = 90_000;
 
@@ -54,12 +57,20 @@ export async function prepareQueuedReplyVoiceSegmentTask({
 }: Pick<RunQueuedReplyVoiceSegmentTaskOptions, 'configRef' | 'segmentText' | 'speechMood' | 'targetPetId'> & { force?: boolean }): Promise<PreparedQueuedReplyVoiceSegment> {
   const settings = resolvePetVoiceSettings(configRef.current, targetPetId);
   const startedAt = getNowMs();
+  const prepare = () => prepareIndependentVoicePlayback(segmentText, settings, {
+    expressionAction: resolvePetMessageExpressionAction(segmentText),
+    speechMood,
+    force,
+  });
 
   return {
-    playback: await prepareIndependentVoicePlayback(segmentText, settings, {
-      expressionAction: resolvePetMessageExpressionAction(segmentText),
-      speechMood,
-      force,
+    // One failed sentence used to be skipped, so she said only part of the reply: it gets one more try.
+    playback: await prepare().catch((error: unknown) => {
+      // The voice service already tries a bad sentence three times; that takes a while, and trying
+      // all over again would only hold up the sentences after it.
+      if (isVoiceCancellationError(error) || getNowMs() - startedAt > QUICK_FAILURE_MS) throw error;
+      pushFrontendRuntimeLog('voice', 'streaming voice segment failed once, trying again', { textLength: segmentText.length });
+      return prepare();
     }),
     prepareElapsedMs: Math.round(getNowMs() - startedAt),
     provider: settings.ttsProvider,
@@ -136,6 +147,7 @@ export async function runQueuedReplyVoiceSegmentTask({
       )
       : null;
 
+    noteReplyVoiceStarted(playbackToken, targetPetId, preparedSegment.prepareElapsedMs);
     pushFrontendRuntimeLog('voice', 'streaming voice segment scheduled', {
       provider: preparedSegment.provider,
       textLength: segmentText.length,

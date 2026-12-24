@@ -48,7 +48,7 @@ function createAppLauncherService({
   const { getDefaultAppForUri } = createDefaultUriAppLookup({ runPowerShellScript });
   const { createLaunchVerification } = createLaunchVerifier({ focusExistingAppWindow });
   const { launchPackagedApp } = createPackagedAppLauncher({ packagedAppLauncher, spawnDetachedAsync });
-  const { launchLocalApp } = createLocalAppLauncher({ searchRememberedApps, searchLocalApps, focusExistingAppWindow, shellApi, launchPackagedApp, createLaunchVerification, logMessage });
+  const { launchLocalApp } = createLocalAppLauncher({ getDefaultAppForUri, searchRememberedApps, searchLocalApps, focusExistingAppWindow, shellApi, launchPackagedApp, createLaunchVerification, logMessage });
   const { openResource } = createResourceOpener({ shellApi, launchLocalApp });
 
   function logMessage(message, details) {

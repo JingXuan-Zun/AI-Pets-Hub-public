@@ -88,7 +88,7 @@ export function useVoiceMemoryAsk(options: {
     if (!answer) return false;
     const next = answer === 'deny'
       ? { config: declineNeuralMemoryProposal(configRef.current, proposal), message: '好，这条不记了。' }
-      : await approveNeuralMemoryProposal(configRef.current, proposal, proposal.content);
+      : await approveNeuralMemoryProposal(configRef.current, proposal, proposal.content, { latest: () => configRef.current });
     if (next.config) {
       configRef.current = next.config;
       onUpdateConfig(next.config, { persist: true });

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readConfigNormalizationSource } from './harness/configNormalizationSource';
 import {
   createPointerLookTrackingTimingState,
   POINTER_LOOK_DEFAULT_FALLBACK_RECT_PADDING_PX,
@@ -202,7 +203,7 @@ const petAvatarLayerSource = readProjectFile('src/components/pet/PetAvatarLayer.
 const petCompanionLayerSource = readProjectFile('src/components/pet/PetCompanionLayer.tsx');
 const settingsPanelSource = readProjectFile('src/components/SettingsPanel.tsx');
 const constantsSource = readProjectFile('src/constants.ts');
-const petConfigNormalizationSource = readProjectFile('src/petConfigNormalization.ts');
+const petConfigNormalizationSource = readConfigNormalizationSource();
 assert.match(
   constantsSource,
   /currentAction:\s*'IDLE'[\s\S]*autoMovementEnabled:\s*true,\s*pointerLookEnabled:\s*true/,

@@ -5,6 +5,7 @@ import { buildScopedChatHistory } from '../components/chat/chatScopedContextUtil
 import { createChatMessageId } from '../components/chat/multiPetChat';
 import { pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
 import { speakCompanionLine } from '../life-companion/companionLineSpeech';
+import { lastSelfStartedSpeechAt, smallTalkMustWait } from '../life-companion/selfStartedSpeech';
 import { lifeCompanionRuntimeOverrideStore } from '../life-companion/lifeCompanionRuntimeOverride';
 import { isLifeCompanionQuietHour } from '../life-companion/lifeCompanionScheduler';
 import { getDesktopPetSlots, type DesktopPetSlot } from '../multiPetRoster';
@@ -81,7 +82,8 @@ async function composeLine(config: PetConfig, slot: DesktopPetSlot, instruction:
 
 function postLine(slot: DesktopPetSlot, text: string) {
   const chat = desktopPetChatStore.getState();
-  if (chat.isTyping || chat.isSpeaking) return false;
+  // Something else may have been said while she was thinking of hers.
+  if (chat.isTyping || chat.isSpeaking || smallTalkMustWait()) return false;
   desktopPetChatStore.addMessage({
     chatMode: 'single',
     createdAt: Date.now(),
@@ -135,7 +137,7 @@ const WAKE_CHOICE_LABELS = { learn: '想去网上看看，问了你', own: '写�
 async function wakeCharacter(config: PetConfig, slot: DesktopPetSlot, candidate: ProactiveCandidate, state: SelfWakeState, early: boolean) {
   const now = Date.now();
   const cognition = candidate.cognition;
-  const noTalkReason = talkBlockedBy({ justCameBack: false, lastUserMessageAt: lastUserMessageAt(), log: readProactiveSpeechLog(now), now, roleId: slot.id });
+  const noTalkReason = talkBlockedBy({ justCameBack: false, lastSelfStartedAt: lastSelfStartedSpeechAt(), lastUserMessageAt: lastUserMessageAt(), log: readProactiveSpeechLog(now), now, roleId: slot.id });
   const best = strongestConcern(cognition, now);
   // Going online is offered only when she may ask now (the user's limits, the plugin, the budget).
   const learnBlocked = webLearningWake.blockedFor(slot.id);
@@ -241,6 +243,7 @@ export function useProactiveSpeech({ configRef }: { configRef: MutableRefObject<
           ...floors,
           candidates,
           justCameBack: true,
+          lastSelfStartedAt: lastSelfStartedSpeechAt(),
           lastUserMessageAt: lastUserMessageAt(),
           log: readProactiveSpeechLog(now),
           now,

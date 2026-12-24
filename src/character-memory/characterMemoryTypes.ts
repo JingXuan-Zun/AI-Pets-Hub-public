@@ -31,6 +31,37 @@ export type CharacterConversationSummary = {
   updatedAt: number;
 };
 
+/** One 做梦 run (memoryDreaming.ts): what she changed while reading back her chat. */
+export type MemoryDreamReport = {
+  at: number;
+  /** The chat it read: createdAt of its oldest and newest message, and how many. */
+  from: number;
+  until: number;
+  messages: number;
+  added: string[];
+  fixed: Array<{ before: string; after: string }>;
+  merged: Array<{ from: string[]; into: string }>;
+  unsure: string[];
+  /**
+   * 知识记忆人格 (neural-memory/neuralMemoryDreaming.ts): what she found went in as memory proposals —
+   * 'auto' remembered at once (自动记住), 'ask' waiting on the proposal list for the user.
+   */
+  via?: 'auto' | 'ask';
+  /** 知识记忆人格: topic pages (neural-memory/topicPages.ts) written or rewritten after this run. */
+  pages?: string[];
+};
+
+export type MemoryDreamState = {
+  /** When the last run finished (0 = never). */
+  lastAt: number;
+  /** createdAt of the newest message already read back. */
+  coveredUntil: number;
+  /** Set by the memory page's 现在整理一次: runs at the next check, idle or not. */
+  requestedAt?: number;
+  /** Newest first. */
+  reports: MemoryDreamReport[];
+};
+
 export type CharacterManualMemoryField = 'chatHistoryMemory' | 'userMemory';
 
 export type CharacterMemoryState = {
@@ -42,6 +73,8 @@ export type CharacterMemoryState = {
   summary: CharacterConversationSummary | null;
   /** Each side session's own summary (the main one is `summary`). */
   sessionSummaries?: Record<string, CharacterConversationSummary>;
+  /** 做梦: the daily read-back of the chat (memoryDreaming.ts). */
+  dream?: MemoryDreamState;
   /** Set on a session's view of the memory (not saved): the prompt uses it as it is. */
   viewedFor?: string;
 };
@@ -128,9 +161,46 @@ export function normalizeCharacterMemoryState(value: unknown): CharacterMemorySt
         : []
     )))
     : undefined;
+  const dream = normalizeMemoryDreamState(value.dream);
   return {
     items: normalizeCharacterMemoryItems(value.items), itemsBackup, manualBackup, summary,
     ...(sessionSummaries && Object.keys(sessionSummaries).length ? { sessionSummaries } : {}),
+    ...(dream ? { dream } : {}),
+  };
+}
+
+function stringList(value: unknown, limit: number) {
+  return Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === 'string').slice(0, limit) : [];
+}
+
+function normalizeMemoryDreamReport(value: unknown): MemoryDreamReport | null {
+  if (!isRecord(value)) return null;
+  return {
+    added: stringList(value.added, 20),
+    at: finiteNumber(value.at, 0),
+    fixed: (Array.isArray(value.fixed) ? value.fixed : []).flatMap((entry) => (
+      isRecord(entry) && typeof entry.before === 'string' && typeof entry.after === 'string' ? [{ after: entry.after, before: entry.before }] : []
+    )).slice(0, 20),
+    from: finiteNumber(value.from, 0),
+    merged: (Array.isArray(value.merged) ? value.merged : []).flatMap((entry) => (
+      isRecord(entry) && typeof entry.into === 'string' ? [{ from: stringList(entry.from, 10), into: entry.into }] : []
+    )).slice(0, 20),
+    messages: finiteNumber(value.messages, 0),
+    unsure: stringList(value.unsure, 20),
+    until: finiteNumber(value.until, 0),
+    ...(value.via === 'auto' || value.via === 'ask' ? { via: value.via } : {}),
+    ...(Array.isArray(value.pages) ? { pages: value.pages.filter((item): item is string => typeof item === 'string').slice(0, 10) } : {}),
+  };
+}
+
+export function normalizeMemoryDreamState(value: unknown): MemoryDreamState | null {
+  if (!isRecord(value)) return null;
+  const requestedAt = finiteNumber(value.requestedAt, 0);
+  return {
+    coveredUntil: finiteNumber(value.coveredUntil, 0),
+    lastAt: finiteNumber(value.lastAt, 0),
+    reports: (Array.isArray(value.reports) ? value.reports : []).map(normalizeMemoryDreamReport).filter((entry): entry is MemoryDreamReport => Boolean(entry)).slice(0, 5),
+    ...(requestedAt ? { requestedAt } : {}),
   };
 }
 

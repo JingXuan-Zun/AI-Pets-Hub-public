@@ -20,6 +20,7 @@ import { NeuralMemoryNoteEditor, type MemoryCommandResult } from './NeuralMemory
 import { NeuralMemoryNoteList } from './NeuralMemoryNoteList';
 import { groupMemoryNotes, memoryNotes } from './neuralMemoryNotes';
 import { memoryTopicOf, ungroupedMemories } from '../../../neural-memory/memoryTopics';
+import { readTopicPages } from '../../../neural-memory/topicPages';
 import { deleteMemories, tidyMemoryTopics } from '../../../neural-memory/memoryTopicStore';
 import { memoryNotedAt, recordMemoryEvent, useMemoryLedger } from '../../../neural-memory/memoryLedger';
 import { memoryCheckup } from '../../../neural-memory/memoryCheckup';
@@ -152,6 +153,8 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
   const staged = notes.filter(isNeuralMemoryStagedNode);
   // Topics (2026-11-26): the list groups by them; the button sorts the ungrouped ones once.
   const topicOf = (node: NeuralPersonaNode) => memoryTopicOf(graph, node);
+  const topicPages = readTopicPages(props.record.roleId);
+  const pageOf = (topic: string) => topicPages[topic]?.text ?? '';
   const statusOf = (node: NeuralPersonaNode) => memoryStatus({ createdAt: node.createdAt, history: ledger[node.nodeId], now: Date.now(), protected: node.protected, text: node.influenceSummary });
   const fadedDays = (node: NeuralPersonaNode) => statusOf(node).fadedDays ?? 0;
   const pastPlanDay = (node: NeuralPersonaNode) => statusOf(node).pastPlanDay ?? '';
@@ -291,6 +294,7 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
             oldOf={oldUpdateSince}
             pastOf={pastPlanDay}
             topicOf={topicOf}
+            pageOf={pageOf}
           />
           </div>
         </div>

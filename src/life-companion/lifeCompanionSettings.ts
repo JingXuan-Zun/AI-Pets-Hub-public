@@ -5,6 +5,8 @@ export interface PetLifeCompanionSettings {
   affectionEnabled: boolean;
   /** When a task needs permission the character asks out loud, and reminds (shaking the chat) if unanswered. */
   approvalVoicePromptEnabled: boolean;
+  /** Before she clicks, a circle and a few words show where (actionMarkerService.cjs, 12-17). */
+  actionMarkerEnabled: boolean;
   /** Each character keeps a small "what is on her mind" state (mood, concerns) that shapes who speaks and what she brings up (cognition layer, 2026-11-06). */
   characterCognitionEnabled: boolean;
   /**
@@ -40,6 +42,7 @@ export const DEFAULT_LIFE_COMPANION_SETTINGS: PetLifeCompanionSettings = {
   desktopActivityAwarenessEnabled: false,
   affectionEnabled: true,
   approvalVoicePromptEnabled: true,
+  actionMarkerEnabled: true,
   characterCognitionEnabled: true,
   feelingsNeverDrop: true,
   crossChatAwarenessEnabled: false,
@@ -89,6 +92,7 @@ export function normalizeLifeCompanionSettings(value: unknown): PetLifeCompanion
     ),
     affectionEnabled: booleanValue(input.affectionEnabled, DEFAULT_LIFE_COMPANION_SETTINGS.affectionEnabled),
     approvalVoicePromptEnabled: booleanValue(input.approvalVoicePromptEnabled, DEFAULT_LIFE_COMPANION_SETTINGS.approvalVoicePromptEnabled),
+    actionMarkerEnabled: booleanValue(input.actionMarkerEnabled, DEFAULT_LIFE_COMPANION_SETTINGS.actionMarkerEnabled),
     characterCognitionEnabled: booleanValue(input.characterCognitionEnabled, DEFAULT_LIFE_COMPANION_SETTINGS.characterCognitionEnabled),
     feelingsNeverDrop: booleanValue(input.feelingsNeverDrop, DEFAULT_LIFE_COMPANION_SETTINGS.feelingsNeverDrop),
     crossChatAwarenessEnabled: booleanValue(input.crossChatAwarenessEnabled, DEFAULT_LIFE_COMPANION_SETTINGS.crossChatAwarenessEnabled),

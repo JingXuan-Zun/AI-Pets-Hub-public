@@ -65,7 +65,7 @@ assert.deepEqual(outgoing[0]?.imageDataUrls, ['data:image/jpeg;base64,AAAA']);
 
 // Asking for pictures counts as a request to act (she is reminded if she forgot the tool).
 // (Read from the source: the module itself imports Vite-only files.)
-const actionSource = /const ACTION_REQUEST = \/(.+)\/u;/u.exec(readFileSync('src/agent/conversation/conversationToolStream.ts', 'utf8'))![1];
+const actionSource = /const ACTION_REQUEST = \/(.+)\/u;/u.exec(readFileSync('src/agent/conversation/conversationRequestWords.ts', 'utf8'))![1];
 const looksLikeActionRequest = (text: string) => new RegExp(actionSource, 'u').test(text);
 for (const text of ['找几张原神钟离的图', '发张猫猫图', '来几张壁纸', '截个图发我', '照片发我']) assert.ok(looksLikeActionRequest(text), text);
 assert.equal(looksLikeActionRequest('今天天气不错'), false);

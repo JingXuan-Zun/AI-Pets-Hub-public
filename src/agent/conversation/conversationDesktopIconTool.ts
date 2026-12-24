@@ -1,4 +1,4 @@
-import type { ConversationTool } from './conversationTools';
+import type { ConversationTool } from './conversationToolContract';
 
 // "把桌面上的 XX 放到副屏上" means moving the desktop icon onto the other monitor. Without a tool
 // for that the character opened the folder and tried to drag its window across instead. The

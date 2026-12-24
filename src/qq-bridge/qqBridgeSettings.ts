@@ -5,6 +5,10 @@
 // token is not here: it is the top-level setting `qqBridgeAccessToken`, so it is encrypted
 // and kept out of backups like other keys.
 
+import type { PhoneVoiceReplyMode } from '../phone-channel/phoneVoiceWish';
+
+export { asksForVoiceReply, wantsVoiceReply } from '../phone-channel/phoneVoiceWish';
+
 /** Which OneBot service the user runs; the chat part is the same for all of them. */
 export type QqOneBotProvider = 'napcat' | 'snowluma' | 'other';
 
@@ -19,7 +23,7 @@ export type QqBridgeSettings = {
   snowLumaDir: string;
   autoStartSnowLuma: boolean;
   /** When replies also go as a voice message: 'mirror' = when you sent voice or asked for it. */
-  voiceReplyMode: 'mirror' | 'always' | 'off';
+  voiceReplyMode: PhoneVoiceReplyMode;
 };
 
 export const DEFAULT_QQ_BRIDGE_SETTINGS: QqBridgeSettings = {
@@ -59,19 +63,6 @@ export function normalizeQqBridgeSettings(value: unknown): QqBridgeSettings {
     voiceReplyMode: raw.voiceReplyMode === 'always' || raw.voiceReplyMode === 'off' ? raw.voiceReplyMode : 'mirror',
     wsUrl,
   };
-}
-
-// "发语音给我" / "想听你的声音" / "用语音回我": the user asks for this reply as a voice message.
-const VOICE_REQUEST_PATTERN = /(?:发|来|用|回|给我|录)[^，。！？\s]{0,4}(?:语音|声音)|(?:语音|声音)[^，。！？\s]{0,3}(?:回|发|说|讲)|说给我听|讲给我听|念给我听|想听你|听听你/u;
-
-export function asksForVoiceReply(text: string) {
-  return VOICE_REQUEST_PATTERN.test(text);
-}
-
-/** Whether replies to this phone message also go as voice. */
-export function wantsVoiceReply(mode: QqBridgeSettings['voiceReplyMode'], sentVoice: boolean, text: string) {
-  if (mode === 'off') return false;
-  return mode === 'always' || sentVoice || asksForVoiceReply(text);
 }
 
 /** Whether the pet starts SnowLuma itself and reads its token (only for the SnowLuma choice). */

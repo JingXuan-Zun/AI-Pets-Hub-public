@@ -5,10 +5,12 @@ import { settingsForPet } from '../settings/apiProfiles';
 import { desktopPetChatStore } from '../chatStore';
 import { buildScopedChatHistory } from '../components/chat/chatScopedContextUtils';
 import { pushFrontendRuntimeError, pushFrontendRuntimeLog } from '../frontendRuntimeLogger';
+import { waitForQuietTurn } from '../components/chat/quietTurn';
 import { speakText, stopVoicePlayback } from '../services/voiceService';
 import { type PetAutoSpeechTrigger, type PetConfig } from '../types';
 import { getVoiceErrorMessage, isVoiceCancellationError } from '../voice/errorMessages';
 import { resolvePetMessageExpressionAction } from '../pet-runtime/interactions/petMessageExpressionSignals';
+import { MAX_OTHER_GREETERS, saveGreetingDay, type StartupGreetingPlan } from '../life-companion/startupGreetingPlan';
 import { getStartupGreetingLlmResponse, startupGreetingSnapshot } from '../life-companion/startupGreetingLlm';
 import { describeCognitionForReply } from '../character-cognition/characterCognitionRules';
 import { readCharacterCognition } from '../character-cognition/characterCognitionStore';
@@ -92,10 +94,8 @@ export function usePetRuntimeSpeechController({
       petName: speaker.personality.name,
     });
 
-    const chatState = desktopPetChatStore.getState();
-    if (chatState.isTyping || chatState.isSpeaking) {
-      return;
-    }
+    // Shown already; said once whoever has the floor is done (it used to stay silent then).
+    if (!await waitForQuietTurn()) return;
 
     autoSpeechStopRef.current?.();
     autoSpeechStopRef.current = null;
@@ -202,8 +202,11 @@ export function usePetRuntimeSpeechController({
       });
   }, [addLog, configRef, playPetSpeech, resolveSpeaker]);
 
-  /** Greets from each given character in turn (one queued task, so they do not cancel each other). */
-  const enqueueStartupGreeting = useCallback((petIds: string[] = [PRIMARY_DESKTOP_PET_SLOT_ID]) => {
+  /** Greets as planned, one after another (one queued task, so they do not cancel each other). */
+  const enqueueStartupGreeting = useCallback((plan: StartupGreetingPlan) => {
+    const petIds = [...(plan.main ? [plan.main] : []), ...plan.others];
+    if (!petIds.length) return;
+    let othersSpoke = 0;
     const requestToken = ++startupGreetingTokenRef.current;
     startupGreetingAbortRef.current?.abort();
     const abortController = new AbortController();
@@ -223,10 +226,13 @@ export function usePetRuntimeSpeechController({
           for (const petId of petIds) {
             const speaker = resolveSpeaker(petId);
             if (userIsTalkingTo(speaker.id)) continue;
-            pushFrontendRuntimeLog('对话', '开始生成启动模型问候', { petId: speaker.id });
+            const isMain = petId === plan.main;
+            if (!isMain && othersSpoke >= MAX_OTHER_GREETERS) break;
+            pushFrontendRuntimeLog('对话', '开始生成启动模型问候', { firstToday: plan.firstToday, petId: speaker.id });
             const text = await getStartupGreetingLlmResponse({
               // Only her own private chat (it was every chat of every character).
               history: buildScopedChatHistory(snapshot.messages, 'single', speaker.id),
+              firstToday: plan.firstToday && isMain,
               mindText: mindTextFor(speaker.id),
               personality: speaker.personality,
               settings: settingsForPet(configRef.current.settings, speaker.id),
@@ -242,6 +248,9 @@ export function usePetRuntimeSpeechController({
             if (requestToken !== startupGreetingTokenRef.current || abortController.signal.aborted) return;
             if (userIsTalkingTo(speaker.id)) continue;
             await playPetSpeech(text, configRef.current.settings, speaker.id);
+            // Counted as greeted only once it was: a failed try leaves the day open for the next start.
+            if (isMain) saveGreetingDay(Date.now());
+            else othersSpoke += 1;
           }
           addLog('启动问候已发送');
         } catch (error) {

@@ -38,7 +38,7 @@ export interface PlatformCapabilityContext {
    */
   runInBackground?: (job: BackgroundJob) => PlatformCapabilityResult;
   /** Asks the user on a confirmation card (absent outside chat: changes that need a yes are refused). */
-  requestApproval?: (request: { detail: string; irreversible?: boolean; title: string }) => Promise<boolean>;
+  requestApproval?: (request: { detail: string; irreversible?: boolean; timeoutMs?: number; title: string }) => Promise<boolean>;
 }
 
 export interface BackgroundJob {
@@ -83,9 +83,9 @@ export interface PlatformCapability {
   risk: PlatformCapabilityRisk;
   /**
    * For a 'change': whether this call is asked first (default: always). Turning something off
-   * that the user just asked to stop (e.g. 不看了) needs no "好不好？".
+   * that the user just asked to stop (e.g. 不看了) needs no "好不好？". `request`: the user's own words.
    */
-  confirmWhen?: (args: PlatformCapabilityArgs) => boolean;
+  confirmWhen?: (args: PlatformCapabilityArgs, request?: string) => boolean;
   run: (context: PlatformCapabilityContext, args: PlatformCapabilityArgs) => PlatformCapabilityResult | Promise<PlatformCapabilityResult>;
   title: string;
 }
