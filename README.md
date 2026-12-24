@@ -62,13 +62,13 @@
 
 ### 🆕 What's new (v0.5.6)
 
-- **Much more of the computer** — Volume (also of a single program), playback, brightness, do not disturb, locking, window snapping and always-on-top, screen recording, clipboard; battery, disk space and what is using memory; startup programs. One sentence each, from QQ or WeChat too.
+- **Much more of the computer** — Volume (also of a single program), playback, brightness, do not disturb, locking, window snapping and always-on-top, screen recording, clipboard; battery, disk space and what is using memory; startup programs. One sentence each.
 - **Finds and reads files** — What was just downloaded, files by the words inside them, archives, getting things back from the Recycle Bin; reads PDF, Word, Excel and PowerPoint, writes real Word and Excel files, and reads up to sixty thousand characters in one go.
 - **Asks less, explains better** — Just looking no longer asks. Changes still do, and installing, uninstalling or emptying the bin asks every time. If a card is unclear, ask her about it out loud.
 - **She "dreams"** — Once a day, when idle, she reads the chat back and tidies her memories: adds what was missed, corrects what was wrong, each with the original words. If you never told her something, she says so.
 - **Faster** — The first word of small talk comes after about 0.8 s instead of 2; a character's own voice (GPT-SoVITS) is ready about three times faster.
 - **Stricter screen watching** — She only sees the window in front, and stops the moment you disconnect.
-- **Fixes** — Gemini did not work after updating inside the app, two windows changing settings at once could lose one change, a failed step could be shown as done, among others.
+- **Fixes** — Gemini did not work after updating inside the app, the one-click voice failed on fresh installs, two windows changing settings at once could lose one change, a failed step could be shown as done, among others.
 
 The previous version (v0.5.5) brought several conversations per character, her own model, voice and speed, and 13 tones of voice. Full notes on [Releases](https://github.com/JingXuan-Zun/AI-Pets-Hub-public/releases).
 
