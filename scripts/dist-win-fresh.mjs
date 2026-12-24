@@ -86,7 +86,13 @@ async function prepareFreshPackagingInput() {
     filter: (source) => !source.split(path.sep).includes('__pycache__') && !source.endsWith('.pyc'),
     recursive: true,
   });
-  await cp(path.join(projectRoot, 'resources', 'system-expressions'), path.join(packagingAppDir, 'resources', 'system-expressions'), { recursive: true });
+  // The whole folder. Only system-expressions was copied until 0.5.5, so the full packages came without
+  // 小玲's voice pack and the ComfyUI extension: "one click for her real voice" failed for everybody who
+  // installed fresh (small online updates brought them; found 12-25).
+  await cp(path.join(projectRoot, 'resources'), path.join(packagingAppDir, 'resources'), {
+    filter: (source) => !source.split(path.sep).includes('__pycache__') && !source.endsWith('.pyc'),
+    recursive: true,
+  });
   await copyFile(path.join(projectRoot, 'package.json'), path.join(packagingAppDir, 'package.json'));
   const packageInfo = JSON.parse(await readFile(path.join(projectRoot, 'package.json'), 'utf8'));
   // The builder concatenates package.json build.files with API overrides. Load
