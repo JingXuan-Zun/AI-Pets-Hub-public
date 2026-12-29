@@ -1,4 +1,5 @@
 import { desktopPetShellRuntime } from '../../desktopShellRuntime';
+import { namesBySound, namesInside, oneNameBySound } from '../appNameBySound';
 import { executeDesktopInputWithFocusRetry } from '../desktopTools/desktopInputFocusRetry';
 import { type LoopElement } from './elementMarks';
 import { type LoopAction } from './loopActions';
@@ -92,7 +93,21 @@ export async function pressWithoutMouse(window: LoopWindow, element: LoopElement
 
 async function launchApp(name: string): Promise<LoopActionOutcome> {
   const before = new Set((await observeLoopWindows()).windows.map((window) => window.hwnd));
-  const launched = await desktopPetShellRuntime.launchLocalApp({ query: name });
+  let launched = await desktopPetShellRuntime.launchLocalApp({ query: name });
+  // Nothing is called that: the name may have been misheard (appNameBySound.ts).
+  let heardAs = '';
+  if (launched?.status === 'not-found' && launched.names?.length) {
+    const meant = oneNameBySound(name, launched.names);
+    if (meant) {
+      heardAs = `没有叫「${name}」的，按读音打开的是「${meant}」。`;
+      launched = await desktopPetShellRuntime.launchLocalApp({ query: meant });
+    } else {
+      const near = namesBySound(name, launched.names).map((found) => `「${found.name}」`);
+      return { detail: near.length
+        ? `启动失败：没有叫「${name}」的。读音相近的有${near.join('、')}。下一步：用户说的是其中一个就用那个名字再启动，拿不准就问用户。`
+        : `启动失败：这台电脑上没有叫「${name}」的软件，读音相近的也没有${namesInside(name, launched.names).map((part) => `（装着「${part}」，是另一个软件）`).join('')}。下一步：换个叫法（中文名、英文名）只再试一次；还没有就告诉用户没找到，可能没装，不要去翻文件夹，也不要拿别的软件代替。`, ok: false };
+    }
+  }
   const appName = launched?.app?.name?.trim() || name;
   // The launcher already found (or brought forward) its window: that one, not another window with
   // the same words in its title (her own browser is also “… - Google Chrome”).
@@ -106,11 +121,11 @@ async function launchApp(name: string): Promise<LoopActionOutcome> {
       ?? resolveLoopWindow(appName, windows.filter((window) => !before.has(window.hwnd)))
       ?? resolveLoopWindow(name, windows.filter((window) => !before.has(window.hwnd)))
       ?? resolveLoopWindow(appName, windows);
-    if (match?.box) return { detail: `已启动，窗口「${match.title}」出现。`, focusWindow: match, ok: true };
+    if (match?.box) return { detail: `${heardAs}已启动，窗口「${match.title}」出现。`, focusWindow: match, ok: true };
   }
   return launched?.action === 'failed'
     ? { detail: `启动失败：${launched.error ?? '没有找到应用'}`, ok: false }
-    : { detail: `已请求启动「${appName}」，${LAUNCH_WAIT_MS / 1000} 秒内没有看到它的窗口（可能在托盘或仍在加载）。`, ok: true };
+    : { detail: `${heardAs}已请求启动「${appName}」，${LAUNCH_WAIT_MS / 1000} 秒内没有看到它的窗口（可能在托盘或仍在加载）。`, ok: true };
 }
 
 /**

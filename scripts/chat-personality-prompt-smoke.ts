@@ -93,7 +93,7 @@ const sharedMemoryPrompt = buildCharacterReplySystemInstruction(
   history,
   '今天吃点什么好？',
 );
-assert.ok(sharedMemoryPrompt.includes('【关于你（所有角色共享）】\n- 用户对芒果过敏'), 'every character sees the shared memory');
+assert.match(sharedMemoryPrompt, /【关于你（所有角色共享）】\n（记在本子上的事实[^\n]+按你的性格来[^\n]+）\n- 用户对芒果过敏/u, 'every character sees the shared memory, as facts to speak about in her own way');
 assert.ok(memoryPrompt.includes('【角色记忆库】'), 'memory-related chat should include relevant role memory');
 assert.ok(memoryPrompt.includes('【聊天记忆库】'), 'memory-related chat should include relevant chat memory');
 assert.ok(!memoryPrompt.includes('【全局知识库】'), 'memory-related chat should not include unrelated global knowledge');

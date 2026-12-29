@@ -10,21 +10,35 @@ export const LIST_WIDTH = { default: 260, max: 520, min: 180 } as const;
 /** Each of the two big panes keeps at least this much. */
 export const PANE_MIN = 300;
 
+/**
+ * How a pane fills its place (`order` 2 = right after the list, 4 = the last one). The chosen width
+ * gives way when the window has become smaller: it was fixed before, and one dragged to 1500 in a big
+ * window pushed the editor out past the right edge of a small one (12-29, user: "没有出现编辑内容的
+ * 那个面板了"). In a big window it is back at the chosen width.
+ */
+export function paneStyleFor(firstWidth: number | null, order: number) {
+  if (firstWidth === null) return { flex: '1 1 0', minWidth: PANE_MIN, order };
+  return order === 2 ? { flex: `0 1 ${firstWidth}px`, minWidth: PANE_MIN, order } : { flex: `1 0 ${PANE_MIN}px`, minWidth: PANE_MIN, order };
+}
+
 export interface WorkspaceLayout {
   listWidth: number;
   /** Width of the pane right after the list; null = share the room (about half each). */
   firstWidth: number | null;
   /** true = the 3D view is in the middle and the editor on the right. */
   viewFirst: boolean;
+  /** The editor is put away and the 3D view has its room; a double click on a memory brings it back (12-29, user). */
+  editorClosed: boolean;
 }
 
-const DEFAULT_LAYOUT: WorkspaceLayout = { firstWidth: null, listWidth: LIST_WIDTH.default, viewFirst: false };
+const DEFAULT_LAYOUT: WorkspaceLayout = { editorClosed: false, firstWidth: null, listWidth: LIST_WIDTH.default, viewFirst: false };
 
 function readLayout(): WorkspaceLayout {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null') as Partial<WorkspaceLayout> | null;
     if (!saved || typeof saved !== 'object') return DEFAULT_LAYOUT;
     return {
+      editorClosed: saved.editorClosed === true,
       firstWidth: typeof saved.firstWidth === 'number' && Number.isFinite(saved.firstWidth) ? saved.firstWidth : null,
       listWidth: clamp(typeof saved.listWidth === 'number' ? saved.listWidth : LIST_WIDTH.default, LIST_WIDTH.min, LIST_WIDTH.max),
       viewFirst: saved.viewFirst === true,

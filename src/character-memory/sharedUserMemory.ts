@@ -3,6 +3,7 @@ import { MEMORY_DATE_RULE, describeMemoryToday, formatMemoryDay, formatMemoryLin
 import {
   CHARACTER_MEMORY_KINDS,
   CHARACTER_MEMORY_MAX_ITEMS,
+  SHARED_MEMORY_MAX_LENGTH,
   compactMemoryText,
   createCharacterMemoryItemId,
   isCharacterMemoryKind,
@@ -45,7 +46,7 @@ export function addSharedUserMemoryItem(
   input: { kind?: CharacterMemoryKind; sessionId?: string; text: string },
   now = Date.now(),
 ): PetConfig {
-  const text = compactMemoryText(input.text);
+  const text = compactMemoryText(input.text, SHARED_MEMORY_MAX_LENGTH);
   const items = listSharedUserMemory(config);
   if (!text || hasSharedUserMemory(items, text)) return config;
   const item: CharacterMemoryItem = {
@@ -61,7 +62,7 @@ export function addSharedUserMemoryItem(
 }
 
 export function updateSharedUserMemoryItem(config: PetConfig, id: string, text: string, now = Date.now()): PetConfig {
-  const nextText = compactMemoryText(text);
+  const nextText = compactMemoryText(text, SHARED_MEMORY_MAX_LENGTH);
   if (!nextText) return removeSharedUserMemoryItems(config, [id]);
   return withSharedUserMemory(config, listSharedUserMemory(config).map((item) => (
     item.id === id ? { ...item, text: nextText, updatedAt: now } : item
@@ -106,7 +107,7 @@ export function migrateAgentMemoryLines(settings: {
   sharedUserMemory?: unknown;
 }, now = Date.now()) {
   const lines = settings.globalKnowledgeBase.split(/\r?\n/u);
-  let items = normalizeCharacterMemoryItems(settings.sharedUserMemory);
+  let items = normalizeCharacterMemoryItems(settings.sharedUserMemory, SHARED_MEMORY_MAX_LENGTH);
   const kept: string[] = [];
   let migrated = 0;
   lines.forEach((line, index) => {
@@ -115,7 +116,7 @@ export function migrateAgentMemoryLines(settings: {
       kept.push(line);
       return;
     }
-    const text = compactMemoryText(match[2].replace(/\s*=\s*/u, '：'));
+    const text = compactMemoryText(match[2].replace(/\s*=\s*/u, '：'), SHARED_MEMORY_MAX_LENGTH);
     if (text && !hasSharedUserMemory(items, text)) {
       items = [...items, {
         createdAt: now + index,
@@ -165,7 +166,7 @@ export function buildSharedUserMemoryExtractionPrompt(input: {
       '如果用户要记的内容 known 里已经有了，或者不是关于用户的事实（比如只是让角色记住一句台词），就不记。',
       '新的事实跟 known 里某条带 id 的记忆矛盾、或是它的更新（例如以前记的是“11月9日要开会”，现在说那天放假），就在这条里写 replaces: 那条的 id，记住时会替换旧的，而不是两条都留着。',
       MEMORY_DATE_RULE,
-      '每条用中文写成一句简短的事实陈述（例如“用户对芒果过敏”），不超过 60 字。',
+      `每条用中文写成中性的事实陈述（例如“用户对芒果过敏”）；用户说到的细节（原因、时间、数字、做法、例外）都留着，写清楚但不啰嗦，最多 ${SHARED_MEMORY_MAX_LENGTH} 字。`,
       `kind 只能是：${CHARACTER_MEMORY_KINDS.join('、')}（个人信息/喜好/约定/经历/其他）。`,
       `只输出 JSON：{"memories":[{"text":"...","kind":"profile","replaces":null}]}，最多 ${MAX_PROPOSALS_PER_REQUEST} 条；不需要记就返回 {"memories":[]}。`,
     ].join(''),
@@ -188,7 +189,7 @@ export function parseSharedUserMemoryExtraction(output: string, known: Array<str
     if (!entry || typeof entry !== 'object') return [];
     const { kind, replaces, text } = entry as Record<string, unknown>;
     if (typeof text !== 'string') return [];
-    const compact = compactMemoryText(text, 60);
+    const compact = compactMemoryText(text, SHARED_MEMORY_MAX_LENGTH);
     const fingerprint = memoryTextFingerprint(compact);
     if (!compact || seen.has(fingerprint)) return [];
     seen.add(fingerprint);

@@ -1,11 +1,14 @@
 const { resolveDirectAppPath } = require('./appFileEntries.cjs');
 const { searchDiskFallbackApps } = require('./diskFallbackIndex.cjs');
 const { createLaunchResult } = require('./launchResult.cjs');
-const { isBrowserCategoryQuery } = require('./appSearchMatching.cjs');
+const { isBrowserCategoryQuery, isUninstaller } = require('./appSearchMatching.cjs');
 const path = require('path');
 const fs = require('fs');
 
-function createLocalAppLauncher({ getDefaultAppForUri, searchRememberedApps, searchLocalApps, focusExistingAppWindow, shellApi, launchPackagedApp, createLaunchVerification, logMessage }) {
+/** Names of everything that can be opened: what was heard may only sound like one of them (12-28). */
+const openableNames = (apps) => [...new Set(apps.filter((item) => !isUninstaller(item)).map((item) => item.name).filter(Boolean))];
+
+function createLocalAppLauncher({ getDefaultAppForUri, listApps = async () => [], searchRememberedApps, searchLocalApps, focusExistingAppWindow, shellApi, launchPackagedApp, createLaunchVerification, logMessage }) {
   /** “浏览器” with no name: the one Windows opens links with, not whichever sorts first (12-24). */
   async function defaultBrowserApp(query) {
     if (!getDefaultAppForUri || !isBrowserCategoryQuery(query)) return null;
@@ -31,6 +34,10 @@ function createLocalAppLauncher({ getDefaultAppForUri, searchRememberedApps, sea
       : await searchLocalApps(query, { forceRefresh: Boolean(request?.forceRefresh), limit: 6 });
     let effectiveMatches = matches;
     let selectedApp = directApp ?? rememberedApp ?? effectiveMatches[0] ?? null;
+
+    if (request?.lookOnly) {
+      return createLaunchResult({ action: 'looked', app: selectedApp, forceNew, matches, names: selectedApp ? undefined : openableNames(await listApps()), ok: Boolean(selectedApp), query });
+    }
 
     if (!selectedApp && !forceNew) {
       const focusResult = await focusExistingAppWindow(query, null);
@@ -82,6 +89,7 @@ function createLocalAppLauncher({ getDefaultAppForUri, searchRememberedApps, sea
         error: 'No matching app entry found after checking remembered apps, running windows, taskbar/start shortcuts, installed programs, and bounded local disk candidates. Please provide the app path once or remember it as an app alias.',
         forceNew,
         matches: effectiveMatches,
+        names: openableNames(await listApps()),
         ok: false,
         query,
       });

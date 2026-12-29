@@ -1,6 +1,6 @@
 import { PERSONA_MODE_LABELS, readPersonaMode, type PersonaMode } from '../../personaMode';
 import { lazy, Suspense, useState, type CSSProperties, type ReactNode } from 'react';
-import { Bot, GripVertical, Heart, LayoutGrid, Plus, Radio, Sparkles, Trash2 } from 'lucide-react';
+import { Bot, GripVertical, LayoutGrid, Plus, Radio, Sparkles, Trash2 } from 'lucide-react';
 import { type DesktopPetSlot } from '../../multiPetRoster';
 import { usePetSlotListDrag } from './usePetSlotListDrag';
 import { resolve3DModelFormatFromUrl } from '../../model3dFormatSupport';
@@ -24,7 +24,7 @@ function describeModelEngine(slot: DesktopPetSlot, engineLabel: string) {
   const format = resolve3DModelFormatFromUrl(slot.modelUrl);
   return format ? `Three.js · ${format.toUpperCase()}` : 'Three.js';
 }
-import { Slider } from '../../../components/ui/slider';
+import { SettingsPetStatsPanel, type PetStatKey } from './SettingsPetStatsPanel';
 import {
   getSettingsControlCenterModule,
   getSettingsControlCenterPage,
@@ -69,15 +69,12 @@ export interface SettingsPanelStandaloneShellProps {
   /** 人格提示词 or 知识记忆人格 for this character (one or the other). */
   onSetPetSlotPersonaMode?: (slotId: string, mode: PersonaMode) => void;
   onSetActivePage: (pageId: SettingsControlCenterPageId) => void;
-  onUpdateStat: (key: 'affection' | 'hunger' | 'fatigue', value: number | number[]) => void;
+  /** Hunger and tiredness of all characters: whether they grow, and all back to 0. */
+  onCareForAll: () => void;
+  onSetNeedsGrow: (needsGrow: boolean) => void;
+  onUpdateStat: (key: PetStatKey, value: number | number[]) => void;
   renderTabContent: () => ReactNode;
 }
-
-const STAT_META = [
-  { key: 'affection' as const, label: '亲密度', dotClass: 'bg-primary' },
-  { key: 'hunger' as const, label: '饥饿度', dotClass: 'bg-warning' },
-  { key: 'fatigue' as const, label: '疲劳度', dotClass: 'bg-info' },
-];
 
 function StatusDot({ className }: { className?: string }) {
   return <span className={`inline-block h-2 w-2 rounded-full ${className ?? 'bg-success'}`} />;
@@ -119,6 +116,8 @@ export function SettingsPanelStandaloneShell({
   onSetPetSlotPointerLookEnabled,
   onSetPetSlotPersonaMode,
   onSetActivePage,
+  onCareForAll,
+  onSetNeedsGrow,
   onUpdateStat,
   renderTabContent,
 }: SettingsPanelStandaloneShellProps) {
@@ -468,34 +467,14 @@ export function SettingsPanelStandaloneShell({
         </div>
 
         {/* 状态参数 */}
-        <div className="shrink-0 rounded-lg border border-border bg-card p-3 shadow-sm">
-          <div className="mb-1.5 flex items-center gap-1.5 text-2xs font-bold uppercase tracking-[0.12em] text-muted-foreground">
-            <Heart className="h-3.5 w-3.5 text-primary" />
-            状态参数
-          </div>
-          <div className="divide-y divide-border">
-            {STAT_META.map((meta) => (
-              <div key={meta.key} className="py-1.5">
-                <div className="mb-1 flex items-center justify-between text-2xs">
-                  <span className="flex items-center gap-1.5 text-muted-foreground">
-                    <StatusDot className={meta.dotClass} />
-                    {meta.label}
-                  </span>
-                  <span className="font-mono text-foreground">
-                    {Math.round(selectedPetSlot.stats[meta.key])}%
-                  </span>
-                </div>
-                <Slider
-                  value={[selectedPetSlot.stats[meta.key]]}
-                  max={100}
-                  step={1}
-                  aria-label={meta.label}
-                  onValueChange={(value) => onUpdateStat(meta.key, value)}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
+        <SettingsPetStatsPanel
+          needsGrow={config.settings.lifeCompanion?.hungerEnabled !== false}
+          someoneNeedsCare={desktopPetSlots.some((slot) => slot.stats.hunger > 0 || slot.stats.fatigue > 0)}
+          stats={selectedPetSlot.stats}
+          onCareForAll={onCareForAll}
+          onSetNeedsGrow={onSetNeedsGrow}
+          onUpdateStat={onUpdateStat}
+        />
 
         </> : null}
 

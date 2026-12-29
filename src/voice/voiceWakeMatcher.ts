@@ -35,7 +35,7 @@ function readingsOf(char: string) {
   return readings;
 }
 
-function soundsAlike(left: string, right: string) {
+export function soundsAlike(left: string, right: string) {
   if (left === right) return true;
   const rightReadings = readingsOf(right);
   return readingsOf(left).some((reading) => rightReadings.includes(reading));
@@ -54,7 +54,7 @@ const CONFUSED_ENDINGS = [['ao', 'ou'], ['uo', 'ou'], ['ie', 'ei'], ['ui', 'ei']
 const endingsConfused = (a: string, b: string) => CONFUSED_ENDINGS.some((pair) => pair.includes(a) && pair.includes(b));
 
 /** Sounds close to it: the same ending ("lian" / "dian"), or the same start and nearly the same ending ("xuan" / "xian"). */
-function soundsNear(left: string, right: string) {
+export function soundsNear(left: string, right: string) {
   const split = (reading: string) => /^([zcs]h?|[bpmfdtnlgkhjqxrwy]?)(.*)$/u.exec(reading)?.slice(1) ?? ['', reading];
   return readingsOf(left).some((a) => readingsOf(right).some((b) => {
     const [initialA, finalA] = split(a);

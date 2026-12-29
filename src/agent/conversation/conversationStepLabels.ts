@@ -17,7 +17,7 @@ function quoted(value: string) {
 }
 
 const FILE_ACTIONS: Record<string, string> = {
-  copy: '复制文件', create_folder: '新建文件夹', list: '查看文件夹', move: '移动文件', open: '打开文件夹',
+  copy: '复制文件', create_folder: '新建文件夹', edit: '修改文件', list: '查看文件夹', move: '移动文件', open: '打开文件夹',
   open_file: '打开文件', places: '查看常用位置', read: '读取文件', rename: '重命名文件', search: '查找文件', trash: '把文件移到回收站', write: '写入文件',
 };
 
@@ -63,7 +63,7 @@ export function describeConversationStep(name: string, args: Record<string, unkn
     case 'play_animation': return '做动作';
     default: {
       const capability = listPlatformCapabilities().find((item) => capabilityToolName(item.id) === name);
-      return capability?.title ?? '处理中';
+      return (capability?.group === '电脑' ? capability.describe(args).slice(0, 60) : capability?.title) || capability?.title || '处理中';
     }
   }
 }

@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { decodeTextBytes, encodeText } = require('./textEncoding.cjs');
 const { getSafeStat, getCreateDirectoryPath } = require('./localFileSystemDestinationUtils.cjs');
 const { createFileManagementPreview, validateNoOverwrite, createFileManagementError, createFileManagementSuccess } = require('./localFileSystemActionResults.cjs');
 const { createDesktopFileOrganizationPlan } = require('./localFileSystemDesktopOrganizationPlan.cjs');
@@ -31,6 +32,14 @@ function executeDesktopOrganizationAction(request, dryRun, action) {
 }
 
 const WRITE_TEXT_MAX_CHARS = 1_000_000;
+
+/** UTF-8 at the end of an old GBK or UTF-16 file is garbage there: the new words take its encoding. */
+function appendInItsEncoding(file, text) {
+  const old = getSafeStat(file) ? decodeTextBytes(fs.readFileSync(file)) : null;
+  const encoding = old && /^(?:gbk|utf16)$/u.test(old.encoding) ? old.encoding : 'utf8';
+  const bytes = encodeText(text, encoding);
+  fs.appendFileSync(file, encoding === 'utf16' ? bytes.subarray(2) : bytes);
+}
 
 /**
  * Writes a text file (UTF-8, no BOM): mode "create" (default) only makes a new file and
@@ -64,7 +73,7 @@ function executeWriteTextFileAction(request, dryRun, action) {
     return { ...createFileManagementPreview(action, { destinationPath: target.path }), willOverwrite: Boolean(existing) && mode === 'overwrite', writeMode: mode };
   }
   try {
-    if (mode === 'append') fs.appendFileSync(target.path, text, 'utf8');
+    if (mode === 'append') appendInItsEncoding(target.path, text);
     else fs.writeFileSync(target.path, text, { encoding: 'utf8', flag: mode === 'create' ? 'wx' : 'w' });
     return createFileManagementSuccess(action, { changedPaths: [target.path], destinationPath: target.path, dryRun: false });
   } catch (error) {

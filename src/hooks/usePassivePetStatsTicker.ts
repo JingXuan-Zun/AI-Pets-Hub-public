@@ -5,6 +5,7 @@ import {
   isPetHungry,
 } from '../components/pet/petStatsMath';
 import { applyLifeCompanionPassiveGrowthTick } from '../life-companion/lifeCompanionGrowthController';
+import { doNeedsGrow } from '../life-companion/petNeeds';
 import { LOW_ENERGY_LOG } from './petRuntimeStateUtils';
 
 interface UsePassivePetStatsTickerOptions {
@@ -28,6 +29,14 @@ export function usePassivePetStatsTicker({
       const now = Date.now();
 
       applyConfigStateUpdate((prev) => {
+        if (!doNeedsGrow(prev)) {
+          // Standing still: nobody gets hungry, so nothing about it is counted or written down either.
+          hungryStartedAtRef.current = null;
+          lowEnergyLoggedRef.current = false;
+          const { nextStats } = applyLifeCompanionPassiveGrowthTick({ feelingsNeverDrop: prev.settings.lifeCompanion?.feelingsNeverDrop !== false, needsGrow: false, stats: prev.stats });
+          return nextStats === prev.stats ? prev : { ...prev, stats: nextStats };
+        }
+
         const nextHunger = Math.min(100, prev.stats.hunger + 1);
 
         if (isPetHungry(nextHunger)) {

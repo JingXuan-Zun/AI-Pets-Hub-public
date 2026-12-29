@@ -22,7 +22,8 @@ const matches = (items, query) => {
 function createRecycleBinService({ dryRun, runScript } = {}) {
   const runJson = createJsonScriptRunner(runScript);
   async function list() {
-    const { items } = await runJson(`${ITEMS}\n@{ items = Read-DesktopPetDeleted } | ConvertTo-Json -Depth 4 -Compress`, 20_000);
+    // @(…) here too: PowerShell hands back nothing for an empty bin and the bare thing for one item (12-26).
+    const { items } = await runJson(`${ITEMS}\n@{ items = @(Read-DesktopPetDeleted) } | ConvertTo-Json -Depth 4 -Compress`, 20_000);
     return [...items].sort((a, b) => b.at - a.at);
   }
 

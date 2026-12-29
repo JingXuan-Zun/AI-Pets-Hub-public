@@ -1,18 +1,16 @@
 import {
   appendNeuralMemoryProposals,
 } from '../neural-memory/neuralMemoryProposalConfig';
-import {
-  NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH,
-  type NeuralMemoryProposal,
-} from '../neural-memory/neuralMemoryProposalTypes';
-import { isCharacterMemoryKind } from '../character-memory/characterMemoryTypes';
+import type { NeuralMemoryProposal } from '../neural-memory/neuralMemoryProposalTypes';
+import { compactMemoryText, isCharacterMemoryKind, SHARED_MEMORY_MAX_LENGTH } from '../character-memory/characterMemoryTypes';
 import {
   hasSharedUserMemory,
   listSharedUserMemory,
   removeSharedUserMemoryItems,
   searchSharedUserMemory,
 } from '../character-memory/sharedUserMemory';
-import { PRIMARY_DESKTOP_PET_SLOT_ID } from '../multiPetRoster';
+import { toPlainFacts } from '../character-memory/sharedMemoryWording';
+import { getDesktopPetSlot, PRIMARY_DESKTOP_PET_SLOT_ID } from '../multiPetRoster';
 import {
   type AgentChatCommandResult,
   type AgentChatExecutionReceipt,
@@ -163,34 +161,52 @@ export async function executeMemoryAction(
         verification: '「关于你」里已有相同内容，没有重复提议。',
       };
     }
+    const roleId = context.petId || PRIMARY_DESKTOP_PET_SLOT_ID;
+    const facts = await toPlainFacts(value, {
+      roleName: getDesktopPetSlot(context.configRef.current, roleId)?.personality.name ?? '',
+      settings: context.configRef.current.settings,
+    });
     const now = Date.now();
-    const proposal: NeuralMemoryProposal = {
-      content: value.slice(0, NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH),
-      createdAt: now,
-      id: createSharedProposalId(now),
-      reason: '你让我记住的',
-      roleId: context.petId || PRIMARY_DESKTOP_PET_SLOT_ID,
-      scope: 'shared',
-      sharedKind: kind,
-      sourceExcerpt: value.slice(0, 240),
-      sourceMessageIds: [],
-      type: kind === 'preference' ? 'preference' : 'experience',
-    };
-    context.onUpdateConfig(appendNeuralMemoryProposals(context.configRef.current, [proposal]));
+    const proposals = facts
+      .filter((fact) => !hasSharedUserMemory(listSharedUserMemory(context.configRef.current), fact))
+      .map((fact): NeuralMemoryProposal => ({
+        content: compactMemoryText(fact, SHARED_MEMORY_MAX_LENGTH),
+        createdAt: now,
+        id: createSharedProposalId(now),
+        reason: '你让我记住的',
+        roleId,
+        scope: 'shared',
+        sharedKind: kind,
+        sourceExcerpt: value.slice(0, 240),
+        sourceMessageIds: [],
+        type: kind === 'preference' ? 'preference' : 'experience',
+      }));
+    if (!proposals.length) {
+      return {
+        observations: ['Memory action: remember', 'Already remembered.'],
+        ok: true,
+        responseText: `这件事已经记着了：${facts.join('；')}`,
+        verification: '「关于你」里已有相同内容，没有重复提议。',
+      };
+    }
+    const kept = proposals.map((proposal) => proposal.content);
+    context.onUpdateConfig(appendNeuralMemoryProposals(context.configRef.current, proposals));
     // 12-12: by default it is remembered at once (自动记住); only with that switched off does it wait.
     const verification = isAutoRememberOn(context.configRef.current)
       ? '已提交「关于你」的记忆，会自动记住（可以在记忆页查看或删除）。'
       : '已在聊天侧栏提交「关于你」的记忆提议，等用户批准后才会记住。';
     return {
-      observations: ['Memory action: remember', `Proposed shared memory: ${proposal.content}`],
+      observations: ['Memory action: remember', ...kept.map((fact) => `Proposed shared memory: ${fact}`)],
       ok: true,
       receipt: createAgentMemoryReceipt({
-        evidenceLines: [proposal.content],
+        evidenceLines: kept,
         status: 'success',
         summaryLines: ['调用：execute_memory_action', '动作：remember（待批准）'],
         verification,
       }),
-      responseText: `我把这条放到侧栏了，你点“记住”后所有角色都会知道：${proposal.content}`,
+      responseText: isAutoRememberOn(context.configRef.current)
+        ? `记到「关于你」了，所有角色都会知道：${kept.join('；')}`
+        : `放到侧栏了，用户点“记住”后所有角色都会知道：${kept.join('；')}`,
       verification,
     };
   }

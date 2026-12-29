@@ -1,5 +1,6 @@
 import { formatCharacterMemoryItemsForPrompt } from '../../character-memory/characterMemoryTypes';
 import { formatSharedUserMemoryForPrompt } from '../../character-memory/sharedUserMemory';
+import { SHARED_MEMORY_READING_RULE } from '../../character-memory/sharedMemoryWording';
 import { MAIN_CHAT_SESSION_ID } from '../../chat-sessions/chatSessions';
 import { settingsForSession, viewMemoryStateForSession } from '../../chat-sessions/sessionMemory';
 import { stripLegacyGroupMemory } from '../../group-memory';
@@ -26,7 +27,8 @@ const MEMORY_MAX_BLOCK_LENGTH_BY_PRIORITY: Partial<Record<SelectiveContextPriori
   'chat-memory': 2400,
   'conversation-summary': 1200,
   'role-memory': 3000,
-  'shared-user-memory': 2000,
+  // Up to 300 characters each since 12-28; over this the ones that fit the message come first.
+  'shared-user-memory': 3600,
 };
 const MEMORY_ENTRY_RELEVANT_MIN_MATCH_COUNT = 2;
 const MANUAL_MEMORY_ENTRY_HEADER_PATTERN = /^【手动保存｜/u;
@@ -305,6 +307,7 @@ export function buildUserDefinedRoleMemoryInstruction(
       const isMemory = section.priority !== 'global-knowledge';
       return [
         `【${section.label}】`,
+        section.priority === 'shared-user-memory' ? SHARED_MEMORY_READING_RULE : '',
         isMemory ? '' : `挂接原因：${section.triggerReason}`,
         section.content,
       ].filter(Boolean).join('\n');

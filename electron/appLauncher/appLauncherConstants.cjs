@@ -17,6 +17,8 @@ const POST_LAUNCH_VERIFY_POLL_INTERVAL_MS = 120;
 // PowerShell startup is noticeably slower on a cold packaged desktop process.
 // Keep the index bounded, but do not discard every Windows packaged app at the first cold-start timeout.
 const PACKAGED_APP_INDEX_TIMEOUT_MS = 6000;
+// Usually under a second; 1.8 s was too short on a busy PC, and 70 of 375 programs were missing (12-29).
+const REGISTRY_APP_INDEX_TIMEOUT_MS = 8000;
 const PACKAGED_APP_LAUNCH_TIMEOUT_MS = 3000;
 const APP_INDEX_MAX_SHORTCUT_DIRECTORIES = 220;
 const APP_INDEX_MAX_SHORTCUTS = 600;
@@ -49,6 +51,7 @@ module.exports = {
   POST_LAUNCH_VERIFY_DELAY_MS,
   POST_LAUNCH_VERIFY_POLL_INTERVAL_MS,
   PACKAGED_APP_INDEX_TIMEOUT_MS,
+  REGISTRY_APP_INDEX_TIMEOUT_MS,
   PACKAGED_APP_LAUNCH_TIMEOUT_MS,
   APP_INDEX_MAX_SHORTCUT_DIRECTORIES,
   APP_INDEX_MAX_SHORTCUTS,

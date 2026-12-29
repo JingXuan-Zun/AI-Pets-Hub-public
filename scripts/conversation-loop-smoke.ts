@@ -268,8 +268,11 @@ check(bridgeCalls, ['get_system_info', 'control_browser', 'run_controlled_comman
 // with a command hidden inside still asks.
 check(bridgeApprovals, ['运行命令：Start-Process notepad', '运行命令：Get-Item $(Start-Process notepad)'], 'only changing commands ask, once, in plain words');
 check(bridgeResults.map((result) => result.content).slice(0, 3), ['get_system_info 输出', 'control_browser 输出', 'run_controlled_command 输出'], 'runtime output returned');
-const [piped, deleting] = await runConversationToolCalls(bridgeRuntime, [call('run_command', { command: 'Get-Volume | Select Size' }, 'b5'), call('run_command', { command: 'Remove-Item x' }, 'b6')]);
-check([/管道/u.test(piped.content), /删除/u.test(deleting.content), bridgeApprovals.length], [true, true, 2], 'blocked commands are refused before asking');
+const [chained, deleting] = await runConversationToolCalls(bridgeRuntime, [call('run_command', { command: 'Get-Volume; calc' }, 'b5'), call('run_command', { command: 'Remove-Item x' }, 'b6')]);
+check([/分号/u.test(chained.content), /删除/u.test(deleting.content), bridgeApprovals.length], [true, true, 2], 'blocked commands are refused before asking');
+// 12-26: a | is handed to the main process, which runs it only when every part just looks (failure-next-step-smoke).
+const [piped] = await runConversationToolCalls(bridgeRuntime, [call('run_command', { command: 'Get-Volume | Select Size' }, 'b10')]);
+check([piped.content, bridgeApprovals.length], ['run_controlled_command 输出', 2], 'a piped look-up goes on without asking');
 const [badUrl] = await runConversationToolCalls(bridgeRuntime, [call('browser', { action: 'open_url', url: 'example.com' }, 'b4')]);
 assert.match(badUrl.content, /http/u);
 cases += 1;

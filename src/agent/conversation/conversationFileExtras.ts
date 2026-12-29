@@ -123,6 +123,17 @@ async function printFile(runtime: Pick<ConversationToolRuntime, 'requestApproval
   return result.ok ? `已发给打印机「${info.printer}」${toFile ? '，等用户在弹出的窗口里选存到哪里' : ''}。${result.dryRun ? TEST_MODE_NOTE : ''}有没有真的打出来我看不到，照实说。` : `失败：${result.error}`;
 }
 
+/** Files and folders by name: in one place, or on every drive when no place is said. */
+export async function searchByName(path: string, query: string): Promise<string> {
+  if (!query) return 'search 需要 query。';
+  const result = await computerControl({ action: 'search_name', kind: 'files', ...(path ? { path } : {}), query });
+  if (!result.ok) return `失败：${result.error ?? '搜索失败'}`;
+  const where = path || '所有的盘';
+  const unfinished = result.complete ? '' : '没有全找完，可以换个更小的文件夹再找。';
+  if (!result.matches?.length) return `${where} 里没有名字包含“${query}”的文件或文件夹。${unfinished || '已经全找过了，不用换个盘再找；可以换个叫法（中文名、英文名）试一次。'}`;
+  return [`找到 ${result.total} 个${(result.total ?? 0) > result.matches.length ? `，列出前 ${result.matches.length} 个` : ''}（${where}，文件夹也算）：`, ...result.matches.map((entry) => (entry.kind === 'directory' ? `📁 ${entry.path} ${timeText(entry.modifiedAt)}` : line(entry))), unfinished].filter(Boolean).join('\n');
+}
+
 /** One of the extra actions; null when it is not one of them. */
 export async function runExtraFileAction(runtime: Pick<ConversationToolRuntime, 'requestApproval'>, action: string, args: Record<string, unknown>): Promise<string | null> {
   if (!Object.hasOwn(EXTRA_FILE_ACTIONS, action)) return null;

@@ -15,7 +15,7 @@ import {
 import { formatMemoryDay } from './memoryTime';
 
 const EXTRACTION_TIMEOUT_MS = 30_000;
-const EXTRACTION_MAX_OUTPUT_TOKENS = 400;
+const EXTRACTION_MAX_OUTPUT_TOKENS = 1200;
 
 let proposalSequence = 0;
 function createProposalId() {

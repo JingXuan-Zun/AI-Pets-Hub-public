@@ -72,7 +72,7 @@ async function run(pathApi, scenario, config, original) {
     scenario.check?.(value, f);
     assert.equal(f.logs[scenario.instance || 0].length, 1);
     assert.equal(f.logs[1 - (scenario.instance || 0)].length, 0);
-    if (!original) assert.equal(f.loaded.size, 15, 'All real production modules should load');
+    if (!original) assert.equal(f.loaded.size, 16, 'All real production modules should load');
   }
   return { value, error, trace: f.trace, files: f.snapshot(), logs: f.logs };
 }

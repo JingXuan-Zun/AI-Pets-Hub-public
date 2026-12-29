@@ -5,6 +5,7 @@ import {
   CHARACTER_MEMORY_KIND_LABELS,
   CHARACTER_MEMORY_KINDS,
   compactMemoryText,
+  SHARED_MEMORY_MAX_LENGTH,
   createCharacterMemoryItemId,
   type CharacterMemoryItem,
   type CharacterMemoryKind,
@@ -33,7 +34,7 @@ export function SettingsSharedUserMemorySection({
     item.id === id ? { ...item, ...changes, updatedAt: Date.now() } : item
   )));
   const addItem = () => {
-    const text = compactMemoryText(newItemText);
+    const text = compactMemoryText(newItemText, SHARED_MEMORY_MAX_LENGTH);
     if (!text || hasSharedUserMemory(items, text)) return;
     const now = Date.now();
     save([...items, { createdAt: now, id: createCharacterMemoryItemId(now), kind: newItemKind, source: 'manual', text, updatedAt: now }]);
@@ -56,11 +57,13 @@ export function SettingsSharedUserMemorySection({
           >
             {CHARACTER_MEMORY_KINDS.map((kind) => <option key={kind} value={kind}>{CHARACTER_MEMORY_KIND_LABELS[kind]}</option>)}
           </select>
-          <input
-            className={`${inputClassName()} min-w-0 flex-1`}
+          <textarea
+            className={`${inputClassName().replace('h-9', 'min-h-9 py-2')} min-w-0 flex-1 resize-y leading-5`}
             defaultValue={item.text}
+            maxLength={SHARED_MEMORY_MAX_LENGTH}
+            rows={Math.min(6, Math.max(1, Math.ceil(item.text.length / 34)))}
             onBlur={(event) => {
-              const text = compactMemoryText(event.target.value);
+              const text = compactMemoryText(event.target.value, SHARED_MEMORY_MAX_LENGTH);
               if (text && text !== item.text) updateItem(item.id, { text });
               else event.target.value = item.text;
             }}
@@ -85,6 +88,7 @@ export function SettingsSharedUserMemorySection({
         </select>
         <input
           className={`${inputClassName()} min-w-0 flex-1`}
+          maxLength={SHARED_MEMORY_MAX_LENGTH}
           value={newItemText}
           placeholder="例如：我对芒果过敏"
           onChange={(event) => setNewItemText(event.target.value)}

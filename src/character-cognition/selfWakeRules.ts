@@ -24,6 +24,8 @@ export const SELF_WAKE = {
   earlyWakeGapMs: 20 * MINUTE_MS,
   /** Her own things untouched this many wakes in a row → the prompt reminds her. */
   remindOwnAfter: 3,
+  /** Nothing but the notebook this many wakes in a row → she is told so, as a fact. */
+  remindOtherAfter: 4,
   notebookMax: 30,
   /** Cost guard: wake calls per character per day. */
   perDayWakes: 24,
@@ -106,55 +108,75 @@ function clockOf(now: number) {
   return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
+/** How many of her last wakes in a row went into the notebook. */
+export function notebookInARow(state: Pick<SelfWakeState, 'wakes'>) {
+  const last = [...state.wakes].reverse().findIndex((wake) => wake.choice !== 'own');
+  return last < 0 ? state.wakes.length : last;
+}
+
+/**
+ * Her own time at a wake (12-28). On the user's pet 67 wakes in two days gave 52 notebook lines and
+ * 2 wishes to go online, and no trip in the 17 days before, although it was always open to her: it
+ * stood last in one list with "talk to the user". Now talking is settled first, and what is left is hers.
+ */
+function ownTimeLines(input: { learn?: { daysSince?: number | null; notes?: string[]; seen?: string[] }; mayLearn: boolean; notebookInARow: number }) {
+  const { learn, mayLearn } = input;
+  return [
+    '- 歇着：什么都不做。这很正常。',
+    '- 写本子：在小本子上写一句（你在想什么、在做什么，或者想留着以后告诉用户的事）。',
+    mayLearn ? '- 上网：这会儿真有想弄明白的、想看的，才去网上看看，没有就不去。可以是最近聊到时心里一动的，也可以和谁都没关系，是你这样的人会好奇的。写一句你想看什么，会先问用户行不行。' : '',
+    mayLearn && learn?.seen?.length ? `你最近去看过：${learn.seen.join('、')}。看过的就翻篇了，再去就看别的。` : '',
+    mayLearn && learn?.daysSince === null ? '你还从来没自己去网上看过东西。' : '',
+    mayLearn && (learn?.daysSince ?? 0) >= 1 ? `你已经 ${learn?.daysSince} 天没去网上看新东西了。` : '',
+    mayLearn && learn?.notes?.length ? `（${learn.notes.join('；')}。要不要再问，你自己看着办。）` : '',
+    input.notebookInARow >= SELF_WAKE.remindOtherAfter ? `你最近 ${input.notebookInARow} 次醒来都在写小本子。` : '',
+  ];
+}
+
 /** Her own thought at a wake. Her persona answers it; this only lays out the choice. */
 export function buildWakeInstruction(input: {
   now: number;
   /** Her current mind (describeCognitionForReply). */
   mindText: string;
   notebook: NotebookEntry[];
+  notebookInARow?: number;
   ownSkipped: number;
   /** Null when she may talk; otherwise why not (the user's limits). */
   noTalkReason: string | null;
   earlyBecause?: string;
   /**
-   * Going online (上网学习): null = she may ask now; a reason = not now (shown only when it is
-   * that the user has not answered her last time); undefined = not offered at all.
+   * Going online (上网学习): null = she may ask now; a reason = not now; undefined = not offered.
+   * 12-05, user: not limited — anytime, only her wish (also when she may not otherwise talk now).
    */
-  learn?: { blocked: string | null; /** Days since she last went (null: never). */ daysSince?: number | null; /** Facts about her last asks. */ notes?: string[] };
+  learn?: { blocked: string | null; /** Days since she last went (null: never). */ daysSince?: number | null; /** Facts about her last asks. */ notes?: string[]; /** What she looked at lately. */ seen?: string[] };
 }) {
-  // 12-05, user: going online is not limited — anytime, only her wish (also when she may not
-  // otherwise talk right now).
   const mayLearn = input.learn?.blocked === null;
+  const mayTalk = !input.noTalkReason;
   const recent = input.notebook.slice(-5).map((entry) => `- ${describeCognitionToday(entry.at).split(' ')[0]} ${clockOf(entry.at)}：${entry.text}`);
+  const choices = [mayTalk ? '说话' : '', '歇着', '写本子', mayLearn ? '上网' : ''].filter(Boolean).join(' / ');
+  const contents = [mayTalk ? '说话时是对用户说的话' : '', mayLearn ? '上网时是想看什么' : '', '写本子时是写下的那一句', '歇着就空着'].filter(Boolean).join('；');
   return [
     '（这是你自己心里的一段时间，不是用户发来的消息。）',
-    `现在是${describeCognitionToday(input.now)} ${clockOf(input.now)}。你醒过来，想想接下来做什么。`,
+    `现在是${describeCognitionToday(input.now)} ${clockOf(input.now)}。你醒过来。`,
     input.earlyBecause ? `你是因为一直惦记着“${input.earlyBecause}”才提前醒的。` : '',
     input.mindText,
     recent.length ? `你的小本子上最近写了：\n${recent.join('\n')}` : '你的小本子上还什么都没写。',
-    '你可以：',
-    '1. 跟用户说说话：一两句，用你平时的语气，像忽然想起来想跟用户说。',
-    '2. 什么都不说：这很正常，不是每次醒来都要开口。',
-    '3. 做你自己的事：在小本子上写一句（你在想什么、在做什么，或者想留着以后告诉用户的事）。',
-    mayLearn ? '4. 去网上看看：有想弄明白的事、对什么好奇，或者想找点新鲜有趣的回来讲给用户听，就可以去（按你的心情和兴趣，想去就去，不想去就不去）。内容写你想看什么，一句话；会先问用户行不行。' : '',
-    mayLearn && (input.learn?.daysSince === null || (input.learn?.daysSince ?? 0) >= 1)
-      ? (input.learn?.daysSince === null ? '你还从来没自己去网上看过东西。' : `你已经 ${input.learn?.daysSince} 天没去网上看新东西了。`)
-      : '',
-    mayLearn && input.learn?.notes?.length ? `（${input.learn.notes.join('；')}。要不要再问，你自己看着办。）` : '',
-    input.noTalkReason ? `现在不方便找用户说话（${input.noTalkReason}），这次在 ${mayLearn ? '2、3、4' : '2 和 3'} 里选。` : '',
+    mayTalk ? '想跟用户说说话，就选“说话”：一两句，用你平时的语气，像忽然想起来想跟用户说。' : `现在不方便找用户说话（${input.noTalkReason}）。`,
+    `${mayTalk ? '这会儿不想说，' : ''}这段时间就是你自己的，不用哄谁，也不用向谁交代。按你的性格和这会儿的心情挑一样：`,
+    ...ownTimeLines({ learn: input.learn, mayLearn, notebookInARow: input.notebookInARow ?? 0 }),
     input.ownSkipped >= SELF_WAKE.remindOwnAfter ? '你已经好几次没顾上自己的事了。' : '',
     `最后想好下次什么时候再醒（${SELF_WAKE.minMinutes}～${SELF_WAKE.maxMinutes} 分钟）：心里有事就早一点，没什么事就晚一点。`,
     '只按下面的格式回答，不要写别的：',
-    mayLearn ? '选择：说话 / 不说 / 自己的事 / 上网' : '选择：说话 / 不说 / 自己的事',
-    mayLearn ? '内容：（说话时是对用户说的话；自己的事时是写在小本子上的一句；上网时是想看什么；不说就空着）' : '内容：（说话时是对用户说的话；自己的事时是写在小本子上的一句；不说就空着）',
+    `选择：${choices}`,
+    `内容：（${contents}）`,
     '下次：N分钟',
   ].filter(Boolean).join('\n');
 }
 
 const CHOICE_WORDS: Array<[RegExp, WakeChoice]> = [
   [/上网|网上|去看看|学习/u, 'learn'],
-  [/自己的事|自己|小本子|写/u, 'own'],
-  [/不说|安静|沉默|不开口/u, 'quiet'],
+  [/自己的事|自己|本子|写/u, 'own'],
+  [/歇|不说|安静|沉默|不开口|什么都不/u, 'quiet'],
   [/说话|开口|跟.*说/u, 'talk'],
 ];
 

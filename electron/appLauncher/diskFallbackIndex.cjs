@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { normalizeSearchText, isLikelyAppContainerDirectory, scoreAppNameMatch } = require('./appSearchMatching.cjs');
+const { normalizeSearchText, isLikelyAppContainerDirectory, isUninstaller, scoreAskedName } = require('./appSearchMatching.cjs');
 const { APP_DISK_FALLBACK_MAX_CANDIDATES, APP_DISK_FALLBACK_MAX_DEPTH, APP_DISK_FALLBACK_MAX_DIRECTORIES, APP_DISK_FALLBACK_MAX_FILES, APP_EXECUTABLE_EXTENSIONS } = require('./appLauncherConstants.cjs');
 const { getDiskFallbackRoots } = require('./appIndexRoots.cjs');
 const { createLocalAppEntry } = require('./appFileEntries.cjs');
@@ -67,8 +67,9 @@ async function searchDiskFallbackApps(query, options = {}) {
       }
 
       const baseName = path.basename(entry.name, extension);
+      if (isUninstaller({ path: fullPath })) continue;
       const score = Math.max(
-        scoreAppNameMatch(baseName, query),
+        scoreAskedName(baseName, query),
         normalizeSearchText(fullPath).includes(normalizedQuery) ? 72 : 0,
       ) - depth - (/(?:unins|uninstall|update|crash|helper|service|setup|install|repair|patch|redist|vcredist)/iu.test(baseName) ? 70 : 0);
 

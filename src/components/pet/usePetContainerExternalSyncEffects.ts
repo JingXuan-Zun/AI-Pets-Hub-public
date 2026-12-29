@@ -10,6 +10,7 @@ import {
   type PetVisualSize,
 } from '../../types';
 import { PET_STATS_TICK_MS, applyPassivePetStatsTick } from './petStatsMath';
+import { doNeedsGrow } from '../../life-companion/petNeeds';
 
 interface UsePetContainerExternalSyncEffectsOptions {
   companionStatsTickAtRef: MutableRefObject<number>;
@@ -82,7 +83,7 @@ export function usePetContainerExternalSyncEffects({
           return feelingsNeverDrop && pet.stats.affection !== 100 ? (hasChanges = true, { ...pet, stats: { ...pet.stats, affection: 100 } }) : pet;
         }
 
-        const nextStats = applyPassivePetStatsTick(pet.stats, tickMs, 0, feelingsNeverDrop);
+        const nextStats = applyPassivePetStatsTick(pet.stats, tickMs, 0, feelingsNeverDrop, doNeedsGrow(currentConfig));
         if (
           nextStats.hunger === pet.stats.hunger
           && nextStats.fatigue === pet.stats.fatigue

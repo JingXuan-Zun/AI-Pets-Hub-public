@@ -16,6 +16,12 @@ export const HANDOFF_MEMORY_MS = 24 * 60 * 60_000;
 export const HANDOFF_VERBATIM_CHARS = 4000;
 export const HANDOFF_VERBATIM_MAX_MESSAGES = 30;
 const LINE_CHARS = 300;
+/**
+ * 12-28 (user): the next one repeated the previous one's words instead of answering as herself. The
+ * user's lines go over as they are; hers only as what they were about, a little more for the last ones.
+ */
+const HER_LINE_CHARS = 50;
+const HER_LAST_LINE_CHARS = 90;
 
 export type HandoffReason = 'asked' | 'switched' | 'woken';
 
@@ -68,17 +74,25 @@ export function splitForHandoff(messages: ChatMessage[], budget = HANDOFF_VERBAT
   return { older: messages.slice(0, index), recent: messages.slice(index) };
 }
 
-const compact = (text: string) => {
+const compact = (text: string, limit = LINE_CHARS) => {
   const flat = text.replace(/\s+/gu, ' ').trim();
-  return flat.length > LINE_CHARS ? `${flat.slice(0, LINE_CHARS)}…` : flat;
+  return flat.length > limit ? `${flat.slice(0, limit)}…` : flat;
 };
 
+/** What she said without how she said it: gestures and scene in brackets are hers alone. */
+const withoutGestures = (text: string) => text.replace(/[（(*][^）)*]*[）)*]/gu, ' ').trim() || text;
+
 export function formatHandoffLines(messages: ChatMessage[], fromName: string) {
-  return messages.map((message) => {
+  return messages.map((message, index) => {
     const day = messageDay(message.createdAt);
-    return `${day ? `[${day}] ` : ''}${message.role === 'user' ? '用户' : fromName}：${compact(message.text)}`;
+    const text = message.role === 'user'
+      ? compact(message.text)
+      : compact(withoutGestures(message.text), index >= messages.length - 2 ? HER_LAST_LINE_CHARS : HER_LINE_CHARS);
+    return `${day ? `[${day}] ` : ''}${message.role === 'user' ? '用户' : `${fromName}（大意）`}：${text}`;
   });
 }
+
+const OWN_VIEW = (fromName: string) => `${fromName}的话是${fromName}的性格和看法，不是你的：同一件事，你怎么想、怎么关心、怎么说都按你自己的人设来，不要重复${fromName}的句子、比喻和结论。`;
 
 /** What the new character knows about the conversation she takes over. */
 export function buildHandoffNote(input: { fromName: string; olderSummary: string; recentLines: string[]; windowLabel: string }) {
@@ -102,7 +116,7 @@ export function buildEntranceInstruction(input: { fromName: string; handoverLine
     input.note,
     input.handoverLine ? `${input.fromName}交接时说的最后一句：${compact(input.handoverLine)}` : '',
     '请你主动说一两句登场的话：完全按你自己的人设和说话方式，自然地接上刚才在聊的事（不要复述整段对话，也不要假装你一直在场）。',
-    `不要扮演${input.fromName}，不要用她的自称和口头禅。`,
+    `不要扮演${input.fromName}，不要用她的自称和口头禅。${OWN_VIEW(input.fromName)}`,
     '你的人设里有场景或世界观时，就用场景里的方式出场，不要提桌面、窗口、聊天模式、单聊、切换、槽位这类软件用语。',
   ].filter(Boolean).join('\n\n');
 }
@@ -110,5 +124,5 @@ export function buildEntranceInstruction(input: { fromName: string; handoverLine
 /** For her next replies: what she was told when she took over (empty once it is old). */
 export function describeHandoffForReply(record: HandoffRecord | null, now: number) {
   if (!record || now - record.at > HANDOFF_MEMORY_MS) return '';
-  return [`你是从${record.fromName}那里接过和用户的对话的，你已经知道下面这些（不用再说一遍，需要时自然用上）：`, record.note].join('\n');
+  return [`你是从${record.fromName}那里接过和用户的对话的，你已经知道下面这些（不用再说一遍，需要时自然用上）：`, record.note, OWN_VIEW(record.fromName)].join('\n');
 }

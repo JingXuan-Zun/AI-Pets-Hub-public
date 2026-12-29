@@ -1,5 +1,7 @@
 const { execFile } = require('child_process');
 const { createCommandPathGuard } = require('./commandPathGuard.cjs');
+const { decodeOutput, describeExecError, judgeCommandEnd } = require('./commandOutput.cjs');
+const { NEEDS_LOOK_CHECK, checkLookPipeline } = require('./lookPipeline.cjs');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -75,33 +77,36 @@ function resolveCwd(rawCwd, app) {
   return fallbackCwd;
 }
 
-function validateCommand(command) {
+function validateCommand(command, shell) {
   const normalizedCommand = String(command || '').trim();
   if (!normalizedCommand) {
     return {
       ok: false,
-      reason: 'Command is empty.',
+      reason: '没有写命令。',
     };
   }
 
   if (normalizedCommand.length > MAX_COMMAND_TEXT_LENGTH) {
     return {
       ok: false,
-      reason: `Command is too long. Max length is ${MAX_COMMAND_TEXT_LENGTH} characters.`,
+      reason: `不能用：命令太长（最多 ${MAX_COMMAND_TEXT_LENGTH} 个字）。下一步：拆成几条短的。`,
     };
   }
 
   if (/[\r\n]/u.test(normalizedCommand)) {
     return {
       ok: false,
-      reason: 'Multi-line commands are blocked in controlled command v1.',
+      reason: '不能用：命令不能分多行。下一步：一条命令写成一行，几件事分几次运行。',
     };
   }
 
-  if (BLOCKED_SHELL_OPERATOR_PATTERN.test(normalizedCommand)) {
+  // A | is allowed for look-ups only; lookPipeline.cjs checks every part of those.
+  const pipeline = NEEDS_LOOK_CHECK.test(normalizedCommand) ? checkLookPipeline(normalizedCommand, shell) : null;
+  if (pipeline && !pipeline.ok) return pipeline;
+  if (!pipeline && BLOCKED_SHELL_OPERATOR_PATTERN.test(normalizedCommand)) {
     return {
       ok: false,
-      reason: 'Shell operators, pipes, redirection, and command chaining are blocked in controlled command v1.',
+      reason: '不能用：一次只能运行一条，不能用分号、&&、重定向 > < 或反引号。下一步：分开写成几条，可以放在同一轮里；要存成文件用 files 的 write。',
     };
   }
 
@@ -110,13 +115,14 @@ function validateCommand(command) {
   if (blockedPattern) {
     return {
       ok: false,
-      reason: 'The command matched a blocked destructive or system-mutating pattern.',
+      reason: '不能用：删除、关机、结束进程、改注册表这类命令不允许运行。下一步：删文件用 files（移到回收站），关窗口用 close_window，程序卡死用强制结束程序的工具，关机用关机的工具。',
     };
   }
 
   return {
     command: normalizedCommand,
     ok: true,
+    parts: pipeline?.parts ?? [normalizedCommand],
   };
 }
 
@@ -142,7 +148,7 @@ function runExecFile({ args, cwd, file, onChild, timeoutMs }) {
       args,
       {
         cwd,
-        encoding: 'utf8',
+        encoding: 'buffer',
         maxBuffer: 1024 * 1024 * 4,
         timeout: timeoutMs,
         windowsHide: true,
@@ -151,12 +157,13 @@ function runExecFile({ args, cwd, file, onChild, timeoutMs }) {
         const execError = error && typeof error === 'object' ? error : null;
         resolve({
           durationMs: Date.now() - startedAt,
-          error: execError?.message || (error ? String(error) : ''),
+          error: describeExecError(execError ?? error, stderr),
           exitCode: Number.isFinite(Number(execError?.code)) ? Number(execError.code) : 0,
           signal: execError?.signal || null,
-          stderr: compactOutput(stderr),
-          stdout: compactOutput(stdout),
-          timedOut: Boolean(execError?.killed) && /timed out/iu.test(execError?.message || ''),
+          stderr: compactOutput(decodeOutput(stderr)),
+          stdout: compactOutput(decodeOutput(stdout)),
+          // Node only sets `killed` when its own timeout ended the command; the message says nothing.
+          timedOut: Boolean(execError?.killed) && Date.now() - startedAt >= timeoutMs,
         });
       },
     );
@@ -169,11 +176,14 @@ function createControlledCommandService({ app, log, protectedRoots = [] } = {}) 
   const pathGuard = createCommandPathGuard({ protectedRoots });
 
   async function runControlledCommand(request = {}) {
-    const checked = validateCommand(request?.command ?? request?.script ?? request?.query);
     const shellName = normalizeShell(request?.shell);
+    const checked = validateCommand(request?.command ?? request?.script ?? request?.query, shellName);
     const timeoutMs = normalizeTimeoutMs(request?.timeoutMs);
     const cwd = resolveCwd(request?.cwd, app);
-    const protectedReason = checked.ok ? pathGuard.check(checked.command, cwd) : null;
+    // Each part of a pipeline by itself too: "C:\\…\\id_rsa|Select-Object" is not one path.
+    const protectedReason = checked.ok
+      ? [checked.command, ...checked.parts].map((part) => pathGuard.check(part, cwd)).find(Boolean) ?? null
+      : null;
     const validation = protectedReason ? { ok: false, reason: protectedReason } : checked;
     const requestId = String(request?.requestId || '').trim();
 
@@ -209,6 +219,7 @@ function createControlledCommandService({ app, log, protectedRoots = [] } = {}) 
         activeCommands.delete(requestId);
       }
     });
+    Object.assign(result, judgeCommandEnd(validation.command, result, timeoutMs));
     const ok = !result.error && result.exitCode === 0 && !result.timedOut;
     log?.('controlled command completed', {
       exitCode: result.exitCode,

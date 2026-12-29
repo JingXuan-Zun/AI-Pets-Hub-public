@@ -15,6 +15,7 @@ import {
   type CognitionPersonaInput,
 } from './characterCognitionModel';
 import { applyTurnToCognition } from './characterCognitionRules';
+import { watchOwnLines } from './ownLines';
 import { readCharacterCognition, saveCharacterCognition, updateCharacterCognition } from './characterCognitionStore';
 import { addStatusFacts, familyNewsFor } from '../character-status/characterStatusBoard';
 import { STATUS_EXTRACTION_INSTRUCTION, parseStatusFacts } from '../character-status/characterStatusExtraction';
@@ -138,7 +139,7 @@ export function useCharacterCognition({ configRef }: { configRef: MutableRefObje
         if (facts.length) pushFrontendRuntimeLog('近况', '记下了角色近况', { count: facts.length, petId: roleId });
       }
       const latest = withUserRules(readCharacterCognition(roleId) ?? current, configRef.current);
-      const next = applyCognitionUpdate(latest, output, Date.now());
+      const next = applyCognitionUpdate(latest, output, Date.now(), dialogue.filter((line) => line.speaker === '用户').map((line) => line.text).join('\n'));
       if (next) saveCharacterCognition(next);
       pushFrontendRuntimeLog('认知', next ? '更新了心情和惦记' : '没读懂模型的回答', {
         concerns: next?.concerns.length ?? 0, lines: dialogue.length, petId: roleId,
@@ -177,6 +178,11 @@ export function useCharacterCognition({ configRef }: { configRef: MutableRefObje
       pending.current.forEach((entry) => { if (entry.timer) clearTimeout(entry.timer); });
     };
   }, [configRef, initialize]);
+
+  // What she says on her own counts as said, too (12-28: only her replies did).
+  useEffect(() => watchOwnLines((petId, text) => {
+    if (isEnabled(configRef.current)) updateCharacterCognition(petId, (current) => applyTurnToCognition(current, { herText: text }, Date.now()));
+  }), [configRef]);
 
   /** After each reply: feed / spend concerns now; update with the model once the talk goes quiet. */
   return useCallback((event: NeuralMemoryReplyCompletedEvent) => {

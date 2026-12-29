@@ -20,7 +20,12 @@ export interface ComputerFileEntry { bytes?: number; kind: string; modifiedAt?: 
 export interface DeletedItem { at: number; from: string; name: string; size: number }
 
 export interface DisplayNow { height: number; hz: number; width: number }
+/** A folder of a program; `data`: its saves and settings. */
+export interface ProgramFolder { bytes: number; complete?: boolean; data?: boolean; files?: number; inside?: string[]; path: string; why?: string }
 export interface FoundProgram { id?: string; mb?: number; name: string; publisher?: string; version?: string }
+/** One place in a file: `find` as it stands there, `text` instead of it. */
+export interface FileTextEdit { all?: boolean; find: string; text: string }
+export interface FileTextChange { after: string; before: string; line: number; sheet?: string }
 export interface AppSound { label: string; level: number; muted: boolean; playing: boolean }
 
 export type ComputerControlRequest =
@@ -33,17 +38,18 @@ export type ComputerControlRequest =
   | { dataUrl: string; folder?: string; kind: 'pictureFile'; name?: string }
   | { about: string; kind: 'status' }
   | { action: 'start' | 'append' | 'finish'; extension?: string; id?: string; kind: 'recording'; piece?: Uint8Array }
-  | { action: string; id?: string; kind: 'programs'; name?: string; on?: boolean }
+  | { action: string; id?: string; kind: 'programs'; name?: string; on?: boolean; paths?: string[]; permanent?: boolean }
   | { action: string; height?: number; hz?: number; kind: 'display'; screen?: string; value?: string; width?: number }
   | { action: string; hwnd?: number; kind: 'system'; minutes?: number; on?: boolean; value?: string }
   | { action: 'app' | 'microphone' | 'wireless'; app?: string; change?: string; device?: string; kind: 'appAudio'; on?: boolean; percent?: number }
-  | { action: string; days?: number; kind: 'files'; offset?: number; overwrite?: boolean; path?: string; paths?: string[]; query?: string; text?: string; to?: string };
+  | { action: string; check?: boolean; days?: number; edits?: FileTextEdit[]; kind: 'files'; offset?: number; overwrite?: boolean; path?: string; paths?: string[]; query?: string; text?: string; to?: string };
 
 export interface ComputerControlResult {
   already?: boolean;
   apps?: AppSound[];
   bytes?: number;
   can?: boolean;
+  changes?: FileTextChange[];
   choices?: string[];
   complete?: boolean;
   count?: number;
@@ -56,7 +62,12 @@ export interface ComputerControlResult {
   /** Names in the new folder after unpacking. */
   entryNames?: string[];
   files?: number;
+  /** The table has formulas: Excel works them out again when it opens the file. */
+  formulas?: boolean;
+  folders?: ProgramFolder[];
   found?: FoundProgram[];
+  /** Installed games that are started and removed through this program. */
+  games?: string[];
   gone?: boolean;
   hwnd?: number;
   id?: string;
@@ -64,8 +75,11 @@ export interface ComputerControlResult {
   items?: DeletedItem[];
   left?: string[];
   length?: number;
+  /** Still in the list of installed programs. */
+  listed?: boolean;
   looked?: number;
   matches?: ComputerFileEntry[];
+  mb?: number;
   minutes?: number;
   missed?: string[];
   muted?: boolean;
@@ -75,6 +89,8 @@ export interface ComputerControlResult {
   offline?: boolean;
   on?: boolean;
   ok: boolean;
+  /** Looked at before it was removed, not found by its name now. */
+  recorded?: boolean;
   /** Programs with a window, when the words matched none. */
   open?: string[];
   outputs?: AudioOutputState[];

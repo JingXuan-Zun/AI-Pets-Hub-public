@@ -53,8 +53,9 @@ export function applyPassivePetStatsTick(
   tickMs = PET_STATS_TICK_MS,
   hungryDurationMs = 0,
   feelingsNeverDrop = false,
+  needsGrow = true,
 ): PetStats {
-  return applyLifeCompanionPassiveGrowthTick({ feelingsNeverDrop, hungryDurationMs, stats, tickMs }).nextStats;
+  return applyLifeCompanionPassiveGrowthTick({ feelingsNeverDrop, hungryDurationMs, needsGrow, stats, tickMs }).nextStats;
 }
 
 export function applyFoodConsumedStats(stats: PetStats): PetStats {

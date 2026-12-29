@@ -5,6 +5,7 @@
 // back only the most eager one says hello), at most 8 a day.
 
 import { describeCognitionToday, describeConcernWithDay, effectiveCharge, isConcernResting } from './characterCognitionRules';
+import { letGoOfTried, markSaid } from './concernRaising';
 import { SMALL_TALK_GAP_MS } from '../life-companion/selfStartedSpeech';
 import type { CharacterCognition, CognitionConcern } from './characterCognitionTypes';
 
@@ -130,13 +131,14 @@ export function decideProactiveSpeech(input: ProactiveSpeechInput): ProactiveSpe
 
 /** Saying it out loud spends most of the charge, so she does not keep bringing it up. */
 export function spendConcern(cognition: CharacterCognition, concernId: string, now: number): CharacterCognition {
-  return {
+  return letGoOfTried({
     ...cognition,
-    concerns: cognition.concerns.map((concern) => concern.id === concernId
-      ? { ...concern, charge: Math.round(effectiveCharge(concern, now) * 0.3), chargedAt: now, mentionedAt: now }
-      : concern),
+    // Seen in the chat a moment ago (ownLines.ts) it is already spent: once is enough.
+    concerns: cognition.concerns.map((concern) => (concern.id === concernId
+      ? { ...markSaid(concern, now), ...(concern.saidAt && now - concern.saidAt < 5000 ? {} : { charge: Math.round(effectiveCharge(concern, now) * 0.3), chargedAt: now }) }
+      : concern)),
     updatedAt: now,
-  };
+  }, now);
 }
 
 /** Tracks away → back from idle readings taken every heartbeat. */

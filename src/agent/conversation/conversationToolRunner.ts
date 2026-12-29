@@ -3,11 +3,15 @@ import type { ConversationTool, ConversationToolResult, ConversationToolRuntime 
 import { parseToolArgs, redactTypedText, toolOutputOk } from './conversationToolOutput';
 import { collectConversationTools } from './conversationToolProviders';
 import type { ConversationToolCall } from './conversationToolTypes';
+import { createRepeatedFailures, withNextStep } from './failureNextStep';
 import { identifyStep } from './stepFailures';
 
 // Runs the tool calls of one round: asks first where a tool wants it, keeps the order, stops at once.
 
 const approvedStepsByRuntime = new WeakMap<ConversationToolRuntime, Set<string>>();
+const repeatedFailuresByRuntime = new WeakMap<ConversationToolRuntime, ReturnType<typeof createRepeatedFailures>>();
+/** Looking again is often right (a window that is still opening), a goal check likewise. */
+const LOOKS_AGAIN = new Set(['list_windows', 'read_window', 'verify_goal']);
 const PREPARE_TIMEOUT_MS = 10_000;
 const CANCELLED = Symbol('cancelled');
 
@@ -26,10 +30,23 @@ function untilStopped<T>(work: Promise<T>, signal: AbortSignal | null | undefine
   });
 }
 
+/** A failed step goes back to her in plain words, with what to do next and whether she just did the same. */
+function explained(runtime: ConversationToolRuntime, call: ConversationToolCall, args: Record<string, unknown> | null, result: ConversationToolResult): ConversationToolResult {
+  const repeated = repeatedFailuresByRuntime.get(runtime) ?? createRepeatedFailures();
+  repeatedFailuresByRuntime.set(runtime, repeated);
+  if (result.ok) {
+    if (result.changedState) repeated.changed();
+    return result;
+  }
+  if (result.verification || runtime.signal?.aborted) return result;
+  const content = withNextStep(call.name, result.content);
+  return { ...result, content: LOOKS_AGAIN.has(call.name) || !args ? content : repeated.note(call.name, args, content) };
+}
+
 async function runOne(tools: Map<string, ConversationTool>, runtime: ConversationToolRuntime, call: ConversationToolCall): Promise<ConversationToolResult> {
   const args = parseToolArgs(call.arguments);
   if (tools.has(call.name) && args) runtime.progress?.stepStarted(call.id, call.name, args);
-  const result = await runOneStep(tools, runtime, call);
+  const result = explained(runtime, call, args, await runOneStep(tools, runtime, call));
   const shown = 'compact' in result && typeof result.compact === 'string' ? result.compact : result.content;
   const trace = `${redactTypedText(call).slice(0, 200)} → ${shown.replace(/\s+/gu, ' ').slice(0, 300)}`;
   runtime.progress?.stepFinished(call.id, result.ok, trace);
@@ -38,13 +55,15 @@ async function runOne(tools: Map<string, ConversationTool>, runtime: Conversatio
 
 async function runOneStep(tools: Map<string, ConversationTool>, runtime: ConversationToolRuntime, call: ConversationToolCall): Promise<ConversationToolResult> {
   const tool = tools.get(call.name);
-  const fail = (content: string) => ({ content, id: call.id, name: call.name, ok: false, step: identifyStep(call.name, parseToolArgs(call.arguments)) });
+  let looks = false;
+  const fail = (content: string) => ({ content, id: call.id, looks, name: call.name, ok: false, step: identifyStep(call.name, parseToolArgs(call.arguments)) });
   if (!tool) return fail(`没有叫 ${call.name} 的工具。`);
   const args = parseToolArgs(call.arguments);
   if (!args) return fail('参数不是合法的 JSON，请重新调用。');
   const cancelled = () => fail('已取消：用户点了停止。');
   if (runtime.signal?.aborted) return cancelled();
   const confirmation = tool.confirmation(args, runtime.request);
+  looks = !confirmation && !tool.ordered && !tool.changesState?.(args);
   // The same step approved once in this reply is not asked again (launching the same app
   // twice stacked two identical cards in the chat).
   const approvedSteps = approvedStepsByRuntime.get(runtime) ?? new Set<string>();
@@ -64,9 +83,9 @@ async function runOneStep(tools: Map<string, ConversationTool>, runtime: Convers
     if (output === CANCELLED) return cancelled();
     const ok = toolOutputOk(output);
     const changedState = Boolean(tool.changesState?.(args)) && ok;
-    if (typeof output === 'string') return { changedState, content: output, id: call.id, name: call.name, ok, step: identifyStep(call.name, args) };
+    if (typeof output === 'string') return { changedState, content: output, id: call.id, looks, name: call.name, ok, step: identifyStep(call.name, args) };
     const { target, ...rest } = output;
-    return { ...rest, changedState, id: call.id, name: call.name, ok, step: identifyStep(call.name, args, target) };
+    return { ...rest, changedState, id: call.id, looks, name: call.name, ok, step: identifyStep(call.name, args, target) };
   } catch (error) {
     return fail(`执行出错：${error instanceof Error ? error.message : String(error)}`);
   }

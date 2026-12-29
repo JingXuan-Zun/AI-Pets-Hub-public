@@ -1,5 +1,6 @@
 import { MAX_CONCERNS, type CharacterCognition, type CognitionBaseline, type CognitionConcern } from './characterCognitionTypes';
 import { describeCognitionToday, effectiveCharge, formatCognitionDay, isConcernResting, settleConcerns } from './characterCognitionRules';
+import { alreadySaid, lineIsAbout, topicsAlike } from './concernRaising';
 
 // Concerns are kept for days; "明天" in one written on 11-06 was read on 11-08 as tomorrow again.
 const DATE_RULE = '写到时间就写具体日期（如“11月7日下午”），不要写今天、明天、昨天这类说法。';
@@ -138,8 +139,8 @@ export function parseCognitionInit(text: string, roleId: string, now: number): C
   };
 }
 
-/** Applies an update to her current state; the baseline always wins. */
-export function applyCognitionUpdate(current: CharacterCognition, text: string, now: number): CharacterCognition | null {
+/** Applies an update to her current state; the baseline always wins. userSaid: what the user said in this stretch. */
+export function applyCognitionUpdate(current: CharacterCognition, text: string, now: number, userSaid = ''): CharacterCognition | null {
   const parsed = parseJson(text);
   if (!parsed) return null;
   const moodRaw = parsed.mood && typeof parsed.mood === 'object' ? parsed.mood as Record<string, unknown> : {};
@@ -159,13 +160,16 @@ export function applyCognitionUpdate(current: CharacterCognition, text: string, 
     const existing = typeof record.id === 'string' ? kept.get(record.id) : undefined;
     if (existing) {
       kept.delete(existing.id);
-      // Something she just raised is not pushed up again by the update (see CONCERN_REST_MS).
-      const added = isConcernResting(existing, now) ? 0 : boost * 0.5;
+      // What she has said already is not pushed up again by the update, unless the user talks about it.
+      const waits = isConcernResting(existing, now) || (Boolean(existing.saidAt) && !lineIsAbout(existing, userSaid));
+      const added = waits ? 0 : boost * 0.5;
       next.push({ ...existing, charge: Math.min(100, effectiveCharge(existing, now) + added), chargedAt: now, keywords: words(record.keywords).length ? words(record.keywords) : existing.keywords, text: str(record.text, 60) || existing.text });
       continue;
     }
     const added = readConcern(record, now, boost);
-    if (added) next.push(added);
+    // The same thing in other words: what she said before, or one she already has.
+    if (!added || alreadySaid(current, added, now, userSaid) || [...next, ...kept.values()].some((concern) => topicsAlike(concern, added))) continue;
+    next.push(added);
   }
   const concerns = settleConcerns([...next, ...kept.values()], now);
   const towardRaw = parsed.toward && typeof parsed.toward === 'object' ? parsed.toward as Record<string, unknown> : null;

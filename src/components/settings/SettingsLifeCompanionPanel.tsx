@@ -70,8 +70,8 @@ export function SettingsLifeCompanionPanel({
       />
       <Row
         checked={settings.hungerEnabled}
-        label="会饿"
-        hint="角色会慢慢变饿，可以拖食物或在聊天里喂她。"
+        label="会饿会累"
+        hint="所有角色的饥饿和疲劳会慢慢涨，可以拖食物或在聊天里喂她。关掉就停在现在的数值，也不会喊饿。（和右边“状态参数”上的是同一个开关）"
         onChange={(checked) => update({ hungerEnabled: checked })}
       />
       <Row

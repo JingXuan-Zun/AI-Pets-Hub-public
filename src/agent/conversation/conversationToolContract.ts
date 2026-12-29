@@ -95,6 +95,8 @@ export interface ConversationToolResult {
   /** The tool says: stop here and ask the user. */
   stopAndAsk?: boolean;
   id: string;
+  /** The step only looks and changes nothing, whether it worked or not. */
+  looks?: boolean;
   name: string;
   ok: boolean;
   /** Action + target, so a failure is matched only by doing the same thing again (stepFailures.ts). */

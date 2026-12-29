@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { READERS } = require('./officeDocuments.cjs');
 const { readPdf } = require('./pdfText.cjs');
+const { decodeTextBytes } = require('../textEncoding.cjs');
 
 // Looking through many files without holding up the app: newest ones, how big things are, what is
 // written inside (12-25). Everything has a time limit and says when it did not get to the end.
@@ -101,17 +102,7 @@ async function textOf(file, size) {
   if (extension === '.pdf') return size <= MAX_PDF ? readPdf(await fs.promises.readFile(file)) : null;
   if (READERS[extension]) return size <= MAX_DOCUMENT ? READERS[extension](await fs.promises.readFile(file)) : null;
   if (!TEXT_FILE.test(file) || size > MAX_TEXT) return null;
-  const bytes = await fs.promises.readFile(file);
-  return bytes.includes(0) ? null : decodeText(bytes);
-}
-
-/** UTF-8, or the encoding older Chinese programs wrote (GB18030). */
-function decodeText(bytes) {
-  try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  } catch {
-    return new TextDecoder('gb18030').decode(bytes);
-  }
+  return decodeTextBytes(await fs.promises.readFile(file))?.text ?? null;
 }
 
 /** Files that contain the words, with the line around them. */
@@ -131,4 +122,4 @@ async function searchContent(root, query, { isSensitivePath, limit = 30, seconds
   return { complete: complete && matches.length < limit, looked, matches, ok: true };
 }
 
-module.exports = { decodeText, folderSize, recentFiles, searchContent, textOf };
+module.exports = { folderSize, recentFiles, searchContent, textOf };

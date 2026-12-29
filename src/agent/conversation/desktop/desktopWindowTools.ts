@@ -17,7 +17,7 @@ const isBrowserWindow = (window: LoopWindow) => BROWSER_PROCESS.test(window.proc
 export function createDesktopWindowTools(s: DesktopSession): ConversationDesktopTool[] {
   return [
     tool('launch_app', '启动电脑上的应用，已经开着就切到它。返回它的窗口和界面清单。用户说“打开浏览器”“打开我常用的 / 默认的浏览器”就用它，name 写“浏览器”：会打开用户电脑设的默认浏览器，不用先查是哪个。', {
-      name: { description: '应用名，例如“QQ音乐”“记事本”', type: 'string' },
+      name: { description: '应用名，例如“QQ音乐”“记事本”。用户是用嘴说的、名字看着不对时也直接写来试：找不到会按读音找电脑上装的，不用先查装了什么', type: 'string' },
     }, ['name'], async (args) => {
       const name = text(args, 'name');
       if (!name) return { content: '需要 name。' };

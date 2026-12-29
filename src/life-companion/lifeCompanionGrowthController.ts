@@ -46,9 +46,15 @@ export function applyLifeCompanionPassiveGrowthTick(options: {
   /** Affection stays at the top and hunger never costs it (lifeCompanion.feelingsNeverDrop). */
   feelingsNeverDrop?: boolean;
   hungryDurationMs?: number;
+  /** false: hunger and tiredness stay where they are (lifeCompanion.hungerEnabled off). */
+  needsGrow?: boolean;
   stats: PetStats;
   tickMs?: number;
 }): LifeCompanionGrowthResult {
+  if (options.needsGrow === false) {
+    const affection = options.feelingsNeverDrop ? 100 : options.stats.affection;
+    return { event: 'passive-tick', nextStats: affection === options.stats.affection ? options.stats : { ...options.stats, affection }, previousStats: options.stats };
+  }
   const tickMs = options.tickMs ?? LIFE_COMPANION_STATS_TICK_MS;
   const tickRatio = tickMs / LIFE_COMPANION_STATS_TICK_MS;
   const hungerIncrease = LIFE_COMPANION_HUNGER_INCREASE_PER_10_MINUTES * (tickMs / (10 * 60 * 1000));

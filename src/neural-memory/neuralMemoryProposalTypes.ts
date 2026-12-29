@@ -1,5 +1,5 @@
 import type { NeuralPersonaNodeType } from '../character-graph/neural-persona';
-import { isCharacterMemoryKind, type CharacterMemoryKind } from '../character-memory/characterMemoryTypes';
+import { isCharacterMemoryKind, SHARED_MEMORY_MAX_LENGTH, type CharacterMemoryKind } from '../character-memory/characterMemoryTypes';
 import { GROWTH_KINDS, type GrowthKind } from '../character-growth/growthRules';
 import { isMemorySource, type MemorySource } from './memorySource';
 import { normalizeAskWords } from './askWords';
@@ -75,6 +75,8 @@ export interface NeuralMemoryProposal {
 }
 
 export const NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH = 160;
+/** One for every character (关于你) may carry more details than one of her own. */
+export const proposalMaxLength = (proposal: { scope?: unknown }) => (proposal.scope === 'shared' ? SHARED_MEMORY_MAX_LENGTH : NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH);
 // Pending proposals per role; older ones drop off so the sidebar stays reviewable.
 export const NEURAL_MEMORY_PROPOSAL_MAX_PENDING_PER_ROLE = 8;
 
@@ -91,7 +93,7 @@ function normalizeProposal(value: unknown): NeuralMemoryProposal | null {
   const item = value as Record<string, unknown>;
   const id = text(item.id, 128);
   const roleId = text(item.roleId, 256);
-  const content = text(item.content, NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH);
+  const content = text(item.content, proposalMaxLength(item));
   if (!id || !roleId || !content) return null;
   const askWords = normalizeAskWords(item.askWords);
   return {

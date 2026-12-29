@@ -8,6 +8,8 @@ import { buildAgentPermissionRoute } from '../agentPermissionRouter';
 import { getDesktopPetSlot, PRIMARY_DESKTOP_PET_SLOT_ID } from '../../multiPetRoster';
 import { resolvePetModelMotionBindingsForModel } from '../../pet-runtime/content/petModelMotionBindings';
 import type { ConversationTool, ConversationToolRuntime } from './conversationToolContract';
+import { lookForProgram, missingProgram } from './commandProgram';
+import { pageLoadFailure } from './failureNextStep';
 
 // The rest of the platform's tools, reused from the existing Agent runtime instead of being
 // rewritten: web pages, commands, system info, desktop icons, skills, MCP, game companion and
@@ -43,7 +45,14 @@ function withoutHarmlessParts(command: string) {
     : text.replace(/"[^"$]*"/gu, (quoted) => quoted.replace(/[(){}@&]/gu, ' '));
 }
 
+/**
+ * A | , or a Get-… with a table of conditions: the main process runs it only when every part just
+ * looks, and refuses it otherwise (electron/lookPipeline.cjs, same pattern): nothing to ask either way.
+ */
+const decidedByMainProcess = (command: string) => /\||^\s*\(?\s*get-[a-z]+\s[^\n]*@\{/iu.test(command);
+
 export function isReadOnlyCommand(command: string) {
+  if (decidedByMainProcess(command)) return true;
   const trimmed = withoutHarmlessParts(command.trim()).replace(PARENTHESISED_LOOKUP, '$1');
   if (trimmed === 'folder') return true;
   // cmd: %NAME% may be a key.
@@ -139,16 +148,20 @@ const BRIDGE_SPECS: BridgeSpec[] = [
       const command = str(args, 'command');
       if (!command) return '需要 command。';
       // Same limits as the command service, checked before the user is asked.
-      if (/[\r\n]/u.test(command) || /(?:&&|\|\||[|<>;`])/u.test(command)) return '不能用：命令里不能有管道 |、重定向 > <、分号或 && 连接，也不能多行。改成一条简单命令再试。';
-      if (BLOCKED_COMMAND.test(command)) return '不能用：删除、关机、结束进程、改注册表这类命令不允许运行。删文件请用 files 工具（移到回收站）；程序卡死了用强制结束程序的工具。';
+      if (/[\r\n]/u.test(command) || (!decidedByMainProcess(command) && /&&|[<>;`]/u.test(command))) return '不能用：一次只能运行一条，写成一行，不能用分号、&&、重定向 > < 或反引号。下一步：分开写成几条，可以放在同一轮里；要存成文件用 files 的 write。';
+      if (BLOCKED_COMMAND.test(command)) return '不能用：删除、关机、结束进程、改注册表这类命令不允许运行。下一步：删文件用 files（移到回收站），关窗口用 close_window，程序卡死用强制结束程序的工具，关机用关机的工具。';
+      const missing = missingProgram(command);
+      if (missing) return missing;
       return { input: { command, ...(str(args, 'cwd') ? { cwd: str(args, 'cwd') } : {}), shell: str(args, 'shell') === 'cmd' ? 'cmd' : 'powershell' }, name: 'run_controlled_command' };
     },
-    description: '在电脑上运行一条简单命令（默认 PowerShell），返回输出。打开文件、写文本文件不要用命令，用 files 的 open_file / write。只查询信息的命令（Get-Process、Get-ChildItem、Test-Path、tasklist、ipconfig 等）直接运行；会改动东西的命令每条都会请用户确认，所以一件事不要连着换命令试：一两条没成就停下告诉用户。启动应用、打开浏览器用 launch_app，音量、播放、亮度、蓝牙和其他系统开关、屏幕设置、剪贴板、截图、窗口摆放、压缩解压、回收站、电量和硬盘空间、谁在占内存、开机自启、安装和卸载软件都有专门的工具，都不要用命令。查信息时命令往往比点界面更快更稳。限制：一次一条，不能用管道 |、重定向、分号或 && 连接；不能删除、关机、结束进程。',
+    description: '在电脑上运行一条简单命令（默认 PowerShell），返回输出。打开文件、写文本文件不要用命令，用 files 的 open_file / write。只查询信息的命令（Get-Process、Get-ChildItem、Test-Path、tasklist、ipconfig 等）直接运行；会改动东西的命令每条都会请用户确认，所以一件事不要连着换命令试：一两条没成就停下告诉用户。启动应用、打开浏览器用 launch_app，音量、播放、亮度、蓝牙和其他系统开关、屏幕设置、剪贴板、截图、窗口摆放、压缩解压、回收站、电量和硬盘空间、谁在占内存、开机自启、安装和卸载软件都有专门的工具，都不要用命令。查信息时命令往往比点界面更快更稳。限制：一次一条，不能用重定向、分号或 && 连接；不能删除、关机、结束进程。查东西时可以用管道 | 接 Where-Object { $_.属性 -like \'文字\' }、Select-Object、Sort-Object、Measure-Object、Format-List、findstr 这类筛选和排版（要总数写 (Get-… | …).Count），不能用变量，不能接会改东西的命令。',
     describe: (args) => `运行命令：${clip(str(args, 'command'), 120)}`,
     changesState: (args) => !isReadOnlyCommand(str(args, 'command')),
     // A command can do anything once it runs: asked every time, not covered by "今天都允许".
     irreversible: (args) => !isReadOnlyCommand(str(args, 'command')),
     name: 'run_command',
+    // A program that is not there: said at once, instead of first asking the user to allow it.
+    prepare: async (args) => { if (str(args, 'shell') !== 'cmd' && !isReadOnlyCommand(str(args, 'command'))) await lookForProgram(str(args, 'command')); },
     readOnly: (args) => isReadOnlyCommand(str(args, 'command')),
     properties: {
       command: { description: '要运行的命令', type: 'string' },
@@ -289,7 +302,10 @@ function toCommand(call: { input: Record<string, unknown>; name: AgentToolCallNa
 }
 
 function formatResult(result: AgentChatCommandResult, max = MAX_RESULT_CHARS) {
-  const text = [result.responseText, result.ok ? '' : result.errorText].filter(Boolean).join('\n').trim() || (result.ok ? '完成。' : '失败。');
+  // A failure's reason stood in both, once behind an English "Controlled command failed".
+  const said = result.responseText ?? '';
+  const reason = result.ok ? '' : result.errorText ?? '';
+  const text = (reason && said.includes(reason) ? reason : [said, reason].filter(Boolean).join('\n')).trim() || (result.ok ? '完成。' : '失败。');
   const clipped = text.length > max ? `${text.slice(0, max)}\n（结果太长，后面省略了）` : text;
   return result.ok ? clipped : `失败：${clipped}`;
 }
@@ -319,6 +335,8 @@ function bridgeTool(spec: BridgeSpec, petId: string | null | undefined, herBrows
       const route = buildAgentPermissionRoute(toCommand(call));
       if (route.blockedStep) return { content: `失败：权限策略不允许这一步（${route.blockedStep.decision.reason}）。`, ok: false };
       const result = await runtime.executeAgentCommand(toCommand(call), { petId: runtime.petId, signal: runtime.signal ?? null });
+      const notLoaded = spec.name === 'browser' && result.ok ? pageLoadFailure(result.responseText ?? '') : null;
+      if (notLoaded) return { content: notLoaded, ok: false };
       if (result.images?.length) runtime.presentImages?.(result.images, '');
       return { content: formatResult(result, spec.maxResultChars), ok: result.ok !== false };
     },

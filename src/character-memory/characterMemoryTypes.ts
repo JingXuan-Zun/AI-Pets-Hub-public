@@ -80,6 +80,8 @@ export type CharacterMemoryState = {
 };
 
 export const CHARACTER_MEMORY_ITEM_MAX_LENGTH = 200;
+/** 12-28 (user): 60 loses the details, but not endless either. Every step a shared memory goes through keeps this much. */
+export const SHARED_MEMORY_MAX_LENGTH = 300;
 export const CHARACTER_MEMORY_MAX_ITEMS = 120;
 export const CHARACTER_CONVERSATION_SUMMARY_MAX_LENGTH = 1200;
 
@@ -111,12 +113,12 @@ export function memoryTextFingerprint(value: string) {
   return value.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, '');
 }
 
-export function normalizeCharacterMemoryItems(value: unknown): CharacterMemoryItem[] {
+export function normalizeCharacterMemoryItems(value: unknown, maxLength = CHARACTER_MEMORY_ITEM_MAX_LENGTH): CharacterMemoryItem[] {
   if (!Array.isArray(value)) return [];
   const seenIds = new Set<string>();
   return value.flatMap((entry): CharacterMemoryItem[] => {
     if (!isRecord(entry) || typeof entry.text !== 'string' || typeof entry.id !== 'string') return [];
-    const text = compactMemoryText(entry.text);
+    const text = compactMemoryText(entry.text, maxLength);
     if (!text || !entry.id || seenIds.has(entry.id)) return [];
     seenIds.add(entry.id);
     const createdAt = finiteNumber(entry.createdAt, 0);

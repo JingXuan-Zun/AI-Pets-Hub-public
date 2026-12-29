@@ -13,6 +13,7 @@ import { resolvePetMessageExpressionAction } from '../pet-runtime/interactions/p
 import { MAX_OTHER_GREETERS, saveGreetingDay, type StartupGreetingPlan } from '../life-companion/startupGreetingPlan';
 import { getStartupGreetingLlmResponse, startupGreetingSnapshot } from '../life-companion/startupGreetingLlm';
 import { describeCognitionForReply } from '../character-cognition/characterCognitionRules';
+import { describeUnanswered } from '../character-cognition/concernRaising';
 import { readCharacterCognition } from '../character-cognition/characterCognitionStore';
 import { resolvePetVoiceSettings } from '../voice/petVoiceSettings';
 import { getDesktopPetSlot, PRIMARY_DESKTOP_PET_SLOT_ID } from '../multiPetRoster';
@@ -20,7 +21,7 @@ import { getDesktopPetSlot, PRIMARY_DESKTOP_PET_SLOT_ID } from '../multiPetRoste
 /** Her mood and concerns for the startup moment (none yet: nothing). */
 function mindTextFor(petId: string) {
   const cognition = readCharacterCognition(petId);
-  return cognition ? describeCognitionForReply(cognition, Date.now()) : '';
+  return cognition ? [describeCognitionForReply(cognition, Date.now()), describeUnanswered(cognition, Date.now())].filter(Boolean).join('\n') : '';
 }
 
 interface UsePetRuntimeSpeechControllerOptions {

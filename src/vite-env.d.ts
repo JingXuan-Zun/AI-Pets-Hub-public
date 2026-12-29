@@ -244,7 +244,7 @@ interface DesktopPetLocalAppShortcutLike {
 }
 
 interface DesktopPetLocalAppLaunchResultLike {
-  action?: 'focused' | 'launched' | 'failed';
+  action?: 'focused' | 'launched' | 'failed' | 'looked';
   app?: DesktopPetLocalAppShortcutLike | null;
   error?: string;
   forceNew?: boolean;
@@ -257,6 +257,8 @@ interface DesktopPetLocalAppLaunchResultLike {
     title?: string;
   };
   matches?: DesktopPetLocalAppShortcutLike[];
+  /** Nothing fits: the names of everything that can be opened. */
+  names?: string[];
   ok: boolean;
   query?: string;
   status?:
@@ -1254,6 +1256,8 @@ interface Window {
     launchLocalApp?: (request?: {
       forceNew?: boolean;
       forceRefresh?: boolean;
+      /** Only says what it would open. */
+      lookOnly?: boolean;
       name?: string;
       openMode?: 'new' | 'reuse';
       query?: string;

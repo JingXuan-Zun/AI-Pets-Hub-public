@@ -38,6 +38,7 @@ import {
   type SettingsPanelTabValue,
 } from './settings/SettingsPanelTabSections';
 import { SettingsPanelStandaloneShell } from './settings/SettingsPanelStandaloneShell';
+import { careForAllPets, withNeedsGrowing } from '../life-companion/petNeeds';
 import { SettingsOverviewDashboard } from './settings/SettingsOverviewDashboard';
 import { SettingsPlatformMcpTab, SettingsPlatformSkillApiTab } from './settings/SettingsPlatformCapabilityTabs';
 import { SettingsComfyUiWorkflowTab } from './settings/SettingsComfyUiWorkflowTab';
@@ -881,6 +882,8 @@ export default function SettingsPanel({
             onSetPetSlotModelVisible={handleUpdatePetModelVisible}
             onSetPetSlotPointerLookEnabled={handleUpdatePetPointerLookEnabled}
             onSetPetSlotPersonaMode={handleSetPetPersonaMode}
+            onCareForAll={() => commitModelConfig(careForAllPets)}
+            onSetNeedsGrow={(needsGrow) => commitModelConfig((baseConfig) => withNeedsGrowing(baseConfig, needsGrow))}
             onUpdateStat={updateStat}
             renderTabContent={() => (
               <SettingsTabErrorBoundary key={`${activeControlCenterPageId}:${resetToken}`} activeTab={activeControlCenterPage.runtimeTab}>

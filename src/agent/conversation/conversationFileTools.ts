@@ -1,6 +1,7 @@
 import { desktopPetShellRuntime } from '../../desktopShellRuntime';
 import { computerControl } from '../../platform-capabilities/computerControlTypes';
-import { changeMany, CHANGING_EXTRA_ACTIONS, DOCUMENT, EXTRA_FILE_ACTIONS, expandWildcards, pathList, readDocumentText, runExtraFileAction, sizeText, sliceText, timeText, WRITABLE_DOCUMENT } from './conversationFileExtras';
+import { editFileText } from './conversationFileEdit';
+import { changeMany, CHANGING_EXTRA_ACTIONS, DOCUMENT, EXTRA_FILE_ACTIONS, expandWildcards, pathList, readDocumentText, runExtraFileAction, searchByName, sizeText, sliceText, timeText, WRITABLE_DOCUMENT } from './conversationFileExtras';
 import type { ConversationTool } from './conversationToolContract';
 
 // File operations through the local file service instead of clicking through Explorer:
@@ -53,13 +54,13 @@ async function call<T>(promise: Promise<unknown> | undefined): Promise<T> {
 }
 
 // Actions that change files (or open one in a program); the task then ends with verify_goal.
-const CHANGING_FILE_ACTIONS = new Set(['write', 'rename', 'move', 'copy', 'create_folder', 'trash', 'open_file', ...CHANGING_EXTRA_ACTIONS]);
+const CHANGING_FILE_ACTIONS = new Set(['write', 'edit', 'rename', 'move', 'copy', 'create_folder', 'trash', 'open_file', ...CHANGING_EXTRA_ACTIONS]);
 
 /** A real Word or Excel file instead of text with that ending (which Word refuses to open). */
 async function writeDocument(runtime: { requestApproval: (request: { detail: string; irreversible?: boolean; title: string }) => Promise<boolean> }, path: string, args: Record<string, unknown>) {
   const content = typeof args.text === 'string' ? args.text : '';
   if (!content.trim()) return 'write 需要 text（要写的内容）。';
-  if (str(args, 'mode') === 'append') return '失败：Word 和 Excel 不能追加。先 read 出来，连同新内容用 overwrite 重写，或另存一个新文件。';
+  if (str(args, 'mode') === 'append') return '失败：Word 和 Excel 不能追加。要加几句，就用 edit：find 写最后一段里的几个字，text 写同样的字加上新内容。';
   const overwrite = str(args, 'mode') === 'overwrite';
   const title = `${overwrite ? '覆盖' : '新建'}${/\.docx$/iu.test(path) ? ' Word 文档' : ' Excel 表格'}：${path}`;
   const detail = [title, overwrite ? '注意：原来的内容和排版都会被换掉。' : '', `内容：${content.length > 200 ? `${content.slice(0, 200)}…` : content}`].filter(Boolean).join('\n');
@@ -77,20 +78,22 @@ export const conversationFileTool: ConversationTool = {
         '直接操作电脑上的文件和文件夹（比在资源管理器里点鼠标快且准）：',
         'places 列出常用位置（桌面、下载、文档、各个盘、桌宠程序文件夹、语音包和语音识别模型的文件夹），不需要 path；',
         'open 在资源管理器里打开文件夹（文件则打开所在文件夹并选中它），只在用户想看里面的内容或位置时用；open_file 用默认程序打开一个文件（app 写程序名就用那个程序打开：记事本、WPS、VS Code、Photoshop……电脑上装了的都行），要打开文档、表格、图片时用它，不要用 run_command；把桌面上的东西挪到别的屏幕要用 move_desktop_icon，不要用 open；',
-        'list 列出文件夹内容；search 在文件夹里按名字找（会找子文件夹）；recent 列出文件夹里最新的文件（“刚下载的那个”就看下载文件夹，那里没有就问用户存在哪，不要挨个盘翻；days 只看最近几天）；search_content 找里面写了某些字的文件（文本、Word、Excel、PPT、PDF）；size 看占多大、里面什么最占地方（“C 盘什么最占地方”就用 C:\\）；',
+        'list 列出文件夹内容；search 按名字找文件和文件夹（path 写在哪个文件夹里找；不写就把所有的盘一次找完，约十几秒，不要一个盘一个盘地搜；可以用 *.mp4 这样的通配符）；recent 列出文件夹里最新的文件（“刚下载的那个”就看下载文件夹，那里没有就问用户存在哪，不要挨个盘翻；days 只看最近几天）；search_content 找里面写了某些字的文件（文本、Word、Excel、PPT、PDF）；size 看占多大、里面什么最占地方（“C 盘什么最占地方”就用 C:\\）；',
         'read 读文件里的文字：文本、Word（docx）、Excel（xlsx）、PPT（pptx）、PDF 都能读，六万字以内一次读完，更长的才分段（offset）；',
         'rename 重命名（new_name 只写新名字）；move / copy 到 to 文件夹；create_folder 新建文件夹（path 是新文件夹的完整路径）；trash 移到回收站；move / copy / trash 一次处理很多文件就写 paths（可以用通配符，例如 D:\\下载\\*.png），只问用户一次，不要一个一个来；rename_many 批量改名（paths 和 new_names 一一对应）；',
         'zip 压缩（path 或 paths，to 可选）；unzip 解压（zip、7z、rar、tar，会解到一个新文件夹）；bin_list 看回收站、bin_restore 找回删掉的文件（query 写名字，不写就是最近删的那个）、bin_empty 清空回收站；print 打印；',
         'write 写文本文件（path 是文件完整路径，text 是内容；mode 默认 create 只新建，已有文件时用 append 追加到末尾，或 overwrite 覆盖）。新建、写文本文件用 write，不要用 run_command。path 以 .docx 或 .xlsx 结尾就会写成真正的 Word / Excel：Word 里 # 是标题、- 是要点、|a|b| 是表格；Excel 一行是一行，格子之间用 Tab 分开。',
+        'edit 只改文件里的一小段（文本、Word、Excel、PPT 都行，别的内容和排版不动）：path 加 edits，每处写 find（文件里的原文，先 read 过再照抄，要能和别处区分开）和 text（改成什么，写空就是删掉）；同样的字全都要改就加 all: true；几处一起写，只问用户一次。改几个字、一句话、一格数字都用 edit，不要用 write 把整个文件重写一遍；',
         '路径用完整的绝对路径。不知道路径时：先 places，再用 search / list 在相关位置里找；资源管理器窗口的地址栏也能用 read_window 读到。',
         '查看类操作（places、list、search、read、open、open_file）直接做；会改动文件的操作每次都会请用户确认。',
       ].join(''),
       name: 'files',
       parameters: {
         properties: {
-          action: { enum: ['places', 'list', 'search', 'read', 'open', 'open_file', 'rename', 'move', 'copy', 'create_folder', 'trash', 'write', ...Object.keys(EXTRA_FILE_ACTIONS)], type: 'string' },
+          action: { enum: ['places', 'list', 'search', 'read', 'open', 'open_file', 'rename', 'move', 'copy', 'create_folder', 'trash', 'write', 'edit', ...Object.keys(EXTRA_FILE_ACTIONS)], type: 'string' },
           app: { description: 'open_file 用什么程序打开（可选）：不写用默认程序；写程序名（中文或英文都行，例如 记事本、WPS、VS Code）', type: 'string' },
           mode: { description: 'write 的方式：create 新建（默认，已有同名文件会失败）、append 追加、overwrite 覆盖', enum: ['create', 'append', 'overwrite'], type: 'string' },
+          edits: { description: 'edit 要改的地方', items: { properties: { all: { description: '这段原文出现几次就改几次（默认只能有一处）', type: 'boolean' }, find: { description: '文件里现在的原文，照抄', type: 'string' }, text: { description: '改成什么', type: 'string' } }, required: ['find', 'text'], type: 'object' }, type: 'array' },
           days: { description: 'recent：只看最近几天的（可选）', type: 'number' },
           new_names: { description: 'rename_many 的新名字（含扩展名），和 paths 一一对应', items: { type: 'string' }, type: 'array' },
           offset: { description: 'read：从第几个字开始读（接着上次读到的地方）', type: 'number' },
@@ -120,6 +123,7 @@ export const conversationFileTool: ConversationTool = {
         `💽 盘：${(result.drives ?? []).join('  ')}`,
       ].join('\n');
     }
+    if (action === 'search') return searchByName(path, str(args, 'query'));
     const extra = await runExtraFileAction(runtime, action, args);
     if (extra !== null) return extra;
     if (['copy', 'move', 'trash'].includes(action) && (pathList(args).length > 1 || /[*?]/u.test(pathList(args)[0] ?? ''))) {
@@ -148,18 +152,12 @@ export const conversationFileTool: ConversationTool = {
       const entries = result.entries ?? [];
       return [`${path}（${result.totalEntryCount ?? entries.length} 项${result.truncated ? `，只列出前 ${entries.length} 项` : ''}）：`, ...entries.map(formatEntry)].join('\n') || '（空文件夹）';
     }
-    if (action === 'search') {
-      const query = str(args, 'query');
-      if (!query) return 'search 需要 query。';
-      const result = await call<FileResult>(desktopPetShellRuntime.searchFiles({ limit: 40, maxDepth: 5, path, query }));
-      if (!result.ok) return `失败：${result.error ?? '搜索失败'}`;
-      const matches = result.matches ?? [];
-      return matches.length ? [`找到 ${matches.length} 个${result.truncated ? '（还有更多）' : ''}：`, ...matches.map(formatEntry)].join('\n') : `在 ${path} 里没有找到名字包含“${query}”的文件。`;
-    }
     if (action === 'read') {
       const offset = Math.max(0, Math.round(Number(args.offset) || 0));
       if (DOCUMENT.test(path)) return readDocumentText(path, offset);
       const result = await call<FileResult>(desktopPetShellRuntime.readTextFile({ maxBytes: READ_MAX_BYTES, path }));
+      // Text with two bytes per letter (Notepad's old "Unicode") looks like a program to the first reader.
+      if (!result.ok && /binary/u.test(result.error ?? '')) return readDocumentText(path, offset);
       if (!result.ok) return `失败：${result.error ?? '读不了这个文件'}`;
       const content = result.text ?? result.content ?? '';
       // Older Chinese programs wrote GBK, which comes out as question marks when read as UTF-8.
@@ -171,6 +169,7 @@ export const conversationFileTool: ConversationTool = {
       }
       return sliceText(content || '（文件是空的）', offset);
     }
+    if (action === 'edit') return editFileText(runtime, path, args);
     if (action === 'write' && WRITABLE_DOCUMENT.test(path)) return writeDocument(runtime, path, args);
     const change = CHANGE_ACTIONS[action];
     if (!change) return `不支持的 action “${action}”。`;

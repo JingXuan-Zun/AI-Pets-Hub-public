@@ -48,7 +48,11 @@ check(rules.splitForHandoff(threeDays).older.length === 0, 'a short chat is pass
 
 // Note and entrance.
 const lines = rules.formatHandoffLines(threeDays, '甲');
-check(lines[0].startsWith('[') && lines[0].includes('用户：前天说的计划') && lines[1].includes('甲：记住了'), 'lines carry date and speaker');
+check(lines[0].startsWith('[') && lines[0].includes('用户：前天说的计划') && lines[1].includes('甲（大意）：记住了'), 'lines carry date and speaker');
+// 12-28: the user's words go over whole, hers only as the gist: the next one repeated them.
+const handed = rules.formatHandoffLines([msg('model', `（摸摸头）${'她说的话'.repeat(60)}`, 3 * hour), msg('user', '用户说的话'.repeat(40), 2 * hour), msg('model', `*笑*${'最后一句'.repeat(60)}`, hour)], '甲');
+check(!handed[0].includes('摸摸头') && handed[0].length < 80 && handed[2].length < 120 && !handed[2].includes('笑'), 'the previous one: what it was about, without her gestures');
+check(handed[1].includes('用户说的话'.repeat(40)), 'the user: word for word');
 const note = rules.buildHandoffNote({ fromName: '甲', olderSummary: '', recentLines: lines, windowLabel: '最近三天' });
 check(note.includes('用户刚才和甲的对话（最近三天）') && note.includes('今天上午在改简历'), 'note holds the conversation');
 const entrance = rules.buildEntranceInstruction({ fromName: '甲', handoverLine: '让乙来陪你', note, reason: 'asked' });

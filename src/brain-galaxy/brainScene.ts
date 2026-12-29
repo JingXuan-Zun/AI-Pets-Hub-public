@@ -3062,6 +3062,13 @@ export class BrainScene {
     this.setPath([this.path[0], { id, kind: 'galaxy', name: galaxy.name }]);
   }
 
+  /** Into the category with this name; false when the brain has none. */
+  enterCategory(name: string) {
+    const galaxy = this.layout.galaxies.find((item) => item.name === name);
+    if (galaxy) this.enterGalaxy(galaxy.id);
+    return Boolean(galaxy);
+  }
+
   enterCluster(id: string) {
     const cluster = this.layout.clusters.get(id);
     if (!cluster) return;
@@ -3093,7 +3100,9 @@ export class BrainScene {
     if (index === undefined) return;
     const memory = this.layout.memories[index];
     if (memory.subId) this.enterSub(memory.subId); else this.enterCluster(memory.clusterId);
-    this.flyTo(memory.position, 5.5, 1.6);
+    // To where it will be: from the whole brain it is only now flying into its topic, and aiming at
+    // where it still was ended in empty space (12-29, user: 视图放大了但没有在对应的点上).
+    this.flyTo(this.targetOf(memory), 5.5, 1.6);
     this.select(memory);
     this.activation[index] = 1.2;
   }

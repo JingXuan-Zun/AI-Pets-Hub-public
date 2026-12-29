@@ -29,7 +29,9 @@ const programs = [
 const scripts: string[] = [];
 const wingetCalls: string[][] = [];
 let wingetCode = 0;
-const service = createProgramManageService({ dryRun: false, ownNames: ['AI Pets Hub'], platform: 'win32',
+// Where programs lie on the disk has its own test (computer-uninstall-smoke.ts).
+const belongings = { folderOf: () => '', left: async () => [], look: async () => ({ folders: [], games: [], shared: [] }), mayRemove: () => false };
+const service = createProgramManageService({ belongings, dryRun: false, ownNames: ['AI Pets Hub'], platform: 'win32',
   runScript: async (script: string) => {
     scripts.push(script);
     if (/-Name '(\w+)' -Type Binary/u.test(script)) { const [, name] = /-Name '(\w+)' -Type Binary/u.exec(script)!; startup = startup.map((item) => (item.name === name ? { ...item, on: /@\(2, 0/u.test(script) } : item)); }

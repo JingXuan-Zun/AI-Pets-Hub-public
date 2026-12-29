@@ -2,8 +2,10 @@ const fs = require('fs');
 const path = require('path');
 const { ARCHIVE, planUnzip, planZip, unzip, zip } = require('./archiveService.cjs');
 const { bigFolderSize } = require('./bigFolderSize.cjs');
+const { editFile } = require('./fileEditing.cjs');
 const { folderSize, recentFiles, searchContent, textOf } = require('./fileLooking.cjs');
 const { createJsonScriptRunner, failure, isDryRun } = require('./jsonScript.cjs');
+const { namePattern, searchNames } = require('./nameSearch.cjs');
 const { READERS, WRITERS } = require('./officeDocuments.cjs');
 const { createRecycleBinService } = require('./recycleBinService.cjs');
 
@@ -15,7 +17,7 @@ const READ_CHARS = 60_000;
 const NOTEPAD_TEXT = /\.(?:txt|log|ini)$/iu;
 const literal = (value) => `'${String(value).replace(/'/gu, "''")}'`;
 
-function createFileControlService({ bigSize = bigFolderSize, dryRun = isDryRun(), isSensitivePath, log, runScript } = {}) {
+function createFileControlService({ bigSize = bigFolderSize, searchByName = searchNames, dryRun = isDryRun(), isSensitivePath, log, runScript } = {}) {
   const runJson = createJsonScriptRunner(runScript);
   const bin = createRecycleBinService({ dryRun, runScript });
 
@@ -67,11 +69,19 @@ function createFileControlService({ bigSize = bigFolderSize, dryRun = isDryRun()
     bin_empty: () => bin.empty(),
     bin_list: async () => { const items = await bin.list(); return { bytes: items.reduce((sum, item) => sum + item.size, 0), items: items.slice(0, 40), ok: true, total: items.length }; },
     bin_restore: ({ query }) => bin.restore(String(query ?? '').trim()),
+    edit: ({ check, edits, path: target }) => editFile(place(target), { check, edits }),
     print,
     print_info: printInfo,
     read_document: readDocument,
     recent: ({ days, path: target }) => recentFiles(place(target), { days: Number(days) || 0, isSensitivePath }),
     search_content: ({ path: target, query }) => { if (!String(query ?? '').trim()) throw new Error('要找什么字没有说。'); return searchContent(place(target), String(query).trim(), { isSensitivePath }); },
+    // No place given: all drives at once. In a process of its own, so the pet does not stand still.
+    search_name: async ({ path: target, query }) => {
+      if (!String(query ?? '').trim()) throw new Error('要找的名字没有说。');
+      const found = await searchByName({ pattern: namePattern(query), roots: target ? [place(target)] : [] });
+      const entries = found.entries.filter((entry) => !isSensitivePath(entry.path));
+      return { complete: found.complete, looked: found.looked, matches: entries.slice(0, 40), ok: true, total: entries.length };
+    },
     size: async ({ path: target }) => {
       const folder = place(target);
       const quick = await folderSize(folder, { isSensitivePath, seconds: 3 });

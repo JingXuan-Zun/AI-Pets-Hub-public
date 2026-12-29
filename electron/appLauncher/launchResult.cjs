@@ -6,6 +6,7 @@ function createLaunchResult({
   error,
   forceNew,
   matches = [],
+  names,
   ok,
   query,
   verification,
@@ -19,6 +20,7 @@ function createLaunchResult({
     forceNew: Boolean(forceNew),
     matchCount,
     matches,
+    ...(names ? { names } : {}),
     ok: Boolean(ok),
     query,
     status: ok

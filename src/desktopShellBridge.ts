@@ -443,7 +443,7 @@ export const desktopPetShellBridge = {
       ok: false,
     });
   },
-  launchLocalApp: (request: { forceNew?: boolean; forceRefresh?: boolean; name?: string; openMode?: 'new' | 'reuse'; query?: string }) => {
+  launchLocalApp: (request: { forceNew?: boolean; forceRefresh?: boolean; lookOnly?: boolean; name?: string; openMode?: 'new' | 'reuse'; query?: string }) => {
     pushRuntimeLog('IPC', '打开本机应用', {
       forceNew: Boolean(request?.forceNew || request?.openMode === 'new'),
       query: request?.query ?? request?.name ?? '',
@@ -456,6 +456,7 @@ export const desktopPetShellBridge = {
       forceNew: Boolean(request?.forceNew || request?.openMode === 'new'),
       matchCount: 0,
       matches: [],
+      names: undefined,
       ok: false,
       query: request?.query ?? request?.name ?? '',
       status: 'not-found',

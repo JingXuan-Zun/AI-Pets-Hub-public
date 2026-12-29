@@ -1,3 +1,4 @@
+const path = require('path');
 const { BROWSER_CATEGORY_QUERIES } = require('./appLauncherConstants.cjs');
 
 const USUAL_BROWSER_WORDS = /^(?:用户|我|电脑|系统|自己|平时|平常|日常|经常|最|常|惯|一直|在|上|里|用|默认|那个|的)+(?=(?:网页)?浏览器$)/u;
@@ -36,6 +37,28 @@ function scoreAppNameMatch(appName, query) {
   }
 
   return 0;
+}
+
+/**
+ * An uninstaller, by its name or its file. It is never what "open X" means (12-28): Windows lists
+ * uninstall.exe as the icon of Steam, so "打开Steam" started that, and "英雄联盟" found "英雄联盟卸载"
+ * first because it is shorter. Removing a program has its own tool, which asks. A program that is
+ * itself called an uninstaller (HiBit Uninstaller) is a program.
+ */
+function isUninstaller({ name = '', path: file = '' } = {}) {
+  const base = path.win32.basename(String(file || '')).replace(/\.[a-z0-9-]+$/iu, '');
+  return /卸载/u.test(`${name} ${base}`) || /^\s*unins/iu.test(name) || (/unins/iu.test(base) && !/unins/iu.test(name));
+}
+
+/** Words people put around a name; any other word means another program ("QQ音乐" is not QQ, 12-28). */
+const AROUND_A_NAME = /电脑版|桌面版|客户端|中文版|国际版|国服|正式版|官方版?|最新版?|安装版|pc版?|软件|程序|应用|游戏|启动器|平台|浏览器|播放器|编辑器|app|desktop|client|launcher|microsoft|微软|adobe|google|谷歌|腾讯|网易|百度|windows|[\d.v版]/giu;
+
+/** A name against what was asked for: containing the asked words is fine, being only a part of them is not. */
+function scoreAskedName(appName, query) {
+  const score = scoreAppNameMatch(appName, query);
+  if (score !== 44) return score;
+  const rest = normalizeSearchText(query).replace(normalizeSearchText(appName), ' ');
+  return rest.replace(AROUND_A_NAME, '').trim() ? 0 : score;
 }
 
 function isBrowserCategoryQuery(query) {
@@ -86,8 +109,8 @@ function normalizeAliasList(values) {
 
 function scoreRememberedAppMatch(appEntry, query) {
   const scores = [
-    scoreAppNameMatch(appEntry.name, query),
-    ...appEntry.aliases.map((alias) => scoreAppNameMatch(alias, query)),
+    scoreAskedName(appEntry.name, query),
+    ...appEntry.aliases.map((alias) => scoreAskedName(alias, query)),
   ];
   const normalizedQuery = normalizeSearchText(query);
 
@@ -99,10 +122,11 @@ function scoreRememberedAppMatch(appEntry, query) {
 }
 
 function scoreIndexedAppMatch(appEntry, query, options = {}) {
+  if (isUninstaller(appEntry)) return 0;
   const scores = [
-    scoreAppNameMatch(appEntry.name, query),
+    scoreAskedName(appEntry.name, query),
     ...(Array.isArray(appEntry.aliases)
-      ? appEntry.aliases.map((alias) => scoreAppNameMatch(alias, query))
+      ? appEntry.aliases.map((alias) => scoreAskedName(alias, query))
       : []),
   ];
 
@@ -133,4 +157,4 @@ function isLikelyAppContainerDirectory(name, query) {
   ) || /^(?:program files|program files \(x86\)|games?|apps?|applications?|launchers?|tencent|riot games|steam|steamapps|steamlibrary|epic games|netease|mihoyo|hoyoplay|bilibili|wegame)$/iu.test(name);
 }
 
-module.exports = { normalizeSearchText, scoreAppNameMatch, isBrowserCategoryQuery, uniquePaths, uniqueCaseInsensitive, normalizeAliasList, scoreRememberedAppMatch, scoreIndexedAppMatch, isLikelyAppContainerDirectory };
+module.exports = { normalizeSearchText, isUninstaller, scoreAppNameMatch, scoreAskedName, isBrowserCategoryQuery, uniquePaths, uniqueCaseInsensitive, normalizeAliasList, scoreRememberedAppMatch, scoreIndexedAppMatch, isLikelyAppContainerDirectory };

@@ -23,6 +23,8 @@ export interface StepIdentity {
 
 export interface OpenStepFailure extends StepIdentity {
   stepId?: string;
+  /** It only looked (a window that was not there): settled once she got on. */
+  looked?: boolean;
   /** For the card: what was tried, in plain words. */
   shown: string;
 }
@@ -89,11 +91,26 @@ function checkCovers(checkTarget: string, step: OpenStepFailure) {
 }
 
 export interface StepResultLike {
+  changedState?: boolean;
   id?: string;
+  /** The step only looks, whether it worked or not. */
+  looks?: boolean;
   name: string;
   ok: boolean;
   step?: StepIdentity;
   verification?: GoalVerification;
+}
+
+// Finding her way: one of these failing and the next one working is how looking goes. Reading a named
+// file or page is not in here: that A could not be read is not made good by reading B.
+const FINDING_THE_WAY = new Set(['focus_window', 'list_windows', 'look', 'read_window', 'run_command']);
+
+/** 12-26: an uninstall that was done and checked ended as failed, because the first window title was a guess. */
+function settleLooks(open: StepFailures, result: StepResultLike) {
+  if (!result.ok || !(result.changedState || (result.looks && FINDING_THE_WAY.has(result.name)))) return;
+  [...open].forEach(([key, step]) => {
+    if (step.looked && (result.changedState || FINDING_THE_WAY.has(step.action.split(':')[0]))) open.delete(key);
+  });
 }
 
 export function noteStepResults(open: StepFailures, results: StepResultLike[]) {
@@ -112,8 +129,9 @@ export function noteStepResults(open: StepFailures, results: StepResultLike[]) {
     }
     const step = result.step ?? { action: result.name, target: '', targetKnown: false };
     const key = stepKey(step);
+    settleLooks(open, result);
     if (result.ok) open.delete(key);
-    else open.set(key, { ...step, shown: describe(result.name, step), ...(result.id ? { stepId: result.id } : {}) });
+    else open.set(key, { ...step, ...(result.looks ? { looked: true } : {}), shown: describe(result.name, step), ...(result.id ? { stepId: result.id } : {}) });
   });
   return open;
 }

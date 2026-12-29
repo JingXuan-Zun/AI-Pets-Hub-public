@@ -8,6 +8,7 @@ import { personaNodeId } from './personaNode';
 import { LIVING_BRAIN, learnedWeight, warmMemories } from '../../../neural-memory/neuralActivity';
 import { clearNeuralActivity, useNeuralActivity } from '../../../neural-memory/neuralActivityStore';
 import type { CheckupItem } from '../../../neural-memory/memoryCheckup';
+import { pickedTwice, type BrainPick } from './doublePick';
 import { BrainStripPanel, type BrainStripActions, type BrainStripRecent } from './BrainStripPanel';
 
 /**
@@ -49,13 +50,23 @@ function writeSaved(roleId: string, saved: SavedLook | null) {
   } catch { /* not remembered */ }
 }
 
+/** Sent from beside the brain: to a memory (also the one already open), into a category, or (null) back out. */
+export type BrainGoTo = { at: number } & ({ category: string | null; memory?: undefined } | { category?: undefined; memory: string });
+
 const BUTTON = 'flex h-7 items-center gap-1 rounded-md bg-black/60 px-2 text-2xs text-amber-100 hover:bg-black/80 hover:text-white';
 
 export function BrainMemoryView(props: {
   /** Something else sits at the top-left (the settings preview's 记忆 bar): put 当前位置 under it. */
   belowTopLeftBar?: boolean;
+  /** The editor beside it is closed: say how it comes back. */
+  editorClosed?: boolean;
+  goTo?: BrainGoTo | null;
   graph: NeuralPersonaGraphSnapshot;
+  /** The category you are in changed (null = the whole brain or the core). */
+  onCategoryChange?: (name: string | null) => void;
   highlightNodeIds?: Set<string>;
+  /** The same memory (or the core) clicked twice in a row. */
+  onOpenEditor?: () => void;
   onSelect: (nodeId: string) => void;
   personaName?: string;
   /** Engraved on the core; drawn by the program only. */
@@ -77,6 +88,15 @@ export function BrainMemoryView(props: {
   };
   const onSelectRef = useRef(props.onSelect);
   onSelectRef.current = props.onSelect;
+  const picksRef = useRef<BrainPick[]>([]);
+  const pick = (id: string) => { picksRef.current = [...picksRef.current, { at: Date.now(), id }].slice(-2); };
+  const onCategoryRef = useRef(props.onCategoryChange);
+  onCategoryRef.current = props.onCategoryChange;
+  // The scene is built anew when a memory is added or moved: then back to where you were.
+  const resumeRef = useRef<{ category: string; roleId: string } | null>(null);
+  const selectedRef = useRef(props.selectedNodeId);
+  selectedRef.current = props.selectedNodeId;
+  const categoryIn = (levels: BrainLevel[]) => levels.find((level) => level.kind === 'galaxy')?.name ?? null;
   const [path, setPath] = useState<BrainLevel[]>([]);
   const [opened, setOpened] = useState<string>('');
   const [neuronsHere, setNeuronsHere] = useState(0);
@@ -120,15 +140,17 @@ export function BrainMemoryView(props: {
       onLevelChange: (next) => {
         setPath(next);
         setOpened('');
+        onCategoryRef.current?.(categoryIn(next));
         if (scene) { setNeuronsHere(scene.neuronsHere()); setLookState(scene.getLook()); }
       },
       onSelect: (memory) => {
         setOpened(memory ? memory.summary : '');
         if (!memory || flyingRef.current) return;
         clickedRef.current = memory.id;
+        pick(memory.id);
         onSelectRef.current(memory.id);
       },
-      onSelectCore: () => onSelectRef.current(personaNodeId(props.roleId)),
+      onSelectCore: () => { pick('core'); onSelectRef.current(personaNodeId(props.roleId)); },
       onOpenStrip: (kind) => { setOpenStrip(kind); if (kind) { setMenuOpen(false); setSearchOpen(false); } },
     });
     sceneRef.current = scene;
@@ -143,18 +165,32 @@ export function BrainMemoryView(props: {
     // For checking it in development (counts, levels) without reading her memories on screen.
     if (import.meta.env.DEV) (window as unknown as { __brainLive?: BrainScene }).__brainLive = scene;
     setPath(scene.path);
+    setOpened('');
     setOpenStrip(null);
+    const resume = resumeRef.current;
+    resumeRef.current = null;
+    if (resume?.roleId === props.roleId && scene.enterCategory(resume.category)) { if (selectedRef.current) flyTo(selectedRef.current); } else onCategoryRef.current?.(null);
     setNeuronsHere(scene.neuronsHere());
     const observer = new ResizeObserver(() => scene?.fitToContainer());
     observer.observe(host);
     return () => {
       observer.disconnect();
+      const category = scene ? categoryIn(scene.path) : null;
+      resumeRef.current = category ? { category, roleId: props.roleId } : null;
       scene?.dispose();
       sceneRef.current = null;
     };
   }, [shapeKey, coreText, generation]);
 
-  // Picked in the list: fly to it (a click in the brain itself already shows it).
+  // Sent from the list: there, also when that memory is already the open one.
+  useEffect(() => {
+    const to = props.goTo;
+    // An old one is still there when the view is opened again: that is no new wish.
+    if (!to || !sceneRef.current || Date.now() - to.at > 1000) return;
+    if (to.memory) { clickedRef.current = to.memory; flyTo(to.memory); } else if (!to.category || !sceneRef.current.enterCategory(to.category)) sceneRef.current.goTo(0);
+  }, [props.goTo]);
+
+  // Picked elsewhere (a link, the check-up): fly to it (a click in the brain itself already shows it).
   useEffect(() => {
     const id = props.selectedNodeId;
     if (!id || id === clickedRef.current) return;
@@ -203,7 +239,7 @@ export function BrainMemoryView(props: {
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-black" data-brain-memory-view>
-      <div ref={hostRef} className="absolute inset-0" />
+      <div ref={hostRef} className="absolute inset-0" onDoubleClick={() => { if (pickedTwice(picksRef.current, Date.now())) props.onOpenEditor?.(); }} />
 
       {/* Where you are, down to the memory you opened, and how many neurons are here. */}
       <div data-brain-where className={`absolute ${props.belowTopLeftBar ? 'left-3 top-[52px]' : 'left-2 top-2'} z-10 flex max-w-[62%] flex-wrap items-center gap-1 rounded-md bg-black/60 px-2 py-1 text-2xs text-amber-100`}>
@@ -297,7 +333,7 @@ export function BrainMemoryView(props: {
       ) : null}
 
       <div className={`pointer-events-none absolute bottom-2 left-2 z-10 truncate rounded bg-black/50 px-2 py-0.5 text-2xs text-amber-100/70 ${props.strips ? 'max-w-[calc(100%-11rem)]' : 'max-w-[calc(100%-1rem)]'}`}>
-        点星系飞进去 · 滚轮缩放 / 进出 · 点中间的金球看她的人格{props.strips ? ' · 点两条光带看上面的记忆' : ''}
+        {props.editorClosed ? '双击一条记忆打开编辑区 · ' : ''}点星系飞进去 · 滚轮缩放 / 进出 · 点中间的金球看她的人格{props.strips ? ' · 点两条光带看上面的记忆' : ''}
       </div>
     </div>
   );

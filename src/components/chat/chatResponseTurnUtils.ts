@@ -6,6 +6,7 @@ import { describeStatusBoardFor, readStatusFacts } from '../../character-status/
 import { delegatedScopeFields } from './runController/chatDelegation';
 import { settingsForPet } from '../../settings/apiProfiles';
 import { describeCognitionForReply } from '../../character-cognition/characterCognitionRules';
+import { describeLetBe } from '../../character-cognition/concernRaising';
 import { readCharacterCognition } from '../../character-cognition/characterCognitionStore';
 import { describeHandoffForReply } from '../../character-handoff/handoffRules';
 import { readHandoffRecord } from '../../character-handoff/handoffStore';
@@ -138,7 +139,10 @@ export async function requestPetResponseStream(options: {
   const handoffNote = chatMode === 'single' ? [describeHandoffForReply(readHandoffRecord(targetSlot.id), Date.now()), growthNoteFor(targetSlot.id)].filter(Boolean).join('\n\n') : '';
   // Her part in a group task now running (group/task/groupTaskOrchestration.ts).
   const groupTaskNote = chatMode === 'group' ? groupTaskNoteFor(targetSlot.id) : '';
-  const innerNote = [timeline.note, cognition ? describeCognitionForReply(cognition, Date.now()) : '', statusNote, handoffNote, groupTaskNote].filter(Boolean).join('\n\n');
+  const herLastLine = [...timeline.messages].reverse().find((message) => message.role === 'model')?.text ?? '';
+  // Close to the user's message: what she has raised already and is not to start again.
+  const letBe = cognition && chatMode === 'single' ? describeLetBe(cognition, Date.now(), { herLastLine, userText: promptText }) : '';
+  const innerNote = [timeline.note, cognition ? describeCognitionForReply(cognition, Date.now()) : '', statusNote, handoffNote, groupTaskNote, letBe].filter(Boolean).join('\n\n');
   const scopedPersonality = innerNote
     ? { ...scopedWithMotions, cognitionNote: innerNote }
     : scopedWithMotions;

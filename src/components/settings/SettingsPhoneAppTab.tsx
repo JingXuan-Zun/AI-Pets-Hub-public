@@ -97,7 +97,10 @@ export function SettingsPhoneAppTab() {
           <span className="text-xs font-semibold text-foreground">配对新手机</span>
           <span className="flex-1" />
           {pairing && secondsLeft > 0 ? (
-            <button type="button" className="rounded-sm border border-border px-3 py-1.5 text-xs" onClick={() => run(() => shell.cancelPairing())}>取消</button>
+            <>
+              <button type="button" disabled={busy} className="rounded-sm bg-primary px-3 py-1.5 text-xs text-primary-foreground" onClick={() => void startPairing()}>换一个新的</button>
+              <button type="button" className="rounded-sm border border-border px-3 py-1.5 text-xs" onClick={() => run(() => shell.cancelPairing())}>取消</button>
+            </>
           ) : (
             <button type="button" disabled={busy} className="rounded-sm bg-primary px-3 py-1.5 text-xs text-primary-foreground" onClick={() => void startPairing()}>显示配对二维码</button>
           )}

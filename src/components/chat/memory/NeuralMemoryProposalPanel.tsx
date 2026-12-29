@@ -2,7 +2,7 @@ import { GROWTH_KIND_LABELS } from '../../../character-growth/growthRules';
 import { useState } from 'react';
 import { Brain } from 'lucide-react';
 import {
-  NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH,
+  proposalMaxLength,
   NEURAL_MEMORY_PROPOSAL_TYPE_LABELS,
   type NeuralMemoryProposal,
 } from '../../../neural-memory/neuralMemoryProposalTypes';
@@ -32,7 +32,7 @@ function NeuralMemoryProposalCard({
       {editing ? (
         <textarea
           value={draft}
-          maxLength={NEURAL_MEMORY_PROPOSAL_MAX_CONTENT_LENGTH}
+          maxLength={proposalMaxLength(proposal)}
           onChange={(event) => setDraft(event.target.value)}
           className="min-h-16 w-full resize-y rounded-md border border-sky-100 bg-white p-1.5 text-[10px] leading-4 outline-none focus:border-primary"
         />

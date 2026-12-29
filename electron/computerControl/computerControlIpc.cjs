@@ -11,6 +11,7 @@ const { createDisplaySettingsService } = require('./displaySettingsService.cjs')
 const { createFileControlService } = require('./fileControlService.cjs');
 const { createMediaControlService } = require('./mediaControlService.cjs');
 const { createPictureFileService } = require('./pictureFileService.cjs');
+const { createFolderRules, createProgramBelongings } = require('./programBelongings.cjs');
 const { createProgramEndService } = require('./programEndService.cjs');
 const { createProgramManageService } = require('./programManageService.cjs');
 const { createRecordingFileService } = require('./recordingFileService.cjs');
@@ -36,7 +37,10 @@ function registerComputerControlIpc({ app, ipcMain, runtimeLogger }) {
     media: createMediaControlService({ log }),
     pictureFile: createPictureFileService({ app, isSensitivePath: (target) => policy.isSensitivePath(target) }),
     program: createProgramEndService({ log, ownPaths: [path.dirname(process.execPath), app.getAppPath()] }),
-    programs: createProgramManageService({ log, ownNames: ['AI Pets Hub'] }),
+    programs: createProgramManageService({
+      belongings: createProgramBelongings({ rules: createFolderRules({ isSensitivePath: (target) => policy.isSensitivePath(target) }) }),
+      log, ownNames: ['AI Pets Hub'], recordsFile: path.join(app.getPath('userData'), 'program-leftovers.json'), trashItem: (target) => shell.trashItem(target),
+    }),
     recording: createRecordingFileService({ app }),
     status: createComputerStatusService(),
     system: createSystemSwitchService({ log, openExternal: (url) => shell.openExternal(url), powerSaveBlocker }),

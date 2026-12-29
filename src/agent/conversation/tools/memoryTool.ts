@@ -15,7 +15,7 @@ export const memoryTool: ConversationTool = {
           action: { enum: ['recall', 'remember', 'forget'], type: 'string' },
           kind: { enum: ['profile', 'preference', 'promise', 'event', 'other'], type: 'string' },
           query: { description: 'recall/forget 的关键词', type: 'string' },
-          value: { description: 'remember 时要记住的一句话事实，只写用户自己说的内容', type: 'string' },
+          value: { description: 'remember 时要记住的事实（“用户……”开头，细节写全，最多 300 字），只写用户自己说的内容，不写你的感受、安慰和评价：别的角色也会读到。不相干的几件事分几次记', type: 'string' },
         },
         required: ['action'],
         type: 'object',

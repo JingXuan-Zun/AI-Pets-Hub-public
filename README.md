@@ -60,7 +60,19 @@
 
 <a id="whats-new"></a>
 
-### 🆕 What's new (v0.5.6)
+### 🆕 What's new (v0.5.7)
+
+- **Changes a few words of a file** — "Change party B in the contract", "set that day's lunch in the budget to 32": plain text, Word, Excel and PowerPoint. Only those words change; fonts, layout and formulas stay, and you see "before → after" first.
+- **Opens a program even when its name was misheard** — She looks for the one that sounds like it among what is installed; one match opens, several are listed for you to choose.
+- **Uninstalling a game means the game too** — Not only its launcher. She says what will be touched, asks about save files, and checks afterwards what is left on the disk.
+- **She knows when to let go** — Once she has asked about something on her mind she drops it. Her spare time is her own: resting, her notebook, a look around the web.
+- **No need to feed them on busy days** — A new switch stops hunger and tiredness for every character, and one button puts them all right.
+- **A clearer memory workspace** — The list shows the category of each memory; the editor can be closed, and a double click on a memory opens it again.
+- **Fixes** — "Open Steam" could start its uninstaller, installed programs went missing on a busy PC, and adding text to files in old encodings garbled it, among others.
+
+The previous version (v0.5.6) let her handle much more of the computer, read PDF and Office files, "dream" to tidy her memories, and answer faster. Full notes on [Releases](https://github.com/JingXuan-Zun/AI-Pets-Hub-public/releases).
+
+<details><summary>v0.5.6</summary>
 
 - **Much more of the computer** — Volume (also of a single program), playback, brightness, do not disturb, locking, window snapping and always-on-top, screen recording, clipboard; battery, disk space and what is using memory; startup programs. One sentence each.
 - **Finds and reads files** — What was just downloaded, files by the words inside them, archives, getting things back from the Recycle Bin; reads PDF, Word, Excel and PowerPoint, writes real Word and Excel files, and reads up to sixty thousand characters in one go.
@@ -70,7 +82,7 @@
 - **Stricter screen watching** — She only sees the window in front, and stops the moment you disconnect.
 - **Fixes** — Gemini did not work after updating inside the app, the one-click voice failed on fresh installs, two windows changing settings at once could lose one change, a failed step could be shown as done, among others.
 
-The previous version (v0.5.5) brought several conversations per character, her own model, voice and speed, and 13 tones of voice. Full notes on [Releases](https://github.com/JingXuan-Zun/AI-Pets-Hub-public/releases).
+</details>
 
 <details><summary>v0.5.5</summary>
 

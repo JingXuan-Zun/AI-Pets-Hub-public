@@ -1,11 +1,13 @@
 import {
   CONCERN_HALF_LIFE_MS,
-  CONCERN_REST_MS,
   CONCERN_SHOWN_LIMIT,
   MAX_CONCERNS,
   type CharacterCognition,
   type CognitionConcern,
 } from './characterCognitionTypes';
+import { isConcernResting, letGoOfTried, lineIsAbout, markSaid, markShown, reopened } from './concernRaising';
+
+export { isConcernResting } from './concernRaising';
 
 // The cheap part of the cognition layer: no model calls, runs every turn. Charges leak with
 // time (like a neuron's potential), topics that touch a concern feed it, and saying it out
@@ -67,11 +69,6 @@ export function concernTouchedBy(concerns: CognitionConcern[], text: string) {
   return concerns.find((concern) => concern.keywords.some((word) => word.trim().length >= 2 && haystack.includes(normalize(word)))) ?? null;
 }
 
-/** She raised it lately (or it sat in front of her long enough): she lets it rest for now. */
-export function isConcernResting(concern: CognitionConcern, now: number) {
-  return typeof concern.mentionedAt === 'number' && now - concern.mentionedAt < CONCERN_REST_MS;
-}
-
 /** The concerns her next reply sees (strong enough, not resting). */
 function concernsForReply(cognition: CharacterCognition, now: number) {
   return cognition.concerns.filter((concern) => effectiveCharge(concern, now) >= 15 && !isConcernResting(concern, now));
@@ -99,28 +96,32 @@ export function settleConcerns(concerns: CognitionConcern[], now: number) {
 export function applyTurnToCognition(cognition: CharacterCognition, turn: { userText?: string; herText?: string }, now: number): CharacterCognition {
   // A user's answer to something she just raised (even a vague one) is not new interest in it.
   const fed = turn.userText ? concernTouchedBy(cognition.concerns.filter((concern) => !isConcernResting(concern, now)), turn.userText) : null;
-  const spent = turn.herText ? concernTouchedBy(cognition.concerns, turn.herText) : null;
+  const spent = new Set(turn.herText ? cognition.concerns.filter((concern) => lineIsAbout(concern, turn.herText ?? '')).map((concern) => concern.id) : []);
+  // The user talks about it: not something she keeps pressing on them.
+  const takenUp = new Set(turn.userText ? cognition.concerns.filter((concern) => concernTouchedBy([concern], turn.userText ?? '')).map((concern) => concern.id) : []);
+  const open = turn.userText ? reopened(cognition, turn.userText) : cognition;
   // What this reply had in front of her (only her own reply, not other characters hearing it).
   const shown = turn.herText !== undefined ? new Set(concernsForReply(cognition, now).map((concern) => concern.id)) : new Set<string>();
-  if (!fed && !spent && !shown.size) return cognition;
+  if (!fed && !spent.size && !takenUp.size && !shown.size) return open;
   const concerns = cognition.concerns.map((concern) => {
     let charge = effectiveCharge(concern, now);
     if (fed?.id === concern.id) charge = Math.min(100, charge + 20);
-    if (spent?.id === concern.id) charge *= 0.3;
+    if (spent.has(concern.id)) charge *= 0.3;
     const shownCount = (concern.shownCount ?? 0) + (shown.has(concern.id) ? 1 : 0);
-    // Said out loud, or in front of her long enough (her words may not match its keywords): rest.
-    const rests = spent?.id === concern.id || shownCount >= CONCERN_SHOWN_LIMIT;
-    return { ...concern, charge: Math.round(charge), chargedAt: now, shownCount: rests ? 0 : shownCount, ...(rests ? { mentionedAt: now } : {}) };
+    const next = { ...concern, charge: Math.round(charge), chargedAt: now, shownCount, ...(takenUp.has(concern.id) ? { tries: 0 } : {}) };
+    if (spent.has(concern.id)) return markSaid(next, now, takenUp.has(concern.id));
+    // In front of her long enough without her using it: rest.
+    return shownCount >= CONCERN_SHOWN_LIMIT ? markShown(next, now) : next;
   });
-  return { ...cognition, concerns };
+  return letGoOfTried({ ...open, concerns }, now);
 }
 
 /** What her reply sees (only she sees her own). Short, and only when there is something on her mind. */
 export function describeCognitionForReply(cognition: CharacterCognition, now: number) {
   const concerns = concernsForReply(cognition, now).map((concern) => describeConcernWithDay(concern, now));
   // "想对用户说说话" because of something resting would bring it back the other way.
-  const resting = cognition.concerns.filter((concern) => isConcernResting(concern, now));
-  const toward = cognition.toward && !concernTouchedBy(resting, cognition.toward.why) ? cognition.toward : null;
+  const resting = [...cognition.concerns.filter((concern) => isConcernResting(concern, now)), ...(cognition.letGo ?? [])];
+  const toward = cognition.toward && !resting.some((topic) => lineIsAbout(topic, cognition.toward?.why ?? '')) ? cognition.toward : null;
   const parts = [
     `今天是${describeCognitionToday(now)}`,
     describeMoodForReply(cognition, now),

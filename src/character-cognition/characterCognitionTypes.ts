@@ -35,6 +35,17 @@ export interface CognitionConcern {
   mentionedAt?: number;
   /** Replies it was put in front of her since she last brought it up (see CONCERN_REST_MS). */
   shownCount?: number;
+  /** When she last said it herself, how often without the user taking it up, and until when it rests (concernRaising.ts). */
+  saidAt?: number;
+  tries?: number;
+  restUntil?: number;
+}
+
+/** Said twice and not taken up: off her mind, and not to come back in other words. */
+export interface LetGoConcern {
+  at: number;
+  keywords: string[];
+  text: string;
 }
 
 export interface CharacterCognition {
@@ -42,6 +53,7 @@ export interface CharacterCognition {
   baseline: CognitionBaseline;
   mood: CognitionMood;
   concerns: CognitionConcern[];
+  letGo?: LetGoConcern[];
   /** Who she wants to talk to and why; null when nobody in particular. */
   toward: { target: string; why: string } | null;
   initializedAt: number;
@@ -55,9 +67,13 @@ export const MAX_CONCERNS = 3;
 export const CONCERN_HALF_LIFE_MS = 8 * 60 * 60 * 1000;
 /**
  * 12-04, user: when they did not answer, or answered vaguely, she brought the same thing up in
- * every reply. Once she has raised it (or it was in front of her for CONCERN_SHOWN_LIMIT
- * replies), it rests this long: not put in her replies, and the user's answer does not feed it.
- * If the user brings it up again themselves, the conversation itself carries it.
+ * every reply. Once it was in front of her for CONCERN_SHOWN_LIMIT replies, it rests this long: not
+ * put in her replies, and the user's answer does not feed it. If the user brings it up again
+ * themselves, the conversation itself carries it.
  */
 export const CONCERN_REST_MS = 3 * 60 * 60 * 1000;
+/** 12-28: three hours was not enough for something she did say: the same thing came five times in four days. */
+export const CONCERN_SAID_REST_MS = 24 * 60 * 60 * 1000;
+/** Let go of: the same topic is not picked up again for this long. */
+export const CONCERN_LET_GO_MS = 7 * 24 * 60 * 60 * 1000;
 export const CONCERN_SHOWN_LIMIT = 2;

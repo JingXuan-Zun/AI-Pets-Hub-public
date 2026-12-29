@@ -38,14 +38,8 @@ function shortTitle(text: string, max = 14) {
   return value.length > max ? `${value.slice(0, max - 1)}…` : value;
 }
 
-export interface BrainFromGraph {
-  data: BrainData;
-  /** How many memories went in. */
-  count: number;
-}
-
-export function brainFromGraph(graph: NeuralPersonaGraphSnapshot, now = Date.now()): BrainFromGraph {
-  const notes = brainMemoryNodes(graph);
+/** Where a memory sits in the brain: its category (大类) and its topic. The list beside it shows the same. */
+export function brainPlaceOf(graph: NeuralPersonaGraphSnapshot) {
   const byId = new Map(graph.nodes.map((node) => [node.nodeId, node]));
   // The graph's own hierarchy (domain contains topic contains memory), when it has one.
   const parentOf = new Map<string, string>();
@@ -56,7 +50,7 @@ export function brainFromGraph(graph: NeuralPersonaGraphSnapshot, now = Date.now
     const node = id ? byId.get(id) : undefined;
     return node && node.type === type && node.status !== 'deleted' ? node : undefined;
   };
-  const placeOf = (node: NeuralPersonaNode) => {
+  return (node: NeuralPersonaNode) => {
     const topic = structural(node.parentNodeId ?? parentOf.get(node.nodeId), 'cognitive-topic');
     const domain = structural(topic ? (topic.parentNodeId ?? parentOf.get(topic.nodeId)) : (node.parentNodeId ?? parentOf.get(node.nodeId)), 'cognitive-domain');
     const category = domain ? shortTitle(domain.influenceSummary, 8) : KIND_LABELS[node.type] ?? '其他';
@@ -64,6 +58,17 @@ export function brainFromGraph(graph: NeuralPersonaGraphSnapshot, now = Date.now
     const topicName = topic ? shortTitle(topic.influenceSummary, 8) : firstTag ?? '其他';
     return { category, topic: topicName };
   };
+}
+
+export interface BrainFromGraph {
+  data: BrainData;
+  /** How many memories went in. */
+  count: number;
+}
+
+export function brainFromGraph(graph: NeuralPersonaGraphSnapshot, now = Date.now()): BrainFromGraph {
+  const notes = brainMemoryNodes(graph);
+  const placeOf = brainPlaceOf(graph);
 
   const oldest = Math.min(...notes.map((node) => node.createdAt), now);
   const span = Math.max(1, now - oldest);

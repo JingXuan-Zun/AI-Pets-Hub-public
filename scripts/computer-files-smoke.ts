@@ -14,7 +14,7 @@ const require = createRequire(import.meta.url);
 const { READERS, WRITERS } = require('../electron/computerControl/officeDocuments.cjs');
 const { createFileControlService } = require('../electron/computerControl/fileControlService.cjs');
 const { planUnzip, planZip, archiveError } = require('../electron/computerControl/archiveService.cjs');
-const { decodeText } = require('../electron/computerControl/fileLooking.cjs');
+const { decodeTextBytes } = require('../electron/textEncoding.cjs');
 const { createLocalFileSystemService } = require('../electron/localFileSystemService.cjs');
 
 // --- Word and Excel
@@ -33,7 +33,7 @@ const book = {
 };
 assert.equal(excel(book), '【工作表：A&B，2 行】\n日期\t\t分段\n2026-12-25\t2026-12-25 12:00\t46381\t是', 'dates read as dates, plain numbers as numbers');
 assert.throws(() => READERS['.docx'](zipSync({ 'a.txt': strToU8('x') })), /不是正常的 Word/u);
-assert.equal(decodeText(Buffer.from([0xba, 0xcf, 0xcd, 0xac])), '合同', 'GBK text');
+assert.equal(decodeTextBytes(Buffer.from([0xba, 0xcf, 0xcd, 0xac])).text, '合同', 'GBK text');
 
 // --- looking through files
 const root = mkdtempSync(path.join(tmpdir(), 'pet-files-'));

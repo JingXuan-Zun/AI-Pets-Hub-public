@@ -14,7 +14,8 @@ import { requestNeuralMemoryTags } from '../../../neural-memory/neuralMemoryTagS
 import type { PetConfig } from '../../../types';
 import { useStandaloneWindowDrag } from '../../../standaloneWindowDrag';
 import { useStandaloneWindowFrame } from '../../../standaloneWindowFrame';
-import { BrainMemoryView } from './BrainMemoryView';
+import { brainPlaceOf } from '../../../brain-galaxy/brainFromGraph';
+import { BrainMemoryView, type BrainGoTo } from './BrainMemoryView';
 import { coverLive2DPreviews } from '../../pet/live2dSharedRenderer';
 import { NeuralMemoryNoteEditor, type MemoryCommandResult } from './NeuralMemoryNoteEditor';
 import { NeuralMemoryNoteList } from './NeuralMemoryNoteList';
@@ -25,7 +26,7 @@ import { deleteMemories, tidyMemoryTopics } from '../../../neural-memory/memoryT
 import { memoryNotedAt, recordMemoryEvent, useMemoryLedger } from '../../../neural-memory/memoryLedger';
 import { memoryCheckup } from '../../../neural-memory/memoryCheckup';
 import { MemoryCheckupPanel } from './MemoryCheckupPanel';
-import { clamp, LIST_WIDTH, PANE_MIN, useWorkspaceLayout, WorkspaceDivider } from './workspaceLayout';
+import { clamp, LIST_WIDTH, PANE_MIN, paneStyleFor, useWorkspaceLayout, WorkspaceDivider } from './workspaceLayout';
 import { growthBasis, growthBasisVerdict } from '../../../neural-memory/memoryDependencies';
 import { memoryStatus } from '../../../neural-memory/memoryLifecycle';
 import { PersonaNodeAvatar, PersonaNodeEditor } from './PersonaNodeEditor';
@@ -97,15 +98,21 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
   const viewGraph = withPersonaNode(graph, props.record.roleId, props.roleName);
   const personaId = personaNodeId(props.record.roleId);
   const [selectedId, setSelectedId] = useState<string>();
+  // Opened with nothing chosen, the first memory is shown in the editor, but the brain stays whole.
+  const [chosen, setChosen] = useState(false);
+  const choose = (nodeId: string | undefined) => { setChosen(Boolean(nodeId)); setSelectedId(nodeId); };
+  // Where you are in the brain (its category), and where the list sends you.
+  const [category, setCategory] = useState<string | null>(null);
+  const [goTo, setGoTo] = useState<BrainGoTo | null>(null);
   const [showTools, setShowTools] = useState(false);
   const [showCheckup, setShowCheckup] = useState(false);
   const { layout, update: updateLayout } = useWorkspaceLayout();
+  // Closed, it stays closed while you click around; a double click on a memory opens it (12-29, user).
+  const showEditor = (open: boolean) => { if (layout.editorClosed === open) updateLayout({ editorClosed: !open }); };
   const panesRef = useRef<HTMLDivElement>(null);
   const panesWidth = () => panesRef.current?.clientWidth ?? window.innerWidth;
   // The pane right after the list has the chosen width; the other takes the rest.
-  const paneStyle = (order: number) => (order === 2 && layout.firstWidth !== null
-    ? { flex: `0 0 ${layout.firstWidth}px`, order }
-    : { flex: '1 1 0', minWidth: PANE_MIN, order });
+  const paneStyle = (order: number) => paneStyleFor(layout.editorClosed ? null : layout.firstWidth, order);
   const firstPaneWidth = () => (panesRef.current?.querySelector<HTMLElement>(layout.viewFirst ? '[data-workspace-view]' : '[data-workspace-editor]')?.offsetWidth ?? PANE_MIN);
   const [activating, setActivating] = useState(false);
   // The memory lifecycle (12-01): each memory's history, and plans whose day is over.
@@ -119,12 +126,13 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
   const windowDrag = useStandaloneWindowDrag({ enabled: inOwnWindow, isMaximized: windowFrame.isMaximized });
   const selected = notes.find((note) => note.nodeId === selectedId);
   const personaSelected = selectedId === personaId;
+  const viewSelected = chosen ? (personaSelected ? personaId : selected?.nodeId) : undefined;
 
   // While the workspace covers the window, the Live2D preview under it stops drawing (12-02).
   useEffect(() => (props.open ? coverLive2DPreviews() : undefined), [props.open]);
 
   useEffect(() => {
-    if (!selected && !personaSelected) setSelectedId(groupMemoryNotes(notes, '')[0]?.notes[0]?.nodeId ?? personaId);
+    if (!selected && !personaSelected) { setChosen(false); setSelectedId(groupMemoryNotes(notes, '')[0]?.notes[0]?.nodeId ?? personaId); }
   }, [selected, personaSelected, notes.length]);
   // 11-25: the 3D brain replaces the 2D graph (her persona prompt is engraved on its core).
   const graphProps = { personaName: props.roleName, personaPrompt: props.personaPrompt, roleId: props.record.roleId };
@@ -141,8 +149,8 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
             {...graphProps}
             belowTopLeftBar
             graph={viewGraph}
-            onSelect={(nodeId) => { setSelectedId(nodeId); props.onOpen(); }}
-            selectedNodeId={personaSelected ? personaId : selected?.nodeId}
+            onSelect={(nodeId) => { choose(nodeId); props.onOpen(); }}
+            selectedNodeId={viewSelected}
           />
         </section>
       </div>
@@ -153,6 +161,7 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
   const staged = notes.filter(isNeuralMemoryStagedNode);
   // Topics (2026-11-26): the list groups by them; the button sorts the ungrouped ones once.
   const topicOf = (node: NeuralPersonaNode) => memoryTopicOf(graph, node);
+  const placeOf = brainPlaceOf(graph);
   const topicPages = readTopicPages(props.record.roleId);
   const pageOf = (topic: string) => topicPages[topic]?.text ?? '';
   const statusOf = (node: NeuralPersonaNode) => memoryStatus({ createdAt: node.createdAt, history: ledger[node.nodeId], now: Date.now(), protected: node.protected, text: node.influenceSummary });
@@ -178,7 +187,7 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
   const deleteMany = async (nodeIds: string[]) => {
     const result = await deleteMemories(props.record.roleId, nodeIds);
     setTidyNote(result.ok ? `删掉了 ${result.deleted} 条` : `删除没完成（${result.reason}）`);
-    if (selectedId && nodeIds.includes(selectedId)) setSelectedId(undefined);
+    if (selectedId && nodeIds.includes(selectedId)) choose(undefined);
     await props.onRefresh();
   };
   const ungroupedCount = ungroupedMemories(graph).length;
@@ -210,7 +219,7 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
   };
   const createMemory = async () => {
     const draft = newMemoryDraft();
-    if ((await props.onCreateNode(draft)).status === 'ok') setSelectedId(draft.nodeId);
+    if ((await props.onCreateNode(draft)).status === 'ok') { choose(draft.nodeId); showEditor(true); }
   };
   const autoTag = async (nodeId: string) => {
     const node = notes.find((note) => note.nodeId === nodeId);
@@ -250,7 +259,7 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
           ) : null}
           {tidyNote ? <span className="mr-1 text-2xs text-muted-foreground">{tidyNote}</span> : null}
           {checkupItems.length || showCheckup ? (
-            <button type="button" data-memory-checkup-button onClick={() => setShowCheckup(!showCheckup)} title="可能已经不对的记忆：过了日子的安排、可能变了的近况、淡了的记忆、依据变了的成长" className={`mr-1 rounded border px-2 py-1 text-2xs ${showCheckup ? 'border-primary bg-primary/10 text-primary' : 'border-amber-300 text-amber-800 hover:bg-amber-50'}`}>
+            <button type="button" data-memory-checkup-button onClick={() => { if (!showCheckup || layout.editorClosed) { setShowCheckup(true); showEditor(true); } else setShowCheckup(false); }} title="可能已经不对的记忆：过了日子的安排、可能变了的近况、淡了的记忆、依据变了的成长" className={`mr-1 rounded border px-2 py-1 text-2xs ${showCheckup ? 'border-primary bg-primary/10 text-primary' : 'border-amber-300 text-amber-800 hover:bg-amber-50'}`}>
               {showCheckup ? '关闭体检' : `体检（${checkupItems.length}）`}
             </button>
           ) : null}
@@ -269,7 +278,8 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
           <button
             type="button"
             data-persona-node-row
-            onClick={() => setSelectedId(personaId)}
+            onClick={() => choose(personaId)}
+            onDoubleClick={() => showEditor(true)}
             className={`flex shrink-0 items-center gap-2 border-b border-border/70 px-3 py-2 text-left text-xs ${personaSelected ? 'bg-primary/10 text-primary' : 'hover:bg-black/5'}`}
           >
             <PersonaNodeAvatar avatarUrl={props.personaAvatarUrl} name={props.roleName} size={24} />
@@ -283,10 +293,14 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
             onCreate={() => void createMemory()}
             onDelete={(nodeId) => {
               void props.onDeleteNode(nodeId, false).then((result) => {
-                if (result.status === 'ok' && nodeId === selectedId) setSelectedId(undefined);
+                if (result.status === 'ok' && nodeId === selectedId) choose(undefined);
               });
             }}
-            onSelect={(nodeId) => { setShowCheckup(false); setSelectedId(nodeId); }}
+            activeCategory={category}
+            categoryOf={(node) => placeOf(node).category}
+            onPickCategory={(name) => setGoTo({ at: Date.now(), category: name })}
+            onSelect={(nodeId) => { setShowCheckup(false); choose(nodeId); setGoTo({ at: Date.now(), memory: nodeId }); }}
+            onOpenEditor={() => showEditor(true)}
             selectedNodeId={selected?.nodeId}
             onDeleteMany={deleteMany}
             tagFilter={tagFilter}
@@ -306,13 +320,16 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
             startWidth={() => layout.listWidth}
           />
         </div>
-        <main data-workspace-editor className="custom-scrollbar min-h-0 min-w-0 overflow-y-auto" style={paneStyle(layout.viewFirst ? 4 : 2)}>
+        {/* Closed it is only hidden: nothing being written is lost. */}
+        <div data-workspace-editor className={`relative min-h-0 min-w-0 ${layout.editorClosed ? 'hidden' : ''}`} style={paneStyle(layout.viewFirst ? 4 : 2)}>
+        <button type="button" data-workspace-editor-close title="关闭编辑区（双击任意一条记忆会再打开）" aria-label="关闭编辑区" onClick={() => showEditor(false)} className={`${ICON_BUTTON} absolute right-2 top-2 z-10`}><X className="h-3.5 w-3.5" /></button>
+        <main className="custom-scrollbar h-full overflow-y-auto">
           {showCheckup ? (
             <MemoryCheckupPanel
               items={checkupItems}
               onDelete={deleteMany}
               onMakePermanent={(nodeId) => props.onUpdateNode(nodeId, { protected: true })}
-              onOpen={(nodeId) => { setShowCheckup(false); setSelectedId(growthIds.has(nodeId) && !notes.some((note) => note.nodeId === nodeId) ? personaId : nodeId); }}
+              onOpen={(nodeId) => { setShowCheckup(false); choose(growthIds.has(nodeId) && !notes.some((note) => note.nodeId === nodeId) ? personaId : nodeId); }}
               onStillRight={(nodeId) => recordMemoryEvent(props.record.roleId, nodeId, { at: Date.now(), kind: 'checked' })}
             />
           ) : personaSelected ? (
@@ -320,7 +337,7 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
               avatarUrl={props.personaAvatarUrl}
               growth={growthDiary(graph, basisOf)}
               name={props.roleName}
-              onOpenNode={setSelectedId}
+              onOpenNode={choose}
               onReflect={props.onReflectGrowth}
               onSave={(text) => props.onUpdatePersonaPrompt?.(text)}
               personaPrompt={props.personaPrompt ?? ''}
@@ -337,21 +354,22 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
               onCreateEdge={props.onCreateEdge}
               onDelete={async () => {
                 const result = await props.onDeleteNode(selected.nodeId, false);
-                if (result.status === 'ok') setSelectedId(undefined);
+                if (result.status === 'ok') choose(undefined);
                 return result;
               }}
               onDeleteEdge={(edgeId) => props.onDeleteEdge(edgeId, false)}
               onAutoTag={() => autoTag(selected.nodeId)}
               onDropLink={(targetNodeId, offset) => dropLink(selected.nodeId, targetNodeId, offset)}
               onFilterTag={(filter) => setTagFilter(tagFilter?.id === filter.id ? null : filter)}
-              onSelect={setSelectedId}
+              onSelect={choose}
               onUpdate={(patch) => props.onUpdateNode(selected.nodeId, patch)}
             />
           ) : (
             <div className="flex h-full items-center justify-center text-sm text-muted-foreground">选择左边的一条记忆，或者新建一条</div>
           )}
         </main>
-        <div style={{ order: 3 }} className="flex">
+        </div>
+        <div style={{ order: 3 }} className={layout.editorClosed ? 'hidden' : 'flex'}>
           <WorkspaceDivider
             label={layout.viewFirst ? '视图和编辑区的分界' : '编辑区和视图的分界'}
             onReset={() => updateLayout({ firstWidth: null })}
@@ -364,16 +382,20 @@ export function NeuralMemoryWorkspace(props: NeuralMemoryWorkspaceProps) {
         <section data-workspace-view className="relative min-h-0 min-w-0 bg-secondary/40 text-foreground/70" style={paneStyle(layout.viewFirst ? 2 : 4)}>
           <BrainMemoryView
             {...graphProps}
+            goTo={goTo}
             graph={viewGraph}
+            editorClosed={layout.editorClosed}
+            onCategoryChange={setCategory}
+            onOpenEditor={() => showEditor(true)}
             highlightNodeIds={tagFilter ? new Set(notes.filter((note) => memoryHasTag(note, tagFilter.id)).map((note) => note.nodeId)) : undefined}
-            onSelect={setSelectedId}
-            selectedNodeId={personaSelected ? personaId : selected?.nodeId}
+            onSelect={choose}
+            selectedNodeId={viewSelected}
             strips={{
               // Permanent memories never go to the deletion strip (as on the trial page).
               checkup: checkupItems.filter((item) => !notes.find((note) => note.nodeId === item.nodeId)?.protected),
               onDelete: deleteMany,
               onMakePermanent: (nodeId) => props.onUpdateNode(nodeId, { protected: true }),
-              onOpen: (nodeId) => { setShowCheckup(false); setSelectedId(growthIds.has(nodeId) && !notes.some((note) => note.nodeId === nodeId) ? personaId : nodeId); },
+              onOpen: (nodeId) => { setShowCheckup(false); showEditor(true); choose(growthIds.has(nodeId) && !notes.some((note) => note.nodeId === nodeId) ? personaId : nodeId); },
               onStillRight: (nodeId) => recordMemoryEvent(props.record.roleId, nodeId, { at: Date.now(), kind: 'checked' }),
               recent: recentMemories,
             }}

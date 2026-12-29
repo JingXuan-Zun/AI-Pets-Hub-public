@@ -11,6 +11,7 @@ import { isLifeCompanionQuietHour } from '../life-companion/lifeCompanionSchedul
 import { getDesktopPetSlots, type DesktopPetSlot } from '../multiPetRoster';
 import type { PetConfig } from '../types';
 import { describeCognitionForReply } from './characterCognitionRules';
+import { describeUnanswered, lineIsAbout } from './concernRaising';
 import { isCognitionPaused, readCharacterCognition, updateCharacterCognition } from './characterCognitionStore';
 import {
   buildProactiveLineInstruction,
@@ -24,7 +25,7 @@ import {
   type ProactiveSpeechDecision,
 } from './proactiveSpeechRules';
 import { readProactiveSpeechLog, recordProactiveSpeech, setProactiveWaitingReason } from './proactiveSpeechStore';
-import { applyWakeAnswer, buildWakeInstruction, newSelfWakeState, parseWakeAnswer, pickWaker, soonestWake, type SelfWakeState } from './selfWakeRules';
+import { applyWakeAnswer, buildWakeInstruction, newSelfWakeState, notebookInARow, parseWakeAnswer, pickWaker, soonestWake, type SelfWakeState } from './selfWakeRules';
 import { readSelfWake, saveSelfWake } from './selfWakeStore';
 import { webLearningWake } from '../web-learning/webLearningOffer';
 import { webLearningStore } from '../web-learning/webLearningStore';
@@ -108,7 +109,8 @@ export async function deliverProactiveLine(
   const instruction = [
     buildProactiveLineInstruction({ concernNotedAt: decision.concern.createdAt, concernText: decision.concern.text, kind: decision.kind, moodLabel: cognition.mood.label, now }),
     describeCognitionForReply(cognition, now),
-  ].join('\n\n');
+    describeUnanswered(cognition, now),
+  ].filter(Boolean).join('\n\n');
   const line = await composeLine(config, slot, instruction);
   if (!line) return '她想说的话没有生成出来，下次再试';
   if (!postLine(slot, line)) return '正在聊天或说话，等一下';
@@ -131,6 +133,8 @@ function wakePlanFor(roleId: string, now: number, index: number) {
 }
 
 const STALE_WAKE_MS = 60 * 60_000;
+/** What she looked at online within this time counts as seen. */
+const SEEN_LATELY_MS = 14 * 24 * 60 * 60_000;
 const WAKE_CHOICE_LABELS = { learn: '想去网上看看，问了你', own: '写了小本子', quiet: '醒了，没说话', talk: '主动开口' } as const;
 
 /** One wake: she decides what to do and when to wake next. */
@@ -141,15 +145,18 @@ async function wakeCharacter(config: PetConfig, slot: DesktopPetSlot, candidate:
   const best = strongestConcern(cognition, now);
   // Going online is offered only when she may ask now (the user's limits, the plugin, the budget).
   const learnBlocked = webLearningWake.blockedFor(slot.id);
-  const lastTrip = webLearningStore.get().entries.filter((entry) => entry.petId === slot.id).reduce((max, entry) => Math.max(max, entry.startedAt), 0);
+  const trips = webLearningStore.get().entries.filter((entry) => entry.petId === slot.id);
+  const lastTrip = trips.reduce((max, entry) => Math.max(max, entry.startedAt), 0);
+  const seen = trips.filter((entry) => now - entry.startedAt < SEEN_LATELY_MS).slice(-3).map((entry) => entry.topic);
   // How long since she last went: a reason of her own to want to (she still decides).
   const daysSince = lastTrip ? Math.floor((now - lastTrip) / (24 * 60 * 60_000)) : null;
-  const learn = { blocked: learnBlocked, daysSince, notes: learnBlocked === null ? webLearningWake.notesFor(slot.id) : [] };
+  const learn = { blocked: learnBlocked, daysSince, notes: learnBlocked === null ? webLearningWake.notesFor(slot.id) : [], seen };
   const instruction = buildWakeInstruction({
     earlyBecause: early ? best?.concern.text : undefined,
     learn,
-    mindText: describeCognitionForReply(cognition, now),
+    mindText: [describeCognitionForReply(cognition, now), describeUnanswered(cognition, now)].filter(Boolean).join('\n'),
     notebook: state.notebook,
+    notebookInARow: notebookInARow(state),
     noTalkReason,
     now,
     ownSkipped: state.ownSkipped,
@@ -176,8 +183,10 @@ async function wakeCharacter(config: PetConfig, slot: DesktopPetSlot, candidate:
   if (answer.choice === 'talk') {
     if (postLine(slot, answer.text)) {
       const spokenAt = Date.now();
-      if (best && best.charge >= 15) updateCharacterCognition(slot.id, (current) => spendConcern(current, best.concern.id, spokenAt));
-      recordProactiveSpeech({ at: spokenAt, concernText: best && best.charge >= 15 ? best.concern.text : '醒来时想跟你说说话', kind: 'self-wake', name: slot.personality.name, roleId: slot.id });
+      // Which one she really talked about: not always the strongest (that one was marked, the said one was not).
+      const said = cognition.concerns.find((concern) => lineIsAbout(concern, answer.text)) ?? (early ? best?.concern : undefined);
+      if (said) updateCharacterCognition(slot.id, (current) => spendConcern(current, said.id, spokenAt));
+      recordProactiveSpeech({ at: spokenAt, concernText: said?.text ?? '醒来时想跟你说说话', kind: 'self-wake', name: slot.personality.name, roleId: slot.id });
     } else {
       answer.choice = 'quiet';
       answer.text = '';

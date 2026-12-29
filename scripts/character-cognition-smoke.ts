@@ -93,7 +93,7 @@ check(groupAttentionBonus({ cognition: null, name: 'x', now: t0, topicText: '' }
   const boosted = applyCognitionUpdate(vague, JSON.stringify({ concerns: [{ boost: 60, id: race.id, text: race.text }] }), t0 + 120_000)!;
   check(Math.round(boosted.concerns.find((item) => item.id === race.id)!.charge) <= Math.round(effectiveCharge(vague.concerns.find((item) => item.id === race.id)!, t0 + 120_000)), true, 'the update does not push it up while it rests');
   check(JSON.parse(buildCognitionUpdatePrompt({ current: vague, dialogue: [], name: '小桃', now: t0 + 120_000, otherNames: [], persona: '' }).payload).currentConcerns.some((item: { alreadyRaised?: boolean }) => item.alreadyRaised), true, 'the update is told she already raised it');
-  check(describeCognitionForReply(vague, t0 + CONCERN_REST_MS + 1000).includes('他周五比赛'), true, 'after the rest it may come back');
+  check(describeCognitionForReply(vague, t0 + CONCERN_REST_MS + 1000).includes('他周五比赛'), false, '12-28: said once, three hours later it still rests (concern-raising-smoke)');
   // Her words did not match the keywords, yet it sat in front of her twice: it rests anyway.
   let quiet = mind;
   quiet = applyTurnToCognition(quiet, { herText: '今天好热', userText: '是啊' }, t0);

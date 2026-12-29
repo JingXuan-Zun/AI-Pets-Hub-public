@@ -3,6 +3,9 @@ const { normalizeAliasList } = require('./appSearchMatching.cjs');
 const { resolveChineseAppAliases } = require('./windowsAppChineseAliases.cjs');
 
 function createPackagedAppIndex({ runPowerShellScript, logMessage, packagedAppProvider }) {
+  /** As in installedAppIndex: a scan that fails keeps what the last one found. */
+  let lastEntries = [];
+
   function parsePackagedAppRows(value) {
     if (Array.isArray(value)) {
       return value;
@@ -44,11 +47,11 @@ Get-StartApps |
       }
     } catch (error) {
       logMessage('packaged app index scan failed', error?.stack || error);
-      return [];
+      return lastEntries;
     }
 
     const seenAppIds = new Set();
-    return rows
+    const entries = rows
       .map((row) => {
         const name = String(row?.Name || row?.name || '').trim();
         const appId = String(row?.AppID || row?.AppId || row?.appId || '').trim();
@@ -69,6 +72,8 @@ Get-StartApps |
         };
       })
       .filter(Boolean);
+    if (entries.length) lastEntries = entries;
+    return entries;
   }
   return { createPackagedAppEntries };
 }

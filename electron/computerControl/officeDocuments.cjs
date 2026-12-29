@@ -1,11 +1,11 @@
 const { strFromU8, strToU8, unzipSync, zipSync } = require('fflate');
+const { isNumber, letters, readBook } = require('./excelText.cjs');
+const { encode, slidePieces, wordPieces } = require('./officeText.cjs');
 
 // Word, Excel and PowerPoint files are zipped XML: enough of it is read here to know what a document
 // says, and a plain Word or Excel file can be written (12-25). No program has to be opened for it.
 
 const MAX_UNPACKED = 200 * 1024 * 1024;
-const decode = (text) => text.replace(/&(?:lt|gt|quot|apos|amp|#(\d+)|#x([\da-f]+));/giu, (entity, decimal, hex) => (decimal || hex ? String.fromCodePoint(decimal ? Number(decimal) : parseInt(hex, 16)) : { '&amp;': '&', '&apos;': "'", '&gt;': '>', '&lt;': '<', '&quot;': '"' }[entity.toLowerCase()]));
-const encode = (text) => text.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/gu, '').replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;').replace(/"/gu, '&quot;');
 
 function unpack(bytes, wanted) {
   let total = 0;
@@ -23,58 +23,19 @@ const byNumber = (a, b) => Number(/(\d+)\.xml$/u.exec(a)?.[1]) - Number(/(\d+)\.
 function readDocx(bytes) {
   const xml = unpack(bytes, /^word\/document\.xml$/u)['word/document.xml'];
   if (!xml) throw new Error('这不是正常的 Word 文档。');
-  return decode(xml
-    .replace(/<w:tbl>[\s\S]*?<\/w:tbl>/gu, (table) => table.replace(/<\/w:p>(?=\s*<\/w:tc>)/gu, '').replace(/<\/w:p>/gu, ' ').replace(/<\/w:tc>\s*(?=<w:tc[ >])/gu, '\t').replace(/<\/w:tr>/gu, '\n'))
-    .replace(/<w:(?:del|instrText)\b[^>]*>[\s\S]*?<\/w:(?:del|instrText)>/gu, '')
-    .replace(/<w:tab\/>/gu, '\t').replace(/<w:(?:br|cr)\b[^>]*\/>/gu, '\n').replace(/<\/w:p>/gu, '\n').replace(/<[^>]+>/gu, '')).replace(/\n{3,}/gu, '\n\n').trim();
+  return wordPieces(xml).map((piece) => piece.text).join('').replace(/\n{3,}/gu, '\n\n').trim();
 }
 
 function readPptx(bytes) {
   const files = unpack(bytes, /^ppt\/slides\/slide\d+\.xml$/u);
   const slides = Object.keys(files).sort(byNumber);
   if (!slides.length) throw new Error('这不是正常的 PPT。');
-  return slides.map((name, index) => `【第 ${index + 1} 页】\n${[...files[name].matchAll(/<a:p>[\s\S]*?<\/a:p>/gu)].map(([paragraph]) => decode([...paragraph.matchAll(/<a:t>([\s\S]*?)<\/a:t>/gu)].map((match) => match[1]).join(''))).filter(Boolean).join('\n')}`).join('\n\n');
+  return slides.map((name, index) => `【第 ${index + 1} 页】\n${slidePieces(files[name]).map((piece) => piece.text).join('').split('\n').filter(Boolean).join('\n')}`).join('\n\n');
 }
-
-/** Which cell styles are dates: Excel stores a date as a plain number. */
-function dateStyles(styles = '') {
-  const custom = new Set([...styles.matchAll(/<numFmt\b[^>]*numFmtId="(\d+)"[^>]*formatCode="([^"]*)"/gu)].filter(([, , code]) => /[ymdh年月日时]/iu.test(decode(code).replace(/"[^"]*"|\[[^\]]*\]/gu, ''))).map(([, id]) => Number(id)));
-  const builtin = (id) => (id >= 14 && id <= 22) || (id >= 27 && id <= 36) || (id >= 45 && id <= 47) || (id >= 50 && id <= 58);
-  const formats = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/u.exec(styles)?.[1] ?? '';
-  return [...formats.matchAll(/<xf\b[^>]*?numFmtId="(\d+)"/gu)].map(([, id]) => builtin(Number(id)) || custom.has(Number(id)));
-}
-
-function dateText(value) {
-  const time = new Date(Math.round((value - 25569) * 86_400_000));
-  const day = time.toISOString();
-  return value < 1 ? day.slice(11, 16) : value % 1 ? day.slice(0, 16).replace('T', ' ') : day.slice(0, 10);
-}
-
-const column = (reference) => [...(/^[A-Z]+/u.exec(reference)?.[0] ?? 'A')].reduce((sum, letter) => sum * 26 + letter.charCodeAt(0) - 64, 0) - 1;
 
 function readXlsx(bytes) {
   const files = unpack(bytes, /^xl\/(?:workbook\.xml|styles\.xml|sharedStrings\.xml|_rels\/workbook\.xml\.rels|worksheets\/sheet\d+\.xml)$/u);
-  if (!files['xl/workbook.xml']) throw new Error('这不是正常的 Excel 表格。');
-  const texts = (xml) => decode([...xml.replace(/<rPh\b[\s\S]*?<\/rPh>/gu, '').matchAll(/<t\b[^>]*>([\s\S]*?)<\/t>/gu)].map((match) => match[1]).join(''));
-  const shared = [...(files['xl/sharedStrings.xml'] ?? '').matchAll(/<si>([\s\S]*?)<\/si>/gu)].map((match) => texts(match[1]));
-  const dates = dateStyles(files['xl/styles.xml']);
-  const targets = Object.fromEntries([...(files['xl/_rels/workbook.xml.rels'] ?? '').matchAll(/<Relationship\b[^>]*>/gu)].map(([tag]) => [/\bId="([^"]+)"/u.exec(tag)?.[1], /\bTarget="([^"]+)"/u.exec(tag)?.[1]]));
-  const sheets = [...files['xl/workbook.xml'].matchAll(/<sheet\b[^>]*>/gu)].map(([tag]) => ({ name: decode(/\bname="([^"]*)"/u.exec(tag)?.[1] ?? ''), path: targets[/\br:id="([^"]+)"/u.exec(tag)?.[1]] }));
-  return sheets.map(({ name, path }) => {
-    const xml = files[path?.startsWith('/') ? path.slice(1) : `xl/${path}`] ?? '';
-    const rows = [...xml.matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/gu)].map(([, body = '']) => {
-      const cells = [];
-      for (const [, attributes, inner = ''] of body.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/gu)) {
-        const type = /\bt="(\w+)"/u.exec(attributes)?.[1];
-        const raw = /<v>([\s\S]*?)<\/v>/u.exec(inner)?.[1];
-        const style = Number(/\bs="(\d+)"/u.exec(attributes)?.[1] ?? 0);
-        const value = type === 's' ? shared[Number(raw)] ?? '' : type === 'inlineStr' ? texts(inner) : raw === undefined ? '' : type === 'b' ? (raw === '1' ? '是' : '否') : !type || type === 'n' ? (dates[style] && Number.isFinite(Number(raw)) ? dateText(Number(raw)) : raw) : decode(raw);
-        cells[column(/\br="([A-Z]+\d+)"/u.exec(attributes)?.[1] ?? `A${cells.length}`)] = value.replace(/\s*\n\s*/gu, ' ');
-      }
-      return Array.from(cells, (value) => value ?? '').join('\t');
-    });
-    return `【工作表：${name}，${rows.length} 行】\n${rows.join('\n').trimEnd()}`;
-  }).join('\n\n');
+  return readBook(files).map(({ name, rows }) => `【工作表：${name}，${rows.length} 行】\n${rows.map((row) => row.text).join('\n').trimEnd()}`).join('\n\n');
 }
 
 const XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
@@ -112,15 +73,12 @@ function writeDocx(text) {
   });
 }
 
-const letters = (index) => (index >= 26 ? letters(Math.floor(index / 26) - 1) : '') + String.fromCharCode(65 + (index % 26));
-
 /** One line per row; cells by tab, or by comma when there is no tab. */
 function writeXlsx(text) {
   const lines = text.replace(/\r\n?/gu, '\n').replace(/\n+$/u, '').split('\n');
   const separator = lines.some((line) => line.includes('\t')) ? '\t' : ',';
   const cell = (value, reference) => {
-    // A long number (an ID, a phone) or one with a leading zero stays text, or Excel changes it.
-    if (/^-?(?:0|[1-9]\d{0,14})(?:\.\d+)?$/u.test(value) && value.replace(/\D/gu, '').length <= 15 && !/^1\d{10}$/u.test(value)) return `<c r="${reference}"><v>${value}</v></c>`;
+    if (isNumber(value)) return `<c r="${reference}"><v>${value}</v></c>`;
     return value ? `<c r="${reference}" t="inlineStr"><is><t xml:space="preserve">${encode(value)}</t></is></c>` : '';
   };
   const rows = lines.map((line, row) => `<row r="${row + 1}">${line.split(separator).map((value, index) => cell(value.trim(), `${letters(index)}${row + 1}`)).join('')}</row>`).join('');
@@ -136,4 +94,4 @@ function writeXlsx(text) {
 const READERS = { '.docx': readDocx, '.pptx': readPptx, '.xlsx': readXlsx, '.xlsm': readXlsx };
 const WRITERS = { '.docx': writeDocx, '.xlsx': writeXlsx };
 
-module.exports = { READERS, WRITERS };
+module.exports = { MAX_UNPACKED, READERS, WRITERS };
